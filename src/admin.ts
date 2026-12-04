@@ -11,14 +11,16 @@
  * Sections (one page, JS-fetched): Dashboard (devices, jobs, usage,
  * health), Keys (status ONLY — key values are never displayed, logged,
  * or returned), Training console (POST /api/admin/train, session-gated),
- * Jobs (Main Executor runs), Users/licences (masked keys), Launch
- * gates, Backups. The sections reuse the existing admin JSON APIs
- * where they exist (launch-gates, backups, licences admin list need
- * x-admin-token and stay token-gated — the page links them with a note);
- * /api/admin/overview is the session-gated aggregate for the dashboard.
+ * Payments (pending UPI queue, approve/reject), Skills review queue
+ * (list + approve/reject), Launch gates, Backups, Billing settings,
+ * Telemetry, Jobs (Main Executor runs), Users/licences (masked keys).
+ * Slice 1 (hub v23) session-gated the back-office routes the page
+ * calls (x-admin-token still works for API callers). Every mutating
+ * admin action writes an admin_audit row (migration 0021) and asks for
+ * a confirm() in the UI first.
  *
- * Keys honesty note: the founder Gemini key CAN be set from this page
- * (it is a tenant BYOK key in D1, live-validated like
+ * Keys honesty note: the owner tenant Gemini key CAN be set from this
+ * page (it is a tenant BYOK key in D1, live-validated like
  * POST /api/tenants/:id/key). The admin GitHub token CANNOT be set from
  * inside the Worker — Worker secrets are set via the Cloudflare API
  * from outside; the page shows its set/not-set status and the exact
@@ -164,15 +166,20 @@ export function adminDashboardPage(email: string): string {
 <div id="msg" class="msg"></div>
 <h2>Dashboard</h2><div id="overview"><div class="skel tall"></div><div class="skel"></div><div class="skel"></div></div>
 <h2>Keys</h2><div id="keys"><div class="skel tall"></div></div>
-<p style="font-size:14px">Founder Gemini key yahin se set hoti hai (tenant BYOK key, live-validated, encrypted). Admin GitHub token yahan se set NAHI ho sakta — Worker secrets Cloudflare API se bahar se set hote hain; neeche status + step dekho.</p>
+<p style="font-size:14px">Owner tenant Gemini key (BYOK) yahin se set hoti hai (live-validated, encrypted). Admin GitHub token yahan se set NAHI ho sakta — Worker secrets Cloudflare API se bahar se set hote hain; neeche status + step dekho.</p>
 <h2>Training console</h2>
 <p style="font-size:14px">Jarvis ko train karo — ek instruction per line (max 50). Admin instructions jeet-ti hain (source=admin).</p>
 <textarea id="trainText" rows="4" placeholder="Hamesha Hinglish me jawab do&#10;Har subah 8 baje Purnea ka mausam batao"></textarea>
 <button id="trainBtn">Train Jarvis</button><span id="trainOut"></span>
+<h2>Payments — pending UPI</h2><div id="payments"><div class="skel"></div></div>
+<h2>Skills — review queue</h2><div id="skillsQueue"><div class="skel"></div></div>
+<h2>Launch gates</h2><div id="gates"><div class="skel"></div></div>
+<h2>Backups</h2><div id="backups"><div class="skel"></div></div>
+<button id="backupNowBtn">Run backup now (owner tenant)</button><span id="backupOut"></span>
+<h2>Billing settings</h2><div id="billingSettings"><div class="skel tall"></div></div>
+<h2>Telemetry</h2><div id="telemetry"><div class="skel"></div><div class="skel"></div></div>
 <h2>Jobs — Main Executor</h2><div id="jobs"><div class="skel"></div><div class="skel"></div></div>
 <h2>Users / licences</h2><div id="licences"><div class="skel"></div><div class="skel"></div></div>
-<h2>Launch gates &amp; backups</h2>
-<p style="font-size:14px">Ye do sections abhi bhi x-admin-token APIs se chalte hain (<code>/api/billing/admin/launch-gates</code>, <code>/api/billing/admin/backups</code>) — token owner ke paas hai, page se nahi khulte. Admin console v2 me session-gated honge.</p>
 <script>
 const $=id=>document.getElementById(id);
 function show(msg,ok){const m=$("msg");m.style.display="block";m.className="msg "+(ok?"ok":"err");m.textContent=msg;}
@@ -193,12 +200,116 @@ const k=await get("/api/admin/keys");
 if(k.status!==200){$("keys").textContent="Keys status load nahi hua: "+(k.body.error||k.status);return;}
 const d=k.body;
 $("keys").innerHTML="<table><tr><th>Tenant Gemini key (BYOK)</th><td>"+(d.has_gemini_key?"set":"not set")+"</td></tr><tr><th>Tenant Groq key (BYOK)</th><td>"+(d.has_groq_key?"set":"not set")+"</td></tr><tr><th>Founder Gemini key (Worker secret)</th><td>"+(d.founder_gemini_key_set?"set":"not set")+"</td></tr><tr><th>Founder Groq key (Worker secret)</th><td>"+(d.founder_groq_key_set?"set":"not set")+"</td></tr><tr><th>Admin GitHub token (Worker secret)</th><td>"+(d.github_admin_token_set?"set":"not set — set it with the Cloudflare API (wrangler secret put GITHUB_ADMIN_TOKEN) — Main Executor ka live PR flow iske bina propose-only rehta hai")+"</td></tr></table>"
-+"<label>Founder Gemini key (set/replace — live-validated)<input id='gemKey' type='password' placeholder='AIza…' autocomplete='off'></label><button id='gemBtn'>Set Gemini key</button><span id='gemOut'></span>";
++"<label>Owner tenant Gemini key (BYOK) (set/replace — live-validated)<input id='gemKey' type='password' placeholder='AIza…' autocomplete='off'></label><button id='gemBtn'>Set Gemini key</button><span id='gemOut'></span>";
 $("gemBtn").onclick=async()=>{const v=$("gemKey").value.trim();if(!v)return show("Key likho.",false);
 const r=await post("/api/admin/keys/gemini",{gemini_key:v});
 if(r.status===200){show("Gemini key set — live-validated + encrypted.",true);$("gemKey").value="";}
 else show("Error: "+(r.body.error||r.status),false);};
 })();
+function fmtDate(v){if(v===null||v===undefined)return "—";const d=new Date(v);return isNaN(d.getTime())?String(v):d.toLocaleString();}
+function escAttr(s){return esc(s).replace(/"/g,"&quot;");}
+async function loadPayments(){
+const p=await get("/api/billing/admin/pending");
+if(p.status!==200){$("payments").textContent="Payments load nahi hua: "+(p.body.error||p.status);return;}
+const rows=p.body.pending||[];
+$("payments").innerHTML=rows.length?("<table><tr><th>UTR</th><th>Amount</th><th>Owner</th><th>Created</th><th></th></tr>"+rows.map(r=>"<tr><td><code>"+esc(r.utr||"—")+"</code></td><td>₹"+((r.amount_paise||0)/100).toFixed(2)+"</td><td>"+esc(r.owner_email||r.tenant_id||"—")+"</td><td>"+esc(fmtDate(r.created_at))+"</td><td><button data-act='approve' data-id='"+escAttr(r.payment_id)+"'>Approve</button> <button data-act='reject' data-id='"+escAttr(r.payment_id)+"'>Reject</button></td></tr>").join("")+"</table>"):"<p>No pending payments.</p>";
+$("payments").querySelectorAll("button[data-act]").forEach(b=>{b.onclick=async()=>{
+const id=b.getAttribute("data-id");const act=b.getAttribute("data-act");
+if(act==="approve"){
+if(!confirm("Approve payment "+id+"? Subscription ACTIVE ho jayegi."))return;
+const r=await post("/api/billing/admin/approve",{payment_id:id});
+if(r.status===200){show("Payment approved — subscription ACTIVE.",true);loadPayments();}
+else show("Error: "+(r.body.error||r.status),false);
+}else{
+const reason=prompt("Reject reason (required):");
+if(reason===null)return;
+if(!reason.trim())return show("Reason likho — bina reason reject nahi hoga.",false);
+const r=await post("/api/billing/admin/reject",{payment_id:id,reason:reason.trim()});
+if(r.status===200){show("Payment rejected.",true);loadPayments();}
+else show("Error: "+(r.body.error||r.status),false);
+}
+};});
+}
+async function loadSkillsQueue(){
+const q=await get("/api/admin/skills/pending");
+if(q.status!==200){$("skillsQueue").textContent="Skills queue load nahi hua: "+(q.body.error||q.status);return;}
+const rows=q.body.pending||[];
+$("skillsQueue").innerHTML=rows.length?("<table><tr><th>Skill</th><th>Submitted by</th><th>User approved</th><th>Created</th><th></th></tr>"+rows.map(r=>"<tr><td><strong>"+esc(r.name||r.skill_id)+"</strong><br><span style='font-size:13px'>"+esc((r.description||"").slice(0,120))+"</span></td><td>"+esc(r.submitted_by||"—")+"</td><td>"+(r.user_approved?"yes":"no")+"</td><td>"+esc(fmtDate(r.created_at))+"</td><td><button data-act='approve' data-id='"+escAttr(r.skill_id)+"'>Approve</button> <button data-act='reject' data-id='"+escAttr(r.skill_id)+"'>Reject</button></td></tr>").join("")+"</table>"):"<p>No skills waiting for review.</p>";
+$("skillsQueue").querySelectorAll("button[data-act]").forEach(b=>{b.onclick=async()=>{
+const id=b.getAttribute("data-id");const act=b.getAttribute("data-act");
+if(act==="approve"){
+if(!confirm("Approve skill "+id+"? Clean Render scan zaroori hai — scan me findings hui to approve block hoga."))return;
+const r=await post("/api/skills/review",{skill_id:id,decision:"approved"});
+if(r.status===200){show("Skill approved.",true);loadSkillsQueue();}
+else if(r.status===409&&r.body.error==="scan_findings")show("Scan findings: "+((r.body.findings||[]).length)+" — approve blocked, skill quarantined hi rahegi.",false);
+else if(r.status===503)show("Scan unavailable — Render scan nahi chala, baad me try karo.",false);
+else show("Error: "+(r.body.error||r.status),false);
+}else{
+const reason=prompt("Reject reason (required):");
+if(reason===null)return;
+if(!reason.trim())return show("Reason likho — bina reason reject nahi hoga.",false);
+const r=await post("/api/skills/review",{skill_id:id,decision:"rejected",reason:reason.trim()});
+if(r.status===200){show("Skill rejected.",true);loadSkillsQueue();}
+else show("Error: "+(r.body.error||r.status),false);
+}
+};});
+}
+async function loadGates(){
+const g=await get("/api/billing/admin/launch-gates");
+if(g.status!==200){$("gates").textContent="Launch gates load nahi hua: "+(g.body.error||g.status);return;}
+const rows=g.body.gates||[];
+$("gates").innerHTML=rows.length?("<table><tr><th>Gate</th><th>Status</th><th>Note</th></tr>"+rows.map(r=>"<tr><td><code>"+esc(r.gate)+"</code></td><td>"+esc(r.status)+"</td><td>"+esc(r.note||"")+"</td></tr>").join("")+"</table>"):"<p>No gates.</p>";
+}
+async function loadBackups(){
+const b=await get("/api/billing/admin/backups");
+if(b.status!==200){$("backups").textContent="Backups load nahi hua: "+(b.body.error||b.status);return;}
+const rows=b.body.backups||[];
+$("backups").innerHTML=rows.length?("<table><tr><th>Backup</th><th>Tenant</th><th>Kind</th><th>Size</th><th>Created</th><th></th></tr>"+rows.map(r=>"<tr><td><code>"+esc(r.id)+"</code></td><td>"+esc(r.tenant_id||"—")+"</td><td>"+esc(r.kind||"—")+"</td><td>"+(r.size_bytes||0)+" B</td><td>"+esc(fmtDate(r.created_at))+"</td><td><button data-act='restore-test' data-id='"+escAttr(r.id)+"'>Restore test</button></td></tr>").join("")+"</table>"):"<p>No backups yet.</p>";
+$("backups").querySelectorAll("button[data-act='restore-test']").forEach(btn=>{btn.onclick=async()=>{
+const id=btn.getAttribute("data-id");
+if(!confirm("Restore test (dry-run) for backup "+id+"?"))return;
+const r=await post("/api/billing/admin/backup/restore-test",{backup_id:id});
+$("backupOut").textContent=r.status===200?(" Restore test OK: "+r.body.tables+" tables, "+r.body.size_bytes+" B."):(" Error: "+(r.body.error||r.status));
+};});
+}
+async function loadBillingSettings(){
+const s=await get("/api/billing/admin/settings");
+if(s.status!==200){$("billingSettings").textContent="Billing settings load nahi hua: "+(s.body.error||s.status);return;}
+const d=s.body.settings||{};
+$("billingSettings").innerHTML="<label>UPI VPA<input id='bsVpa' value='"+escAttr(d.upi_vpa||"")+"' placeholder='admin@okhdfc'></label>"
++"<label>Grievance officer name<input id='bsGName' value='"+escAttr(d.grievance_officer_name||"")+"'></label>"
++"<label>Grievance officer designation<input id='bsGDesig' value='"+escAttr(d.grievance_officer_designation||"")+"'></label>"
++"<label>Grievance officer email<input id='bsGEmail' type='email' value='"+escAttr(d.grievance_officer_email||"")+"'></label>"
++"<label><input id='bsCard' type='checkbox' "+(d.e2b_card_on_file==="1"?"checked":"")+"> E2B card on file</label>"
++"<label><input id='bsHobby' type='checkbox' "+(d.e2b_hobby_exhausted==="1"?"checked":"")+"> E2B hobby exhausted</label>"
++"<button id='bsSave'>Save billing settings</button><span id='bsOut'></span>";
+$("bsSave").onclick=async()=>{
+const body={};
+const vpa=$("bsVpa").value.trim();if(vpa)body.upi_vpa=vpa;
+const gn=$("bsGName").value.trim();if(gn)body.grievance_officer_name=gn;
+const gd=$("bsGDesig").value.trim();if(gd)body.grievance_officer_designation=gd;
+const ge=$("bsGEmail").value.trim();if(ge)body.grievance_officer_email=ge;
+body.e2b_card_on_file=$("bsCard").checked?"1":"0";
+body.e2b_hobby_exhausted=$("bsHobby").checked?"1":"0";
+if(!confirm("Billing settings save karein?"))return;
+const r=await post("/api/billing/admin/settings",body);
+$("bsOut").textContent=r.status===200?" Saved.":" Error: "+(r.body.error||r.status);
+};
+}
+async function loadTelemetry(){
+const t=await get("/api/billing/admin/telemetry");
+if(t.status!==200){$("telemetry").textContent="Telemetry load nahi hua: "+(t.body.error||t.status);return;}
+const rows=t.body.tenants||[];
+$("telemetry").innerHTML=rows.length?("<table><tr><th>Tenant</th><th>Owner</th><th>Plan</th><th>Replies</th><th>LLM calls</th><th>Cost</th></tr>"+rows.map(r=>"<tr><td><code>"+esc(r.tenant_id)+"</code></td><td>"+esc(r.owner_email||"—")+"</td><td>"+esc(r.plan_tier||"—")+"</td><td>"+(r.usage?r.usage.replies:0)+"</td><td>"+(r.usage?r.usage.llm_calls:0)+"</td><td>$"+(((r.usage?r.usage.cost_usd_micro:0)||0)/1000000).toFixed(4)+"</td></tr>").join("")+"</table>"):"<p>No tenants.</p>";
+}
+loadPayments();loadSkillsQueue();loadGates();loadBackups();loadBillingSettings();loadTelemetry();
+$("backupNowBtn").onclick=async()=>{
+if(!window.__tenantId)return show("Tenant id load nahi hua — page reload karo.",false);
+if(!confirm("Owner tenant ka backup abhi chalana hai?"))return;
+const r=await post("/api/billing/admin/backup",{tenant_id:window.__tenantId});
+$("backupOut").textContent=r.status===200?(" Backup OK: "+r.body.backup_id+" ("+r.body.size_bytes+" B)."):(" Error: "+(r.body.error||r.status));
+if(r.status===200)loadBackups();
+};
 $("trainBtn").onclick=async()=>{const lines=$("trainText").value.split("\\n").map(s=>s.trim()).filter(Boolean);
 if(!lines.length)return show("Ek instruction likho.",false);
 if(!window.__tenantId)return show("Tenant id load nahi hua — page reload karo.",false);
