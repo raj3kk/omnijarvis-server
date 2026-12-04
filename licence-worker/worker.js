@@ -801,7 +801,7 @@ function statusPage() {
 <li><code>GET /api/licence/status</code> — admin token + key, or ?key=…&amp;device_id=…</li>
 <li><code>GET / POST / DELETE /api/patterns</code> — approved templates only (GET); uploads need an activated licence</li>
 </ul>
-<p>Web UI (signup / login / dashboard) is not on this host yet — Phase 2.</p>
+<p>Web UI (signup / login / dashboard) lives on the hub: <a href="https://omnijarvis-hub.rajraj3kk.workers.dev/licence">omnijarvis-hub.rajraj3kk.workers.dev/licence</a>.</p>
 </body></html>`;
   return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
 }
