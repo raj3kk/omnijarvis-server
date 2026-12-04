@@ -541,3 +541,36 @@ describe("D1 migration 0018 (GAP-FILL skills library: skill_catalog + installs +
     expect(code.toLowerCase()).not.toContain("secret");
   });
 });
+
+const SQL19 = readFileSync(
+	new URL("../d1/migrations/0019_skills_wave1.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0019 (Skills Wave 1: 4 catalog seeds, ranks 1/2/3/10)", () => {
+	it("adds only rows — no CREATE TABLE (the tables are 0018's job)", () => {
+		expect(SQL19).not.toContain("CREATE TABLE");
+		expect(SQL19.match(/INSERT INTO skill_catalog /g)).toHaveLength(4);
+		expect(SQL19).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0019_skills_wave1.sql'",
+		);
+	});
+
+	it("seeds the 4 Wave 1 skills in research-rank order", () => {
+		const order = ["whatsapp-messaging", "reminders", "morning-briefing", "device-control"];
+		let prev = -1;
+		for (const name of order) {
+			const idx = SQL19.indexOf(`'cat-${name}'`);
+			expect(idx).toBeGreaterThan(prev);
+			prev = idx;
+		}
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL19.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});

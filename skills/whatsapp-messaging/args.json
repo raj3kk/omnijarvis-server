@@ -1,0 +1,1 @@
+{"properties":{"action":{"enum":["read","draft","send"],"type":"string"},"chat":{"description":"Chat or sender name","type":"string"},"text":{"description":"Draft or message text","type":"string"}},"required":["action"],"type":"object"}
