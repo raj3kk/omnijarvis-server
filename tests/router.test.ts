@@ -44,6 +44,13 @@ import { decryptTenantKey, encryptTenantKey, importMasterKey } from "../src/keyv
 
 const FIXED_NOW = Date.UTC(2026, 10, 21, 12, 0, 0);
 const PERIOD = "2026-11";
+// LIVE_PERIOD: the month the production success/failure metering paths
+// write under — recordUsage/recordReply default nowMs to live Date.now()
+// (only the early refuse paths get the injected now). R-T7/R-T11 read
+// their rollups, so they must query the LIVE month, not FIXED_NOW's.
+// Do NOT fold this into PERIOD: seedUsage + the cap check (R-T3) are
+// keyed to FIXED_NOW's month and break if PERIOD goes live.
+const LIVE_PERIOD = currentPeriod(Date.now());
 
 async function makeMasterKeyB64(): Promise<string> {
   const k = (await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"])) as CryptoKey;
@@ -319,7 +326,7 @@ describe("router fallback + metering (R-T1–R-T10)", () => {
     expect(sum("input_tokens")).toBe(expectedIn);
     expect(sum("output_tokens")).toBe(expectedOut);
     expect(sum("cost_usd_micro")).toBe(expectedCost);
-    const counters = await db.prepare("SELECT * FROM usage_counters WHERE tenant_id = ? AND period = ?").bind("t-7", PERIOD).first<Record<string, number>>();
+    const counters = await db.prepare("SELECT * FROM usage_counters WHERE tenant_id = ? AND period = ?").bind("t-7", LIVE_PERIOD).first<Record<string, number>>();
     expect(counters?.llm_calls).toBe(10);
     expect(counters?.input_tokens).toBe(expectedIn);
     expect(counters?.output_tokens).toBe(expectedOut);
@@ -387,7 +394,7 @@ describe("router additions (R-T11–R-T17)", () => {
     const bad = await routeLlm(baseDeps(db, master, failFetch), req("t-11", "turn-11-bad"));
     expect(bad.ok).toBe(false);
     await completeTurn(db, "t-11", "turn-11-bad", false);
-    const counters = await db.prepare("SELECT * FROM usage_counters WHERE tenant_id = ? AND period = ?").bind("t-11", currentPeriod(FIXED_NOW)).first<Record<string, number>>();
+    const counters = await db.prepare("SELECT * FROM usage_counters WHERE tenant_id = ? AND period = ?").bind("t-11", LIVE_PERIOD).first<Record<string, number>>();
     expect(counters?.replies).toBe(1);
     expect(counters?.llm_calls).toBe(2); // both turns' calls metered
   });
