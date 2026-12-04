@@ -1,0 +1,1 @@
+{"properties":{"action":{"enum":["wifi","bluetooth","brightness","dnd","volume","open-app","screenshot"],"type":"string"},"app":{"description":"App to open","type":"string"},"value":{"description":"On/off, level, or app name","type":"string"}},"required":["action"],"type":"object"}

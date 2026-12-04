@@ -1,0 +1,1 @@
+{"properties":{"date":{"description":"Briefing date, YYYY-MM-DD, default today","type":"string"}},"required":[],"type":"object"}

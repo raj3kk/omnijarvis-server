@@ -10,7 +10,7 @@
  * from global_skills.
  *
  * This file is the other half: a curated, server-authored catalog
- * (D1 `skill_catalog`, migration 0018) + per-tenant installs
+ * (D1 `skill_catalog`, migrations 0018 + 0019) + per-tenant installs
  * (`skill_catalog_installs`). The app browse/install UI lands on top
  * of these handlers (separate app-side piece).
  *
@@ -88,7 +88,9 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 12 starter skills (Muse's most-used skills, mapped to Jarvis).
+ * The 16 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * plus 4 Wave 1 skills from the 2026-12-04 research: WhatsApp messaging,
+ * reminders, morning briefing, device control).
  * Every manifest is a REAL Anthropic-normal-form v1 manifest: name,
  * description, version, trigger, steps (single follow-skill-instructions
  * pointer), allowed_tools, instructions (the playbook body), args (the
@@ -98,9 +100,10 @@ export function seedCreatedAt(index: number): number {
  * recognition). Where Jarvis cannot do something (WhatsApp/SMS,
  * auto-purchase, live Places API), the instructions say so plainly.
  *
- * Tier split: Free sees 3 (the daily drivers — email, scheduling,
- * web research) and may install 1 of them; the other 9 are Pro, i.e.
- * the library is the Pro selling point per the locked pricing.
+ * Tier split: Free sees 5 (the daily drivers — email, scheduling,
+ * web research, reminders, morning briefing) and may install 1 of them;
+ * the other 11 are Pro, i.e. the library is the Pro selling point per
+ * the locked pricing.
  */
 export const STARTER_SKILLS: StarterSkill[] = [
 	{
@@ -525,6 +528,163 @@ export const STARTER_SKILLS: StarterSkill[] = [
 			origin: "catalog",
 		} as SkillManifest,
 	},
+	{
+		id: "cat-whatsapp-messaging",
+		name: "whatsapp-messaging",
+		description:
+			"Read WhatsApp messages, draft replies, and send with approval. Use when the user asks what someone said on WhatsApp or wants a reply sent.",
+		category: "communication",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "whatsapp-messaging",
+			description:
+			"Read WhatsApp messages, draft replies, and send with approval. Use when the user asks what someone said on WhatsApp or wants a reply sent.",
+			version: "1.0.0",
+			trigger: "whatsapp-messaging",
+			steps: [{ action: "follow-skill-instructions" }],
+			allowed_tools: ["whatsapp-messages", "whatsapp-send"],
+			instructions:
+			"WhatsApp messaging for the user's own WhatsApp account: read what someone said, draft a reply, and send it only after the user approves the exact text.\n\nStatus: the catalog seed lands first (migration 0019); the tools this skill calls arrive with the 1.30.0 generic-agent core (one-tool-table fix). Installing now records the skill; execution follows the app release.\n\nWhen to use: the user asks what a contact or group said on WhatsApp, wants a reply drafted, or wants a message sent to someone on WhatsApp.\n\nSteps:\n1. Read the request literally. A read needs only who said what; a draft needs the recipient and the points to cover; a send needs the recipient plus the exact text.\n2. Read the newest messages for the named chat first and quote the sender and the words back to the user before acting on any of them.\n3. Draft the exact text and show it to the user. Nothing is sent unseen.\n4. Send only after the user's yes, only to the person they named, only the text they approved.\n5. After sending, report what was sent, to whom, and when.\n\nPaths: (a) the free path is the notification listener plus Accessibility reply — it reads WhatsApp notifications and replies through the phone's own UI automation, no key, no per-message cost; (b) the official path is the Meta Cloud API (the Flow99 number is already Cloud-API-connected) — per-message cost applies and message templates need Meta approval (user-side, weeks). Ship (a) first; never block on (b).\n\nLimits: WhatsApp only — no SMS. No message is ever sent without the approved text. A request to message someone the user cannot name is refused plainly. If WhatsApp is not reachable on the phone, say so and stop. Group messages are one recipient list the user confirms.",
+			args: {
+			properties: {
+			action: {
+			enum: ["read", "draft", "send"],
+			type: "string",
+		},
+			chat: {
+			description: "Chat or sender name",
+			type: "string",
+		},
+			text: {
+			description: "Draft or message text",
+			type: "string",
+		},
+		},
+			required: ["action"],
+			type: "object",
+		},
+			gate: "approval",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-reminders",
+		name: "reminders",
+		description:
+			"Set exact-time local reminders and list or cancel them, on-device. Use when the user asks to be reminded at a time or on a day.",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "reminders",
+			description:
+			"Set exact-time local reminders and list or cancel them, on-device. Use when the user asks to be reminded at a time or on a day.",
+			version: "1.0.0",
+			trigger: "reminders",
+			steps: [{ action: "follow-skill-instructions" }],
+			allowed_tools: ["schedule-reminder", "reminders-list"],
+			instructions:
+			"Exact-time local reminders, on-device: \"kal subah 8 baje yaad dilana\", \"har Monday 9 baje scholarship check karo\". The reminder fires on the phone itself — no hub tick, no network needed at fire time.\n\nStatus: the catalog seed lands first (migration 0019); the tools this skill calls arrive with the 1.30.0 generic-agent core (one-tool-table fix). Installing now records the skill; execution follows the app release.\n\nWhen to use: the user asks to be reminded about something at a time, on a day, or on a repeating schedule; or asks what reminders are set, or cancels one.\n\nSteps:\n1. Read the request literally. A reminder needs what to be reminded about and when. A vague time gets a clarifying question first — never guess a time.\n2. Show the reminder back (what + when, in the user's local timezone) and create it only after the user confirms.\n3. A due reminder fires with the exact text the user gave, then stops unless a repeat was set.\n4. Listing shows every pending reminder with its time. Cancelling removes only the one the user named, then confirms it is gone.\n\nLimits: one-shot unless a repeat (daily/weekly) was set. Times are the user's local timezone unless they say otherwise. A reminder is not a plan — it fires and stops; it does not run a job. Needs the exact-alarm permission grant (one tap) and battery Unrestricted; without them the reminder may fire late, and the skill says so plainly.",
+			args: {
+			properties: {
+			action: {
+			enum: ["create", "list", "cancel"],
+			type: "string",
+		},
+			repeat: {
+			default: "none",
+			enum: ["none", "daily", "weekly"],
+			type: "string",
+		},
+			text: {
+			description: "What to be reminded about",
+			type: "string",
+		},
+			when: {
+			description: "When, ISO 8601",
+			type: "string",
+		},
+		},
+			required: ["action"],
+			type: "object",
+		},
+			gate: "confirm",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-morning-briefing",
+		name: "morning-briefing",
+		description:
+			"A morning briefing — pending plans, today's calendar, unread important mail, overnight events and reminders due, in one spoken and written summary.",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "morning-briefing",
+			description:
+			"A morning briefing — pending plans, today's calendar, unread important mail, overnight events and reminders due, in one spoken and written summary.",
+			version: "1.0.0",
+			trigger: "morning-briefing",
+			steps: [{ action: "follow-skill-instructions" }],
+			allowed_tools: ["gmail-messages", "calendar-events", "plans-list"],
+			instructions:
+			"Every morning (or on \"aaj kya hai?\"): pending plans, today's calendar, unread important mail, overnight events and reminders due — one spoken and written briefing, plus a \"mere kaam\" view of every running and pending job.\n\nStatus: the catalog seed lands first (migration 0019); the tools this skill calls arrive with the 1.30.0 generic-agent core (one-tool-table fix). Installing now records the skill; execution follows the app release.\n\nWhen to use: the user asks for the morning briefing, asks what is on today, or asks what work is pending.\n\nSteps:\n1. Gather, in this order: plans running or pending, today's calendar events, unread important mail, overnight events (Flow99, Flipify, FormMitra), reminders due today.\n2. Order everything by time. A fact with no source is labelled as unverified, never stated as true.\n3. Give the briefing twice: once spoken (short, the decisions first) and once written (the full list with times).\n4. Flag anything that needs a decision today, and stop there — the briefing reports, it does not act.\n\nLimits: read-only — the briefing never sends, creates, cancels or changes anything. If a source is missing (no calendar connected, no mail), say so and brief the rest. Numbers, dates and names come from the source they were read from, never from memory.",
+			args: {
+			properties: {
+			date: {
+			description: "Briefing date, YYYY-MM-DD, default today",
+			type: "string",
+		},
+		},
+			required: [],
+			type: "object",
+		},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-device-control",
+		name: "device-control",
+		description:
+			"Control the phone — WiFi, Bluetooth, brightness, Do Not Disturb, volume, open apps and take screenshots. Use when the user asks the phone to change or open something.",
+		category: "device",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "device-control",
+			description:
+			"Control the phone — WiFi, Bluetooth, brightness, Do Not Disturb, volume, open apps and take screenshots. Use when the user asks the phone to change or open something.",
+			version: "1.0.0",
+			trigger: "device-control",
+			steps: [{ action: "follow-skill-instructions" }],
+			allowed_tools: ["shell-setting", "shell-app", "shell-screenshot"],
+			instructions:
+			"Phone control: WiFi, Bluetooth, brightness, Do Not Disturb, volume, open an app, take a screenshot — the tools Jarvis already has, packaged as a named skill with a playbook for when to use them.\n\nStatus: the catalog seed lands first (migration 0019); the tools this skill calls arrive with the 1.30.0 generic-agent core (one-tool-table fix). Installing now records the skill; execution follows the app release.\n\nWhen to use: the user asks the phone to change a setting, open an app, or take a screenshot.\n\nSteps:\n1. Read the request literally. A setting change needs the setting and the value; opening an app needs the app name.\n2. Confirm the change with the user first, then apply it.\n3. Read the setting back and confirm what changed. A screenshot is shown to the user, never assumed correct.\n4. Report the result in one line: what changed, to what value.\n\nLimits: visible and reversible changes only. No factory reset, no uninstall without the user's explicit yes, no system setting that needs root. Some Vivo switches need a user tap — the skill says so plainly instead of pretending it changed them. Shizuku and Accessibility are already set up; without them the skill refuses plainly.",
+			args: {
+			properties: {
+			action: {
+			enum: ["wifi", "bluetooth", "brightness", "dnd", "volume", "open-app", "screenshot"],
+			type: "string",
+		},
+			app: {
+			description: "App to open",
+			type: "string",
+		},
+			value: {
+			description: "On/off, level, or app name",
+			type: "string",
+		},
+		},
+			required: ["action"],
+			type: "object",
+		},
+			gate: "confirm",
+			origin: "catalog",
+		} as SkillManifest,
+	},
 ];
 
 // --- D1 helpers (skill_catalog is 0018; installs track per-tenant use) ---
@@ -593,7 +753,7 @@ export async function insertCatalogSkill(
 
 /**
  * Seed the catalog from STARTER_SKILLS (the code-side seed; the live
- * D1 seed is migration 0018, generated from this same list — the test
+ * D1 seed is migrations 0018 + 0019, generated from this same list — the test
  * asserts the SQL rows match it exactly). Safe to run twice.
  */
 export async function seedCatalogSkills(

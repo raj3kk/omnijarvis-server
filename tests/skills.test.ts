@@ -1010,7 +1010,7 @@ describe("S-T13 self-extension submit: strip-check + classification echo", () =>
   });
 });
 
-describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migration 0018)", () => {
+describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019)", () => {
 	async function setupCatalogDb(): Promise<FakeD1> {
 		const db = new FakeD1();
 		await seedTenant(db, { id: "t-free", plan: "free" });
@@ -1019,7 +1019,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migration 0018)", () => {
 		return db;
 	}
 
-	it("C-R1 GET /api/skills/catalog — Free lists 3, Pro lists 12, installed flags start false", async () => {
+	it("C-R1 GET /api/skills/catalog — Free lists 5, Pro lists 16, installed flags start false", async () => {
 		const db = await setupCatalogDb();
 		const env = fakeEnv(db);
 		const freeRes = await handleRequest(
@@ -1032,12 +1032,14 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migration 0018)", () => {
 		expect(freeRes.status).toBe(200);
 		const freeBody = (await freeRes.json()) as Record<string, unknown>;
 		expect(freeBody.plan_tier).toBe("free");
-		expect(freeBody.count).toBe(3);
+		expect(freeBody.count).toBe(5);
 		const freeSkills = freeBody.skills as Array<Record<string, unknown>>;
 		expect(freeSkills.map((s) => s.id)).toEqual([
 			"cat-email-management",
 			"cat-scheduling",
 			"cat-web-research",
+			"cat-reminders",
+			"cat-morning-briefing",
 		]);
 		expect(freeSkills.every((s) => s.installed === false)).toBe(true);
 		expect(typeof (freeSkills[0].manifest as Record<string, unknown>).name).toBe("string");
@@ -1049,7 +1051,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migration 0018)", () => {
 			env,
 		);
 		const proBody = (await proRes.json()) as Record<string, unknown>;
-		expect(proBody.count).toBe(12);
+		expect(proBody.count).toBe(16);
 	});
 
 	it("C-R1 auth — no secret -> 401; unknown tenant -> 404; missing tenant_id -> 400", async () => {

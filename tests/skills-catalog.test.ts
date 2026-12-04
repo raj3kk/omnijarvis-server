@@ -1,13 +1,15 @@
 /**
- * Skills catalog tests (GAP-FILL: skills library) — C-T1–C-T6.
+ * Skills catalog tests (GAP-FILL: skills library) — C-T1–C-T7.
  *
  * C-T1 every starter manifest validates (frozen schema) + carries
  * args + gate + origin catalog · C-T2 seed + tier-filtered list
- * (Free 3, Pro/Business 12) · C-T3 install happy path returns the
+ * (Free 5, Pro/Business 16) · C-T3 install happy path returns the
  * manifest · C-T4 Free=1 cap (second install 403 skills_install_cap)
  * + Pro uncapped · C-T5 tier gate (Free cannot install a Pro skill)
  * + skill_not_found + idempotent re-install · C-T6 migration 0018 SQL
- * rows match STARTER_SKILLS exactly (single source of truth).
+ * rows match STARTER_SKILLS exactly (single source of truth) · C-T7
+ * migration 0019 SQL rows match STARTER_SKILLS[12..15] + the Wave 1
+ * SKILL.md files match their manifests.
  *
  * The handlers are tested directly (FakeD1, no hub.ts) — the hub
  * routes are the pages coordinator's piece (see BUILD_NOTES.md).
@@ -25,6 +27,7 @@ import {
 	seedCreatedAt,
 	validateStarterSkills,
 } from "../src/skills-catalog";
+import { parseAnthropicSkillMd } from "../src/skills";
 import { FakeD1 } from "./fake-d1";
 
 const FIXED_NOW = Date.UTC(2026, 10, 24, 1, 0, 0);
@@ -50,14 +53,14 @@ async function seedTenant(
 }
 
 describe("C-T1 starter manifests are real (validate + args + gate)", () => {
-	it("all 12 validate against the frozen manifest schema", () => {
-		expect(STARTER_SKILLS).toHaveLength(12);
+	it("all 16 validate against the frozen manifest schema", () => {
+		expect(STARTER_SKILLS).toHaveLength(16);
 		expect(validateStarterSkills()).toEqual([]);
 	});
 
 	it("ids are unique cat-<name>, tiers are free/pro, gates are set", () => {
 		const ids = STARTER_SKILLS.map((s) => s.id);
-		expect(new Set(ids).size).toBe(12);
+		expect(new Set(ids).size).toBe(16);
 		for (const s of STARTER_SKILLS) {
 			expect(s.id).toBe(`cat-${s.name}`);
 			expect(["free", "pro", "business"]).toContain(s.tier);
@@ -71,11 +74,17 @@ describe("C-T1 starter manifests are real (validate + args + gate)", () => {
 		}
 	});
 
-	it("Free sees 3 starters, Pro sees the other 9", () => {
+	it("Free sees 5 starters, Pro sees the other 11", () => {
 		expect(
 			STARTER_SKILLS.filter((s) => s.tier === "free").map((s) => s.name),
-		).toEqual(["email-management", "scheduling", "web-research"]);
-		expect(STARTER_SKILLS.filter((s) => s.tier === "pro")).toHaveLength(9);
+		).toEqual([
+			"email-management",
+			"scheduling",
+			"web-research",
+			"reminders",
+			"morning-briefing",
+		]);
+		expect(STARTER_SKILLS.filter((s) => s.tier === "pro")).toHaveLength(11);
 	});
 
 	it("unknown tiers rank as free", () => {
@@ -87,24 +96,26 @@ describe("C-T1 starter manifests are real (validate + args + gate)", () => {
 });
 
 describe("C-T2 seed + tier-filtered list", () => {
-	it("seeds 12 rows and lists them tier-filtered with installed flags", async () => {
+	it("seeds 16 rows and lists them tier-filtered with installed flags", async () => {
 		const db = new FakeD1();
 		await seedTenant(db, { id: "t-free", plan: "free" });
 		await seedTenant(db, { id: "t-pro", plan: "pro" });
-		expect(await seedCatalogSkills(db)).toEqual({ count: 12 });
+		expect(await seedCatalogSkills(db)).toEqual({ count: 16 });
 		// Re-seed is a no-op (ON CONFLICT DO NOTHING).
-		expect(await seedCatalogSkills(db)).toEqual({ count: 12 });
+		expect(await seedCatalogSkills(db)).toEqual({ count: 16 });
 
 		const freeList = await listCatalogSkills(db, {
 			tenantId: "t-free",
 			planTier: "free",
 		});
-		expect(freeList.count).toBe(3);
+		expect(freeList.count).toBe(5);
 		expect(freeList.plan_tier).toBe("free");
 		expect(freeList.skills.map((s) => s.name)).toEqual([
 			"email-management",
 			"scheduling",
 			"web-research",
+			"reminders",
+			"morning-briefing",
 		]);
 		expect(freeList.skills.every((s) => s.installed === false)).toBe(true);
 
@@ -112,7 +123,7 @@ describe("C-T2 seed + tier-filtered list", () => {
 			tenantId: "t-pro",
 			planTier: "pro",
 		});
-		expect(proList.count).toBe(12);
+		expect(proList.count).toBe(16);
 		expect(proList.skills.map((s) => s.name)).toEqual(
 			STARTER_SKILLS.map((s) => s.name),
 		);
@@ -144,7 +155,7 @@ describe("C-T2 seed + tier-filtered list", () => {
 			planTier: "free",
 		});
 		expect(list.skills.map((s) => s.id)).not.toContain("cat-broken");
-		expect(list.count).toBe(3);
+		expect(list.count).toBe(5);
 		const traces = await db
 			.prepare("SELECT kind, detail FROM traces WHERE kind = ?")
 			.bind("skill_catalog_skip")
@@ -224,7 +235,7 @@ describe("C-T4 Free=1 cap, Pro uncapped", () => {
 			});
 			expect(res.ok).toBe(true);
 		}
-		expect(await countInstalledCatalogSkills(db, "t-pro")).toBe(12);
+		expect(await countInstalledCatalogSkills(db, "t-pro")).toBe(16);
 	});
 });
 
@@ -355,10 +366,12 @@ describe("C-T6 migration 0018 SQL matches STARTER_SKILLS exactly", () => {
 		expect(code).not.toMatch(/DELETE\s+FROM/i);
 	});
 
-	it("the 12 SQL seed rows equal STARTER_SKILLS field for field", () => {
+	it("the 12 SQL seed rows equal STARTER_SKILLS[0..11] field for field", () => {
 		const rows = parseSqlRows();
 		expect(rows).toHaveLength(12);
-		expect(rows.map((r) => r.id)).toEqual(STARTER_SKILLS.map((s) => s.id));
+		expect(rows.map((r) => r.id)).toEqual(
+			STARTER_SKILLS.slice(0, 12).map((s) => s.id),
+		);
 		rows.forEach((row, i) => {
 			const s = STARTER_SKILLS[i];
 			expect(row.name).toBe(s.name);
@@ -368,5 +381,110 @@ describe("C-T6 migration 0018 SQL matches STARTER_SKILLS exactly", () => {
 			expect(row.created_at).toBe(seedCreatedAt(i));
 			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
 		});
+	});
+});
+
+describe("C-T7 migration 0019 SQL matches STARTER_SKILLS[12..15] + SKILL.md files match", () => {
+	const SQL19 = readFileSync(
+		new URL("../d1/migrations/0019_skills_wave1.sql", import.meta.url),
+		"utf8",
+	);
+	const WAVE1 = [
+		"whatsapp-messaging",
+		"reminders",
+		"morning-briefing",
+		"device-control",
+	] as const;
+
+	function parseSqlRows(): Array<Record<string, unknown>> {
+		const rows: Array<Record<string, unknown>> = [];
+		const re =
+			/^INSERT INTO skill_catalog \(id, name, description, manifest, category, tier, created_at\) VALUES \('((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', (\d+)\) ON CONFLICT\(id\) DO NOTHING;$/;
+		for (const line of SQL19.split("\n")) {
+			const m = re.exec(line);
+			if (!m) continue;
+			const unesc = (s: string) => s.replaceAll("''", "'");
+			rows.push({
+				id: unesc(m[1]),
+				name: unesc(m[2]),
+				description: unesc(m[3]),
+				manifest: JSON.parse(unesc(m[4])) as Record<string, unknown>,
+				category: unesc(m[5]),
+				tier: unesc(m[6]),
+				created_at: Number(m[7]),
+			});
+		}
+		return rows;
+	}
+
+	it("adds only rows (no CREATE TABLE — the tables are 0018's job) + records itself", () => {
+		expect(SQL19).not.toContain("CREATE TABLE");
+		expect(SQL19.match(/INSERT INTO skill_catalog /g)).toHaveLength(4);
+		expect(SQL19).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0019_skills_wave1.sql'",
+		);
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM", () => {
+		const code = SQL19.replace(/--[^\n]*/g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+	});
+
+	it("the 4 SQL seed rows equal STARTER_SKILLS[12..15] field for field", () => {
+		const rows = parseSqlRows();
+		expect(rows).toHaveLength(4);
+		expect(rows.map((r) => r.id)).toEqual(
+			STARTER_SKILLS.slice(12).map((s) => s.id),
+		);
+		rows.forEach((row, i) => {
+			const s = STARTER_SKILLS[12 + i];
+			expect(row.name).toBe(s.name);
+			expect(row.description).toBe(s.description);
+			expect(row.category).toBe(s.category);
+			expect(row.tier).toBe(s.tier);
+			expect(row.created_at).toBe(seedCreatedAt(12 + i));
+			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+		});
+	});
+
+	it("each Wave 1 SKILL.md + args.json equals its STARTER_SKILLS manifest", () => {
+		for (let i = 0; i < WAVE1.length; i++) {
+			const name = WAVE1[i];
+			const md = readFileSync(
+				new URL(`../skills/${name}/SKILL.md`, import.meta.url),
+				"utf8",
+			);
+			const parsed = parseAnthropicSkillMd(md);
+			expect(parsed.ok).toBe(true);
+			if (!parsed.ok) continue;
+			const parsedManifest = parsed.manifest as Record<string, unknown>;
+			const args = JSON.parse(
+				readFileSync(
+					new URL(`../skills/${name}/args.json`, import.meta.url),
+					"utf8",
+				),
+			) as Record<string, unknown>;
+			// category + tier are StarterSkill fields, not manifest fields:
+			// compare only the manifest keys (+ the sidecar args).
+			const manifestKeys = [
+				"format",
+				"name",
+				"description",
+				"version",
+				"trigger",
+				"steps",
+				"allowed_tools",
+				"instructions",
+				"gate",
+				"origin",
+			];
+			const fromFile: Record<string, unknown> = { args };
+			for (const k of manifestKeys) fromFile[k] = parsedManifest[k];
+			expect(fromFile).toEqual(
+				JSON.parse(JSON.stringify(STARTER_SKILLS[12 + i].manifest)),
+			);
+		}
 	});
 });

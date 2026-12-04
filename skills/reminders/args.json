@@ -1,0 +1,1 @@
+{"properties":{"action":{"enum":["create","list","cancel"],"type":"string"},"repeat":{"default":"none","enum":["none","daily","weekly"],"type":"string"},"text":{"description":"What to be reminded about","type":"string"},"when":{"description":"When, ISO 8601","type":"string"}},"required":["action"],"type":"object"}
