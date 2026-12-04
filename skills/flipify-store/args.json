@@ -1,0 +1,1 @@
+{"type":"object","properties":{"question":{"type":"string","description":"What the user asked about the store"},"product_or_dealer":{"type":"string","description":"Product or dealer name, if the question names one"},"action":{"type":"string","enum":["orders","stock","price","dealer_followup"],"description":"Which store action to run"}},"required":["question","action"]}

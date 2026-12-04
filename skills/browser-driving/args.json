@@ -1,0 +1,1 @@
+{"type":"object","properties":{"url":{"type":"string","description":"Page URL to open"},"task":{"type":"string","description":"What to do on the page, in the user's words"},"extract":{"type":"string","description":"What data to extract, if the task is an extraction"}},"required":["url","task"]}

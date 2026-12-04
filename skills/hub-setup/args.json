@@ -1,0 +1,1 @@
+{"type":"object","properties":{"area":{"type":"string","enum":["licence","pairing","google","permissions","all"],"description":"Which setup area to check"}},"required":["area"]}

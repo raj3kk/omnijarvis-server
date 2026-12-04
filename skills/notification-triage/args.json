@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["summarise","reply"],"description":"Summarise notifications or reply to one"},"app":{"type":"string","description":"App to filter by, if the user named one"},"sender":{"type":"string","description":"Sender to reply to"},"message":{"type":"string","description":"Reply text"}},"required":["action"]}

@@ -1,0 +1,1 @@
+{"type":"object","properties":{"question":{"type":"string","description":"What the user wants to know about the screen"}},"required":[]}

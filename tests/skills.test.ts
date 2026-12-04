@@ -1010,7 +1010,7 @@ describe("S-T13 self-extension submit: strip-check + classification echo", () =>
   });
 });
 
-describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019)", () => {
+describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 0020)", () => {
 	async function setupCatalogDb(): Promise<FakeD1> {
 		const db = new FakeD1();
 		await seedTenant(db, { id: "t-free", plan: "free" });
@@ -1019,7 +1019,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019)",
 		return db;
 	}
 
-	it("C-R1 GET /api/skills/catalog — Free lists 5, Pro lists 16, installed flags start false", async () => {
+	it("C-R1 GET /api/skills/catalog — Free lists 14, Pro lists 42, installed flags start false", async () => {
 		const db = await setupCatalogDb();
 		const env = fakeEnv(db);
 		const freeRes = await handleRequest(
@@ -1032,7 +1032,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019)",
 		expect(freeRes.status).toBe(200);
 		const freeBody = (await freeRes.json()) as Record<string, unknown>;
 		expect(freeBody.plan_tier).toBe("free");
-		expect(freeBody.count).toBe(5);
+		expect(freeBody.count).toBe(14);
 		const freeSkills = freeBody.skills as Array<Record<string, unknown>>;
 		expect(freeSkills.map((s) => s.id)).toEqual([
 			"cat-email-management",
@@ -1040,6 +1040,15 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019)",
 			"cat-web-research",
 			"cat-reminders",
 			"cat-morning-briefing",
+			"cat-formmitra-tracker",
+			"cat-health-connect",
+			"cat-tutor",
+			"cat-saved-routines",
+			"cat-trained-memory",
+			"cat-voice-control",
+			"cat-phone-health",
+			"cat-task-control",
+			"cat-hub-setup",
 		]);
 		expect(freeSkills.every((s) => s.installed === false)).toBe(true);
 		expect(typeof (freeSkills[0].manifest as Record<string, unknown>).name).toBe("string");
@@ -1051,7 +1060,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019)",
 			env,
 		);
 		const proBody = (await proRes.json()) as Record<string, unknown>;
-		expect(proBody.count).toBe(16);
+		expect(proBody.count).toBe(42);
 	});
 
 	it("C-R1 auth — no secret -> 401; unknown tenant -> 404; missing tenant_id -> 400", async () => {

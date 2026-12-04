@@ -1,0 +1,1 @@
+{"type":"object","properties":{"project_ref":{"type":"string","description":"Supabase project reference"},"tables":{"type":"string","description":"Tables to create, as table name plus columns"}},"required":["project_ref","tables"]}

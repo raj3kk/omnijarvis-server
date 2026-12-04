@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["status","list_campaigns","join_campaign","submit"],"description":"Which WhopClip action to run"},"campaign":{"type":"string","description":"Campaign name, for join or submit"}},"required":["action"]}

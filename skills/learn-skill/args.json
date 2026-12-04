@@ -1,0 +1,1 @@
+{"type":"object","properties":{"capability":{"type":"string","description":"Capability to learn, in the user's words"},"test":{"type":"string","description":"Real test that proves the skill works"}},"required":["capability"]}
