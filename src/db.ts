@@ -93,6 +93,43 @@ export async function insertKeyAudit(
   return id;
 }
 
+/**
+ * Slice 1 (hub v23): audit row for every mutating admin action
+ * (billing approve/reject, billing settings change, skill review,
+ * backup create / restore-test). Only the fact is recorded (actor,
+ * action, target, detail) — no secret value is ever written here
+ * (same rule as key_audit). Callers wrap it in try/catch: the row is
+ * best-effort when the table is missing (the deploy applies migration
+ * 0021 right after the code lands); a logging failure must never fail
+ * an admin action that already succeeded.
+ */
+export async function insertAdminAudit(
+  db: D1Like,
+  opts: {
+    actor: string;
+    action: string;
+    target?: string;
+    detail?: Record<string, unknown>;
+    nowMs?: number;
+  },
+): Promise<string> {
+  const id = `aa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  await db
+    .prepare(
+      "INSERT INTO admin_audit (id, actor, action, target, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(
+      id,
+      opts.actor,
+      opts.action,
+      opts.target ?? null,
+      opts.detail ? JSON.stringify(opts.detail) : null,
+      opts.nowMs ?? Date.now(),
+    )
+    .run();
+  return id;
+}
+
 export async function touchDeviceSeen(db: D1Like, deviceId: string): Promise<void> {
   await db
     .prepare("UPDATE devices SET last_seen = ? WHERE device_id = ?")

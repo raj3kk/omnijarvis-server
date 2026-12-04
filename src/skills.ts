@@ -911,6 +911,33 @@ export async function listApprovedSkills(db: D1Like): Promise<SkillRow[]> {
   return res.results ?? [];
 }
 
+/** Slice 1 (hub v23): quarantined user-submitted skills, oldest first —
+ * the admin review queue. Approved/rejected skills are never listed. */
+export async function listQuarantinedSkills(db: D1Like): Promise<SkillRow[]> {
+  const res = await db
+    .prepare(
+      "SELECT id, manifest, status, submitted_by, created_at FROM global_skills " +
+        "WHERE status = ? ORDER BY created_at ASC",
+    )
+    .bind("quarantined")
+    .all<SkillRow>();
+  return res.results ?? [];
+}
+
+/**
+ * Slice 1 (hub v23): has this skill a "user_approved" signal from the
+ * phone's approval card (a skill_reviews row with decision =
+ * 'user_approved')? The admin review queue reads the signal; it never
+ * changes the skill status on its own.
+ */
+export async function hasUserApproval(db: D1Like, skillId: string): Promise<boolean> {
+  const row = await db
+    .prepare("SELECT id FROM skill_reviews WHERE skill_id = ? AND decision = ? LIMIT 1")
+    .bind(skillId, "user_approved")
+    .first<{ id: number | string }>();
+  return !!row;
+}
+
 /**
  * U13 — approved skills created after `sinceMs` (0 = all), oldest first.
  * The phone syncs this list after an approval push so a newly approved

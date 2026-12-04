@@ -634,3 +634,33 @@ describe("D1 migration 0020 (Skills full inventory: 26 catalog seeds, ranks 4-9/
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL21 = readFileSync(
+	new URL("../d1/migrations/0021_admin_audit.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0021 (Admin Panel Slice 1: admin_audit table)", () => {
+	it("creates admin_audit (TEXT id, actor/action/target/detail, created_at) + indexes", () => {
+		expect(SQL21).toContain("CREATE TABLE IF NOT EXISTS admin_audit (");
+		expect(SQL21).toContain("id TEXT PRIMARY KEY");
+		expect(SQL21).toContain("actor TEXT NOT NULL");
+		expect(SQL21).toContain("action TEXT NOT NULL");
+		expect(SQL21).toContain("target TEXT");
+		expect(SQL21).toContain("detail TEXT");
+		expect(SQL21).toContain("created_at INTEGER NOT NULL");
+		expect(SQL21).toContain("idx_admin_audit_created ON admin_audit(created_at DESC)");
+		expect(SQL21).toContain("idx_admin_audit_action ON admin_audit(action, created_at DESC)");
+		expect(SQL21).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0021_admin_audit.sql'",
+		);
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL21.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});
