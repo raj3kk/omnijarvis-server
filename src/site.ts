@@ -234,7 +234,7 @@ export function downloadPage(): string {
 
 <section class="section"><h2>What changed in v${APK_VERSION}</h2>
 <ul class="check"><li>Busy line now keeps its promise — say something while a job is running and Jarvis parks your question, then answers it by itself when the job ends (no more repeating yourself)</li><li>A second question during a long chat answer no longer silently kills the first one — it gets the busy line and is parked instead</li><li>Auto-on when the internet returns — if Jarvis was stopped, the backstop restarts it within ~15 minutes of internet coming back, even with no job pending (auto-start must be ON)</li><li>Jarvis says so when it can’t see the screen — one chat line when Accessibility is off, instead of failing silently</li><li>A parked question expires after ~5 minutes — an old question is dropped instead of answered late</li><li>Everything else unchanged — Talker, Executor, browser, overlay, Trained Jarvis, FCM, pairing, Skills tab</li></ul>
-<p class="note">Full history: every release since v1.4.23 is listed in the app’s release notes. The current hub version is v22.</p></section>`,
+<p class="note">Full history: every release since v1.4.23 is listed in the app’s release notes. The current hub version is v23.</p></section>`,
     { active: "download", description: "Download OmniJarvis for Android — v1.28.3, 16.22 MiB. Install over the previous version, never uninstall." },
   );
 }
