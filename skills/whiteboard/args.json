@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["write","note","sketch","clear"],"description":"Which whiteboard action to run"},"text":{"type":"string","description":"Text to write or post"},"sketch":{"type":"string","description":"Sketch description, for a drawing"}},"required":["action"]}

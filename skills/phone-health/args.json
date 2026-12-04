@@ -1,0 +1,1 @@
+{"type":"object","properties":{"check":{"type":"string","enum":["general","battery","storage","memory","crashes"],"description":"Which health check to run"}},"required":["check"]}

@@ -1,0 +1,1 @@
+{"type":"object","properties":{"request":{"type":"string","description":"What to build, in the user's words"},"project":{"type":"string","description":"Project or repo name, if the user named one"},"action":{"type":"string","enum":["build","fix","deploy"],"description":"Build new, fix existing, or deploy"}},"required":["request","action"]}

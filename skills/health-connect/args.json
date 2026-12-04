@@ -1,0 +1,1 @@
+{"type":"object","properties":{"metric":{"type":"string","enum":["sleep","steps","workout","summary"],"description":"Which health metric to read"},"period":{"type":"string","enum":["today","yesterday","week"],"description":"Which period to report"}},"required":["metric","period"]}

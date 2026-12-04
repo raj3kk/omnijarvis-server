@@ -1,0 +1,1 @@
+{"type":"object","properties":{"topic":{"type":"string","enum":["jobs","scholarships","exams","digest"],"description":"What to check"},"keyword":{"type":"string","description":"Exam, scheme, or job keyword, if the user named one"}},"required":["topic"]}

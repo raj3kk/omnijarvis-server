@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["syllabus","study_plan","quiz","exam_dates"],"description":"Which tutor action to run"},"exam_or_topic":{"type":"string","description":"Exam name or study topic"}},"required":["action","exam_or_topic"]}

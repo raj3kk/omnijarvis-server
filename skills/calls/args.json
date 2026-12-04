@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["answer","dial","whatsapp_call","call_log"],"description":"Which call action to run"},"number":{"type":"string","description":"Phone number to dial or call on WhatsApp"},"contact_name":{"type":"string","description":"Contact name, if the user named one"}},"required":["action"]}

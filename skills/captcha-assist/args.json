@@ -1,0 +1,1 @@
+{"type":"object","properties":{"url":{"type":"string","description":"Page where the captcha appeared"},"kind":{"type":"string","description":"Captcha kind, if known"}},"required":["url"]}

@@ -574,3 +574,63 @@ describe("D1 migration 0019 (Skills Wave 1: 4 catalog seeds, ranks 1/2/3/10)", (
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL20 = readFileSync(
+	new URL("../d1/migrations/0020_skills_full.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0020 (Skills full inventory: 26 catalog seeds, ranks 4-9/11-15 + gaps)", () => {
+	it("adds only rows — no CREATE TABLE (the tables are 0018's job)", () => {
+		expect(SQL20).not.toContain("CREATE TABLE");
+		expect(SQL20.match(/INSERT INTO skill_catalog /g)).toHaveLength(26);
+		expect(SQL20).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0020_skills_full.sql'",
+		);
+	});
+
+	it("seeds the 26 skills in order (ranks first, then gaps)", () => {
+		const order = [
+			"flipify-store",
+			"formmitra-tracker",
+			"whopclip-helper",
+			"health-connect",
+			"price-watch",
+			"upi-helper",
+			"calls",
+			"coding-builder",
+			"tutor",
+			"travel-search",
+			"saved-routines",
+			"browser-driving",
+			"files-on-device",
+			"terminal",
+			"trained-memory",
+			"voice-control",
+			"notification-triage",
+			"phone-health",
+			"cron-jobs",
+			"task-control",
+			"whiteboard",
+			"live-screen",
+			"captcha-assist",
+			"hub-setup",
+			"supabase-tables",
+			"learn-skill",
+		];
+		let prev = -1;
+		for (const name of order) {
+			const idx = SQL20.indexOf(`'cat-${name}'`);
+			expect(idx).toBeGreaterThan(prev);
+			prev = idx;
+		}
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL20.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});

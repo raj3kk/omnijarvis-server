@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["status","list","stop"],"description":"Which task-control action to run"},"task":{"type":"string","description":"Task goal or id, for status or stop"}},"required":["action"]}

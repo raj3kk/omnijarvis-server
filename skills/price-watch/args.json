@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["compare","watch","list_watches","remove_watch"],"description":"Which price-watch action to run"},"product":{"type":"string","description":"Product name or URL"},"target_price":{"type":"number","description":"Alert price in rupees, for a watch"}},"required":["action","product"]}
