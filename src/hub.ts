@@ -50,6 +50,11 @@
  * - /api/admin/releases/* (Slice 3, hub v25): releases registry —
  *   list/current/add/set-current, x-admin-token OR admin session.
  *   /download + the home chip read the current release from D1.
+ * - /api/admin/training/* (Slice 4, hub v26): training management —
+ *   learned patterns list/get/edit/delete, trained docs (memories)
+ *   list/delete/re-sync (metadata only — content never returned),
+ *   per-run report from traces kind 'admin_train'. x-admin-token OR
+ *   admin session; every mutation confirm + audit-logged.
  * - /api/memory/*: paired device + Ed25519 or x-internal-secret;
  *   D1-backed vector store (JS cosine, cap 2000/tenant, R2.5 D-R16).
  *   Qdrant is env-gated and NOT live (account pending) — D1 fallback (3d).
@@ -129,7 +134,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "25"; // 25: admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "26"; // 26: admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, deriveTenantId, issuePairingToken, registerDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -233,6 +238,16 @@ import {
   listReleases,
   setCurrentRelease,
 } from "./releases";
+import {
+  deletePattern,
+  deleteTrainingMemory,
+  getPattern,
+  listPatterns,
+  listTrainingMemories,
+  listTrainingRuns,
+  resyncTrainingMemory,
+  updatePattern,
+} from "./training";
 import {
   MAX_MEMORY_CONTENT_CHARS,
   embedText,
@@ -652,6 +667,22 @@ async function getTenantByOwnerEmail(db: D1Like): Promise<TenantRow | null> {
     .bind(OWNER_ADMIN_EMAIL)
     .first<TenantRow>();
   return row;
+}
+
+/**
+ * Slice 4 (hub v26): resolve the tenant for the training admin
+ * routes. An explicit tenant_id (query param on GET, body on POST)
+ * wins when it exists; otherwise the owner tenant. Returns null
+ * when neither resolves (caller answers 404 tenant_not_found).
+ */
+async function resolveTrainingTenant(db: D1Like, requestedId: string): Promise<TenantRow | null> {
+  const wanted = (requestedId ?? "").trim();
+  if (wanted) {
+    const tenant = await getTenant(db, wanted);
+    if (tenant) return tenant;
+    return null;
+  }
+  return getTenantByOwnerEmail(db);
 }
 
 export async function runCronTick(
@@ -4504,6 +4535,159 @@ export async function handleRequest(
         version_code: res.release.version_code,
       });
       return json({ ok: true, release: res.release });
+    }
+
+    // Slice 4 (hub v26): training management — learned patterns +
+    // trained docs + per-run report. Session-gated via isAdminAuthed
+    // (x-admin-token OR owner session, the Slice 1/2/3 pattern).
+    // Privacy: the memories list returns title/metadata/counts ONLY —
+    // content is never in a response (see training.ts).
+    if (path === "/api/admin/training/patterns" && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const patterns = await listPatterns(env.DB);
+      return json({ ok: true, count: patterns.length, patterns });
+    }
+
+    if (path.startsWith("/api/admin/training/patterns/") && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const patternId = decodeURIComponent(path.slice("/api/admin/training/patterns/".length));
+      if (!patternId || patternId.includes("/")) return json({ error: "bad_request" }, 400);
+      const pattern = await getPattern(env.DB, patternId);
+      if (!pattern) return json({ error: "pattern_not_found" }, 404);
+      return json({ ok: true, pattern });
+    }
+
+    // Slice 4 (hub v26): delete a learned pattern. This route must
+    // sit ABOVE the edit route below: the edit route matches the
+    // same prefix, so a .../delete POST would otherwise land there.
+    if (path.startsWith("/api/admin/training/patterns/") && path.endsWith("/delete") && method === "POST") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const patternId = decodeURIComponent(
+        path.slice("/api/admin/training/patterns/".length, -"/delete".length),
+      );
+      if (!patternId || patternId.includes("/")) return json({ error: "bad_request" }, 400);
+      const deleted = await deletePattern(env.DB, patternId);
+      if (!deleted) return json({ error: "pattern_not_found" }, 404);
+      await auditAdminAction(env.DB, adminAuth.actor, "training_pattern_delete", patternId, {});
+      return json({ ok: true, deleted: patternId });
+    }
+
+    // Slice 4 (hub v26): edit a learned pattern (template re-hash +
+    // approved toggle). Audit records field NAMES only — never the
+    // template text.
+    if (path.startsWith("/api/admin/training/patterns/") && method === "POST") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const patternId = decodeURIComponent(path.slice("/api/admin/training/patterns/".length));
+      if (!patternId || patternId.includes("/")) {
+        return json({ error: "bad_request" }, 400);
+      }
+      const body = await readJson(request);
+      const hasTemplate = typeof body.template === "string";
+      const hasApproved = typeof body.approved === "boolean";
+      if (!hasTemplate && !hasApproved) return json({ error: "bad_request", detail: "template ya approved chahiye" }, 400);
+      const fields: string[] = [];
+      if (hasTemplate) fields.push("template");
+      if (hasApproved) fields.push("approved");
+      const res = await updatePattern(env.DB, patternId, {
+        template: hasTemplate ? (body.template as string) : undefined,
+        approved: hasApproved ? (body.approved as boolean) : undefined,
+      });
+      if (!res.ok && res.error === "pattern_not_found") return json({ error: "pattern_not_found" }, 404);
+      if (!res.ok && res.error === "pattern_exists") return json({ error: "pattern_exists" }, 409);
+      if (!res.ok) return json({ error: res.error }, 400);
+      await auditAdminAction(env.DB, adminAuth.actor, "training_pattern_edit", patternId, { fields });
+      return json({ ok: true, pattern: res.pattern });
+    }
+
+    if (path === "/api/admin/training/memories" && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const tenant = await resolveTrainingTenant(
+        env.DB,
+        new URL(request.url).searchParams.get("tenant_id") ?? "",
+      );
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const memories = await listTrainingMemories(env.DB, tenant.id);
+      return json({ ok: true, tenant_id: tenant.id, count: memories.length, memories });
+    }
+
+    // Slice 4 (hub v26): delete the HUB copy of one trained doc.
+    // The phone keeps its on-device copy (the UI says so). Tenant
+    // comes from ?tenant_id=, defaulting to the owner tenant.
+    if (path.startsWith("/api/admin/training/memories/") && path.endsWith("/delete") && method === "POST") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const memoryId = Number(
+        decodeURIComponent(path.slice("/api/admin/training/memories/".length, -"/delete".length)),
+      );
+      if (!Number.isInteger(memoryId) || memoryId <= 0) return json({ error: "bad_request" }, 400);
+      const tenant = await resolveTrainingTenant(
+        env.DB,
+        new URL(request.url).searchParams.get("tenant_id") ?? "",
+      );
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const res = await deleteTrainingMemory(env.DB, memoryId, tenant.id);
+      if (!res.ok) return json({ error: "memory_not_found" }, 404);
+      await auditAdminAction(env.DB, adminAuth.actor, "training_memory_delete", String(memoryId), {
+        kind: res.kind,
+      });
+      return json({ ok: true, deleted: memoryId });
+    }
+
+    // Slice 4 (hub v26): re-sync one trained doc — re-embed its
+    // stored (already redacted) content so a missing/stale embedding
+    // becomes searchable again. Content is never changed or returned.
+    if (path.startsWith("/api/admin/training/memories/") && path.endsWith("/resync") && method === "POST") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const memoryId = Number(
+        decodeURIComponent(path.slice("/api/admin/training/memories/".length, -"/resync".length)),
+      );
+      if (!Number.isInteger(memoryId) || memoryId <= 0) return json({ error: "bad_request" }, 400);
+      const tenant = await resolveTrainingTenant(
+        env.DB,
+        new URL(request.url).searchParams.get("tenant_id") ?? "",
+      );
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const res = await resyncTrainingMemory(env.DB, memoryId, tenant.id, (text) =>
+        embedText(
+          {
+            db: env.DB,
+            masterKeyB64: env.KEY_ENC_SECRET,
+            founderKey: env.FOUNDER_GEMINI_KEY,
+            config: loadRouterConfig(env),
+          },
+          tenant.id,
+          text,
+          `resync-${memoryId}-${Date.now()}`,
+        ),
+      );
+      if (!res.ok && res.error === "memory_not_found") return json({ error: "memory_not_found" }, 404);
+      if (!res.ok && res.error === "byok_required") return json({ error: "byok_required" }, 402);
+      if (!res.ok && res.error === "tenant_not_found") return json({ error: "tenant_not_found" }, 404);
+      if (!res.ok) return json({ error: res.error }, 502);
+      await auditAdminAction(env.DB, adminAuth.actor, "training_memory_resync", String(memoryId), {
+        kind: res.kind,
+      });
+      return json({ ok: true, resynced: memoryId });
+    }
+
+    // Slice 4 (hub v26): per-run training report — what each train
+    // run changed (patterns_added / memories_added), newest first.
+    if (path === "/api/admin/training/runs" && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const tenant = await resolveTrainingTenant(
+        env.DB,
+        new URL(request.url).searchParams.get("tenant_id") ?? "",
+      );
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const runs = await listTrainingRuns(env.DB, tenant.id);
+      return json({ ok: true, tenant_id: tenant.id, count: runs.length, runs });
     }
 
     if (path === "/api/admin/overview" && method === "GET") {

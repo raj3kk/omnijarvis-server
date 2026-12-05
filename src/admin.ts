@@ -11,11 +11,14 @@
  * Sections (one page, JS-fetched): Dashboard (devices, jobs, usage,
  * health), Keys (status ONLY — key values are never displayed, logged,
  * or returned), Training console (POST /api/admin/train, session-gated),
- * Payments (pending UPI queue, approve/reject), Skills review queue
- * (list + approve/reject), Skills catalog (add/edit/enable/disable —
- * Slice 2, hub v24), Releases (list + publish + set-current — Slice 3,
- * hub v25), Launch gates, Backups, Billing settings,
- * Telemetry, Jobs (Main Executor runs), Users/licences (masked keys).
+ * Training management (learned patterns list/edit/delete, trained docs
+ * list/delete/re-sync, per-run report — Slice 4, hub v26; trained-doc
+ * content is NEVER shown, only title/metadata), Payments (pending UPI
+ * queue, approve/reject), Skills review queue (list + approve/reject),
+ * Skills catalog (add/edit/enable/disable — Slice 2, hub v24),
+ * Releases (list + publish + set-current — Slice 3, hub v25), Launch
+ * gates, Backups, Billing settings, Telemetry, Jobs (Main Executor
+ * runs), Users/licences (masked keys).
  * Slice 1 (hub v23) session-gated the back-office routes the page
  * calls (x-admin-token still works for API callers). Every mutating
  * admin action writes an admin_audit row (migration 0021) and asks for
@@ -173,6 +176,17 @@ export function adminDashboardPage(email: string): string {
 <p style="font-size:14px">Jarvis ko train karo — ek instruction per line (max 50). Admin instructions jeet-ti hain (source=admin).</p>
 <textarea id="trainText" rows="4" placeholder="Hamesha Hinglish me jawab do&#10;Har subah 8 baje Purnea ka mausam batao"></textarea>
 <button id="trainBtn">Train Jarvis</button><span id="trainOut"></span>
+<h2>Training — learned patterns</h2><div id="trainPatterns"><div class="skel"></div></div>
+<h3>Edit pattern</h3>
+<p style="font-size:14px">Pattern edit karne ke liye list me Edit dabao — poora template yahin dikhega. Save karte hi naya template hash ban jata hai; jo pattern pehle se hai usi text par save karoge to 409 aayega.</p>
+<input type="hidden" id="patEditId">
+<label>Template<textarea id="patTemplate" rows="3" placeholder="Pattern text"></textarea></label>
+<label><input id="patApproved" type="checkbox"> Approved (recall me use hoga)</label>
+<button id="patSaveBtn">Save pattern</button><button id="patCancelBtn" style="display:none">Cancel edit</button><span id="patOut"></span>
+<h2>Training — trained docs</h2>
+<p style="font-size:14px">Phone ke Trained tab se sync hue docs aur /admin train console se bane docs — sirf title/metadata dikhta hai, content kabhi nahi. Delete sirf HUB wali copy hatata hai — phone par saved copy rehti hai. Re-sync doc ko phir se embed karta hai (searchable banane ke liye).</p>
+<div id="trainDocs"><div class="skel"></div></div>
+<h2>Training — runs</h2><div id="trainRuns"><div class="skel"></div></div>
 <h2>Payments — pending UPI</h2><div id="payments"><div class="skel"></div></div>
 <h2>Skills — review queue</h2><div id="skillsQueue"><div class="skel"></div></div>
 <h2>Skills — catalog</h2><div id="skillsCatalog"><div class="skel"></div></div>
@@ -315,6 +329,54 @@ if(r.status===200){show("Current release: "+r.body.release.version+".",true);loa
 else show("Error: "+(r.body.error||r.status),false);
 };});
 }
+async function loadTrainPatterns(){
+const p=await get("/api/admin/training/patterns");
+if(p.status!==200){$("trainPatterns").textContent="Patterns load nahi hua: "+(p.body.error||p.status);return;}
+const rows=p.body.patterns||[];
+$("trainPatterns").innerHTML=rows.length?("<table><tr><th>Pattern</th><th>Source</th><th>Uses</th><th>Last seen</th><th>Approved</th><th></th></tr>"+rows.map(r=>"<tr><td>"+esc(r.template_preview)+"</td><td>"+esc(r.source)+"</td><td>"+r.use_count+"</td><td>"+esc(fmtDate(r.last_seen))+"</td><td>"+(r.approved?"yes":"no")+"</td><td><button data-act='edit' data-id='"+escAttr(r.id)+"'>Edit</button> <button data-act='delete' data-id='"+escAttr(r.id)+"'>Delete</button></td></tr>").join("")+"</table>"):"<p>No learned patterns yet.</p>";
+$("trainPatterns").querySelectorAll("button[data-act]").forEach(b=>{b.onclick=async()=>{
+const id=b.getAttribute("data-id");const act=b.getAttribute("data-act");
+if(act==="edit"){
+const g=await get("/api/admin/training/patterns/"+encodeURIComponent(id));
+if(g.status!==200)return show("Pattern load nahi hua: "+(g.body.error||g.status),false);
+const s=g.body.pattern;
+$("patEditId").value=s.id;$("patTemplate").value=s.template;$("patApproved").checked=!!s.approved;
+$("patSaveBtn").textContent="Save pattern";$("patCancelBtn").style.display="";$("patOut").textContent="";
+return;
+}
+if(!confirm("Delete pattern "+id+"? Ye wapas nahi aayega."))return;
+const r=await post("/api/admin/training/patterns/"+encodeURIComponent(id)+"/delete",{});
+if(r.status===200){show("Pattern deleted.",true);loadTrainPatterns();}
+else show("Error: "+(r.body.error||r.status),false);
+};});
+}
+async function loadTrainDocs(){
+const d=await get("/api/admin/training/memories");
+if(d.status!==200){$("trainDocs").textContent="Trained docs load nahi hua: "+(d.body.error||d.status);return;}
+const rows=d.body.memories||[];
+$("trainDocs").innerHTML=rows.length?("<table><tr><th>Title</th><th>Source</th><th>Kind</th><th>Chars</th><th>Date</th><th>Searchable</th><th></th></tr>"+rows.map(r=>"<tr><td><strong>"+esc(r.title)+"</strong></td><td>"+esc(r.source)+"</td><td>"+esc(r.kind)+"</td><td>"+r.chars+"</td><td>"+esc(fmtDate(r.created_at))+"</td><td>"+(r.searchable?"yes":"no")+"</td><td><button data-act='resync' data-id='"+r.id+"'>Re-sync</button> <button data-act='delete' data-id='"+r.id+"'>Delete</button></td></tr>").join("")+"</table>"):"<p>No trained docs on the hub yet.</p>";
+$("trainDocs").querySelectorAll("button[data-act]").forEach(b=>{b.onclick=async()=>{
+const id=b.getAttribute("data-id");const act=b.getAttribute("data-act");
+if(act==="resync"){
+if(!confirm("Re-sync doc "+id+"? Iska content phir se embed hoga (searchable banane ke liye)."))return;
+const r=await post("/api/admin/training/memories/"+id+"/resync",{});
+if(r.status===200){show("Doc re-synced — searchable again.",true);loadTrainDocs();}
+else if(r.status===402)show("Re-sync nahi hua — AI key chahiye (BYOK). Owner tenant key /admin Keys section me set karo.",false);
+else show("Error: "+(r.body.error||r.status),false);
+return;
+}
+if(!confirm("Delete doc "+id+" from the hub? Phone par saved copy rehti hai — sirf hub wali copy jayegi."))return;
+const r=await post("/api/admin/training/memories/"+id+"/delete",{});
+if(r.status===200){show("Doc deleted from the hub.",true);loadTrainDocs();}
+else show("Error: "+(r.body.error||r.status),false);
+};});
+}
+async function loadTrainRuns(){
+const r=await get("/api/admin/training/runs");
+if(r.status!==200){$("trainRuns").textContent="Training runs load nahi hua: "+(r.body.error||r.status);return;}
+const rows=r.body.runs||[];
+$("trainRuns").innerHTML=rows.length?("<table><tr><th>Date</th><th>Memories added</th><th>Patterns added</th></tr>"+rows.map(x=>"<tr><td>"+esc(fmtDate(x.created_at))+"</td><td>"+x.memories_added+"</td><td>"+x.patterns_added+"</td></tr>").join("")+"</table>"):"<p>No training runs yet.</p>";
+}
 async function loadGates(){
 const g=await get("/api/billing/admin/launch-gates");
 if(g.status!==200){$("gates").textContent="Launch gates load nahi hua: "+(g.body.error||g.status);return;}
@@ -363,7 +425,7 @@ if(t.status!==200){$("telemetry").textContent="Telemetry load nahi hua: "+(t.bod
 const rows=t.body.tenants||[];
 $("telemetry").innerHTML=rows.length?("<table><tr><th>Tenant</th><th>Owner</th><th>Plan</th><th>Replies</th><th>LLM calls</th><th>Cost</th></tr>"+rows.map(r=>"<tr><td><code>"+esc(r.tenant_id)+"</code></td><td>"+esc(r.owner_email||"—")+"</td><td>"+esc(r.plan_tier||"—")+"</td><td>"+(r.usage?r.usage.replies:0)+"</td><td>"+(r.usage?r.usage.llm_calls:0)+"</td><td>$"+(((r.usage?r.usage.cost_usd_micro:0)||0)/1000000).toFixed(4)+"</td></tr>").join("")+"</table>"):"<p>No tenants.</p>";
 }
-loadPayments();loadSkillsQueue();loadCatalog();loadReleases();loadGates();loadBackups();loadBillingSettings();loadTelemetry();
+loadPayments();loadSkillsQueue();loadCatalog();loadReleases();loadTrainPatterns();loadTrainDocs();loadTrainRuns();loadGates();loadBackups();loadBillingSettings();loadTelemetry();
 $("catSaveBtn").onclick=async()=>{
 const editId=$("catEditId").value.trim();
 const name=$("catName").value.trim();const desc=$("catDesc").value.trim();const cat=$("catCategory").value.trim();const tier=$("catTier").value;
@@ -401,7 +463,21 @@ $("trainBtn").onclick=async()=>{const lines=$("trainText").value.split("\\n").ma
 if(!lines.length)return show("Ek instruction likho.",false);
 if(!window.__tenantId)return show("Tenant id load nahi hua — page reload karo.",false);
 const r=await post("/api/admin/train",{tenant_id:window.__tenantId,instructions:lines.map(t=>({text:t}))});
-$("trainOut").textContent=r.status===200?(" Trained: "+r.body.patterns_added+" patterns, "+r.body.memories_added+" memories."):(" Error: "+(r.body.error||r.status));};
+$("trainOut").textContent=r.status===200?(" Trained: "+r.body.patterns_added+" patterns, "+r.body.memories_added+" memories."):(" Error: "+(r.body.error||r.status));
+if(r.status===200){loadTrainPatterns();loadTrainDocs();loadTrainRuns();}
+};
+$("patSaveBtn").onclick=async()=>{
+const id=$("patEditId").value.trim();
+if(!id)return show("Pehle list me Edit dabao.",false);
+const template=$("patTemplate").value.trim();
+if(!template)return show("Template likho.",false);
+if(!confirm("Save pattern "+id+"?"))return;
+const r=await post("/api/admin/training/patterns/"+encodeURIComponent(id),{template,approved:$("patApproved").checked});
+if(r.status===200){show("Pattern saved.",true);$("patEditId").value="";$("patTemplate").value="";$("patApproved").checked=false;$("patCancelBtn").style.display="none";loadTrainPatterns();}
+else if(r.status===409)show("Ye pattern pehle se hai — duplicate template save nahi hoga.",false);
+else show("Error: "+(r.body.error||r.status),false);
+};
+$("patCancelBtn").onclick=()=>{$("patEditId").value="";$("patTemplate").value="";$("patApproved").checked=false;$("patCancelBtn").style.display="none";};
 </script>`,
   );
 }
