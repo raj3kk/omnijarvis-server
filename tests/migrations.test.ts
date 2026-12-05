@@ -664,3 +664,34 @@ describe("D1 migration 0021 (Admin Panel Slice 1: admin_audit table)", () => {
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL22 = readFileSync(
+	new URL("../d1/migrations/0022_catalog_admin.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0022 (Admin Panel Slice 2: skill_catalog admin columns)", () => {
+	it("adds enabled/source/updated_at to skill_catalog + enabled index", () => {
+		expect(SQL22).toContain(
+			"ALTER TABLE skill_catalog ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;",
+		);
+		expect(SQL22).toContain(
+			"ALTER TABLE skill_catalog ADD COLUMN source TEXT NOT NULL DEFAULT 'seed';",
+		);
+		expect(SQL22).toContain("ALTER TABLE skill_catalog ADD COLUMN updated_at INTEGER;");
+		expect(SQL22).toContain(
+			"idx_skill_catalog_enabled ON skill_catalog(enabled, created_at)",
+		);
+		expect(SQL22).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0022_catalog_admin.sql'",
+		);
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL22.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});

@@ -1731,6 +1731,13 @@ export interface CatalogSkillRow {
 	category: string;
 	tier: string;
 	created_at: number;
+	/** Slice 2 (hub v24, migration 0022). Optional: rows written
+	 * before 0022 (and test seeds using the 7-column INSERT) have
+	 * no value — they count as enabled / 'seed' (see
+	 * catalogRowEnabled / catalogRowSource). */
+	enabled?: number;
+	source?: string;
+	updated_at?: number | null;
 }
 
 export interface CatalogSkillItem {
@@ -1742,6 +1749,21 @@ export interface CatalogSkillItem {
 	tier: string;
 	created_at: number;
 	installed: boolean;
+	/** Slice 2: the phone only ever sees enabled rows (the list
+	 * filters disabled ones out), but the flag rides along so a
+	 * caller can tell why a row is missing. */
+	enabled: boolean;
+}
+
+/** Slice 2: a row is enabled unless it explicitly says enabled=0.
+ * Legacy rows (pre-0022, no column) count as enabled. */
+export function catalogRowEnabled(row: CatalogSkillRow): boolean {
+	return row.enabled !== 0;
+}
+
+/** Slice 2: 'seed' unless the row explicitly says 'admin'. */
+export function catalogRowSource(row: CatalogSkillRow): string {
+	return row.source === "admin" ? "admin" : "seed";
 }
 
 /** Parse a stored manifest; null when the row is corrupt (caller skips + traces). */
@@ -1755,7 +1777,10 @@ export function parseCatalogManifest(
 	}
 }
 
-/** Insert one catalog row. Idempotent on id (re-seed is a no-op). */
+/** Insert one catalog row. Idempotent on id (re-seed is a no-op).
+ * Slice 2: the 0022 columns ride along with defaults (enabled=1,
+ * source='seed', updated_at=NULL) so the seed path is unchanged; the
+ * admin create path passes source='admin' + updated_at. */
 export async function insertCatalogSkill(
 	db: D1Like,
 	row: {
@@ -1766,12 +1791,15 @@ export async function insertCatalogSkill(
 		category: string;
 		tier: string;
 		created_at: number;
+		enabled?: number;
+		source?: string;
+		updated_at?: number | null;
 	},
 ): Promise<void> {
 	await db
 		.prepare(
-			"INSERT INTO skill_catalog (id, name, description, manifest, category, tier, created_at) " +
-				"VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
+			"INSERT INTO skill_catalog (id, name, description, manifest, category, tier, created_at, enabled, source, updated_at) " +
+				"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
 		)
 		.bind(
 			row.id,
@@ -1781,6 +1809,9 @@ export async function insertCatalogSkill(
 			row.category,
 			row.tier,
 			row.created_at,
+			row.enabled ?? 1,
+			row.source ?? "seed",
+			row.updated_at ?? null,
 		)
 		.run();
 }
@@ -1814,7 +1845,7 @@ export async function getCatalogSkill(
 ): Promise<CatalogSkillRow | null> {
 	return await db
 		.prepare(
-			"SELECT id, name, description, manifest, category, tier, created_at FROM skill_catalog WHERE id = ?",
+			"SELECT id, name, description, manifest, category, tier, created_at, enabled, source, updated_at FROM skill_catalog WHERE id = ?",
 		)
 		.bind(skillId)
 		.first<CatalogSkillRow>();
@@ -1866,6 +1897,10 @@ export async function isCatalogSkillInstalled(
  * The caller (hub route) resolves the tenant + plan tier first
  * (getTenant → 404 tenant_not_found) and device-signs the request.
  * A corrupt manifest row is skipped + traced, never returned.
+ * Slice 2: disabled rows (enabled=0) are skipped — the phone never
+ * sees a disabled skill. The filter is JS-side (not `WHERE enabled =
+ * 1`) so rows written before migration 0022 — which have no value
+ * for the column — still count as enabled (catalogRowEnabled).
  */
 export async function listCatalogSkills(
 	db: D1Like,
@@ -1873,7 +1908,7 @@ export async function listCatalogSkills(
 ): Promise<{ skills: CatalogSkillItem[]; count: number; plan_tier: string }> {
 	const res = await db
 		.prepare(
-			"SELECT id, name, description, manifest, category, tier, created_at FROM skill_catalog ORDER BY created_at ASC",
+			"SELECT id, name, description, manifest, category, tier, created_at, enabled, source, updated_at FROM skill_catalog ORDER BY created_at ASC",
 		)
 		.all<CatalogSkillRow>();
 	const installed = new Set(
@@ -1882,6 +1917,7 @@ export async function listCatalogSkills(
 	const rank = catalogTierRank(opts.planTier);
 	const skills: CatalogSkillItem[] = [];
 	for (const row of res.results ?? []) {
+		if (!catalogRowEnabled(row)) continue;
 		if (catalogTierRank(row.tier) > rank) continue;
 		const manifest = parseCatalogManifest(row);
 		if (!manifest) {
@@ -1899,6 +1935,7 @@ export async function listCatalogSkills(
 			tier: row.tier,
 			created_at: row.created_at,
 			installed: installed.has(row.id),
+			enabled: true,
 		});
 	}
 	return { skills, count: skills.length, plan_tier: opts.planTier };
@@ -1907,6 +1944,7 @@ export async function listCatalogSkills(
 export type InstallCatalogResult =
 	| { ok: true; deduped: boolean; skill: CatalogSkillItem }
 	| { ok: false; error: "skill_not_found" }
+	| { ok: false; error: "skill_disabled" }
 	| {
 			ok: false;
 			error: "skill_tier_required";
@@ -1923,9 +1961,11 @@ export type InstallCatalogResult =
 
 /**
  * Install a catalog skill for a tenant.
- * Order (fail-closed, cheapest check first): skill exists → tenant's
- * plan reaches the skill's tier → install cap (planLimits().skills:
- * Free 1, Pro/Business uncapped) → idempotent insert + trace.
+ * Order (fail-closed, cheapest check first): skill exists → skill is
+ * enabled (Slice 2: a disabled skill refuses with skill_disabled) →
+ * tenant's plan reaches the skill's tier → install cap
+ * (planLimits().skills: Free 1, Pro/Business uncapped) → idempotent
+ * insert + trace.
  * Returns the manifest JSON so the phone can store the skill locally.
  */
 export async function installCatalogSkill(
@@ -1940,6 +1980,7 @@ export async function installCatalogSkill(
 ): Promise<InstallCatalogResult> {
 	const row = await getCatalogSkill(db, opts.skillId);
 	if (!row) return { ok: false, error: "skill_not_found" };
+	if (!catalogRowEnabled(row)) return { ok: false, error: "skill_disabled" };
 	if (catalogTierRank(row.tier) > catalogTierRank(opts.planTier)) {
 		return {
 			ok: false,
@@ -1959,6 +2000,7 @@ export async function installCatalogSkill(
 		tier: row.tier,
 		created_at: row.created_at,
 		installed: true,
+		enabled: true,
 	};
 	if (await isCatalogSkillInstalled(db, opts.tenantId, opts.skillId)) {
 		return { ok: true, deduped: true, skill: item };
@@ -2023,4 +2065,321 @@ export function validateStarterSkills(): Array<{ id: string; error: string }> {
 		}
 	}
 	return bad;
+}
+
+// --- Admin catalog CRUD (Slice 2, hub v24) ---
+//
+// The /admin panel manages the catalog without a code PR per skill:
+// add (source='admin'), edit, enable/disable. Admin rows live only
+// in D1 — they are NOT part of STARTER_SKILLS and the C-T6/C-T7 SQL
+// tests never see them (those tests parse the 0018/0019/0020 seed
+// files). Disabling a skill hides it from the phone catalog and
+// refuses new installs; existing per-tenant installs stay put (the
+// phone keeps what it already installed).
+//
+// The id is immutable: `cat-<name>` at create time. A later name edit
+// does NOT change the id (the phone installs by id) — the `cat-<name>`
+// rule is a seed-only invariant, enforced by validateStarterSkills,
+// not by these helpers.
+
+/** One catalog row as the admin panel sees it (metadata + installs). */
+export interface AdminCatalogSkillItem {
+	id: string;
+	name: string;
+	description: string;
+	category: string;
+	tier: string;
+	enabled: boolean;
+	source: string;
+	updated_at: number | null;
+	created_at: number;
+	installs: number;
+}
+
+/** Admin skill names are URL-safe slugs (the id is `cat-<name>`). */
+export function isValidCatalogSkillName(name: string): boolean {
+	return /^[a-z0-9][a-z0-9-]{0,63}$/.test(name);
+}
+
+export function isValidCatalogTier(tier: string): tier is CatalogTier {
+	return tier === "free" || tier === "pro" || tier === "business";
+}
+
+/**
+ * The catalog bar for a manifest: the frozen schema (validateSkillManifest)
+ * PLUS the catalog contract the phone relies on — a gate the phone can
+ * enforce and an args schema. `origin` is FORCED to "catalog" on the
+ * stored manifest (admin-authored rows are server-authored content,
+ * like seeds — they never pass through quarantine). Accepts a v1 JSON
+ * object or an Anthropic SKILL.md string (validateSkillManifest handles
+ * both). Errors name the field only — never manifest content.
+ */
+export function validateCatalogManifest(
+	input: unknown,
+): { ok: true; manifest: SkillManifest } | { ok: false; error: string } {
+	const v = validateSkillManifest(input);
+	if (!v.ok) return v;
+	const m = v.manifest as Record<string, unknown>;
+	// Anthropic SKILL.md has no standard place for a gate or an args
+	// schema, so they default fail-closed: gate "confirm" (the skill
+	// asks before it runs), empty args object. A v1 JSON manifest
+	// must declare both explicitly — the seed rule (validateStarterSkills).
+	if (m.format === "anthropic") {
+		if (m.gate === undefined) m.gate = "confirm";
+		if (m.args === undefined) m.args = { type: "object", properties: {} };
+	}
+	const gate = m.gate;
+	if (gate !== "none" && gate !== "confirm" && gate !== "approval") {
+		return { ok: false, error: "manifest.gate must be none|confirm|approval" };
+	}
+	if (typeof m.args !== "object" || m.args === null || Array.isArray(m.args)) {
+		return { ok: false, error: "manifest.args is required" };
+	}
+	m.origin = "catalog";
+	return { ok: true, manifest: v.manifest };
+}
+
+/** Installs count for one catalog skill (the admin list's column). */
+export async function countCatalogInstalls(
+	db: D1Like,
+	skillId: string,
+): Promise<number> {
+	const row = await db
+		.prepare(
+			"SELECT COUNT(*) AS n FROM skill_catalog_installs WHERE skill_id = ?",
+		)
+		.bind(skillId)
+		.first<{ n: number }>();
+	return row?.n ?? 0;
+}
+
+function toAdminItem(
+	row: CatalogSkillRow,
+	installs: number,
+): AdminCatalogSkillItem {
+	return {
+		id: row.id,
+		name: row.name,
+		description: row.description,
+		category: row.category,
+		tier: row.tier,
+		enabled: catalogRowEnabled(row),
+		source: catalogRowSource(row),
+		updated_at: row.updated_at ?? null,
+		created_at: row.created_at,
+		installs,
+	};
+}
+
+/**
+ * Admin list: EVERY catalog row (no tier filter, disabled included),
+ * oldest first, with per-skill installs counts. The manifest is NOT
+ * included — the list is metadata; the edit form fetches one skill
+ * (getAdminCatalogSkill) for its manifest.
+ */
+export async function listAdminCatalogSkills(
+	db: D1Like,
+): Promise<{ skills: AdminCatalogSkillItem[]; count: number }> {
+	const res = await db
+		.prepare(
+			"SELECT id, name, description, manifest, category, tier, created_at, enabled, source, updated_at FROM skill_catalog ORDER BY created_at ASC",
+		)
+		.all<CatalogSkillRow>();
+	const installRows = await db
+		.prepare("SELECT skill_id FROM skill_catalog_installs")
+		.all<{ skill_id: string }>();
+	const installsBySkill = new Map<string, number>();
+	for (const r of installRows.results ?? []) {
+		installsBySkill.set(r.skill_id, (installsBySkill.get(r.skill_id) ?? 0) + 1);
+	}
+	const skills = (res.results ?? []).map((row) =>
+		toAdminItem(row, installsBySkill.get(row.id) ?? 0),
+	);
+	return { skills, count: skills.length };
+}
+
+/** One catalog row for the admin edit form, with its parsed manifest. */
+export async function getAdminCatalogSkill(
+	db: D1Like,
+	skillId: string,
+): Promise<{ skill: AdminCatalogSkillItem; manifest: SkillManifest } | null> {
+	const row = await getCatalogSkill(db, skillId);
+	if (!row) return null;
+	const manifest = parseCatalogManifest(row);
+	if (!manifest) return null;
+	return {
+		skill: toAdminItem(row, await countCatalogInstalls(db, skillId)),
+		manifest,
+	};
+}
+
+export type CreateCatalogResult =
+	| { ok: true; skill: AdminCatalogSkillItem }
+	| { ok: false; error: "invalid_name" }
+	| { ok: false; error: "invalid_description" }
+	| { ok: false; error: "invalid_category" }
+	| { ok: false; error: "invalid_tier" }
+	| { ok: false; error: "invalid_manifest"; detail: string }
+	| { ok: false; error: "skill_exists" };
+
+/**
+ * Create a catalog skill from /admin (source='admin', enabled=1).
+ * Fail-closed, cheapest check first: name slug → description →
+ * category → tier → manifest (catalog bar) → id not taken.
+ */
+export async function createCatalogSkill(
+	db: D1Like,
+	opts: {
+		name: string;
+		description: string;
+		category: string;
+		tier: string;
+		manifest: unknown;
+		nowMs?: number;
+	},
+): Promise<CreateCatalogResult> {
+	const name = (opts.name ?? "").trim();
+	if (!isValidCatalogSkillName(name)) return { ok: false, error: "invalid_name" };
+	const description = (opts.description ?? "").trim();
+	if (!description) return { ok: false, error: "invalid_description" };
+	const category = (opts.category ?? "").trim();
+	if (!category) return { ok: false, error: "invalid_category" };
+	if (!isValidCatalogTier(opts.tier)) return { ok: false, error: "invalid_tier" };
+	const v = validateCatalogManifest(opts.manifest);
+	if (!v.ok) return { ok: false, error: "invalid_manifest", detail: v.error };
+	const id = `cat-${name}`;
+	if (await getCatalogSkill(db, id)) return { ok: false, error: "skill_exists" };
+	const nowMs = opts.nowMs ?? Date.now();
+	await insertCatalogSkill(db, {
+		id,
+		name,
+		description,
+		manifest: JSON.stringify(v.manifest),
+		category,
+		tier: opts.tier,
+		created_at: nowMs,
+		enabled: 1,
+		source: "admin",
+		updated_at: nowMs,
+	});
+	const row = await getCatalogSkill(db, id);
+	if (!row) return { ok: false, error: "skill_exists" };
+	return { ok: true, skill: toAdminItem(row, 0) };
+}
+
+export type UpdateCatalogResult =
+	| { ok: true; skill: AdminCatalogSkillItem }
+	| { ok: false; error: "skill_not_found" }
+	| { ok: false; error: "invalid_name" }
+	| { ok: false; error: "invalid_description" }
+	| { ok: false; error: "invalid_category" }
+	| { ok: false; error: "invalid_tier" }
+	| { ok: false; error: "invalid_manifest"; detail: string }
+	| { ok: false; error: "no_changes" };
+
+/**
+ * Edit a catalog skill from /admin. Only the fields present in the
+ * patch are changed (absent = keep). The id never changes, even when
+ * the name does. At least one field must change. The manifest, when
+ * given, must pass the same catalog bar as create.
+ * Returns the changed field names alongside the row so the route can
+ * audit field NAMES only (never values — a manifest is long text).
+ */
+export async function updateCatalogSkill(
+	db: D1Like,
+	opts: {
+		skillId: string;
+		name?: string;
+		description?: string;
+		category?: string;
+		tier?: string;
+		manifest?: unknown;
+		nowMs?: number;
+	},
+): Promise<UpdateCatalogResult & { changed?: string[] }> {
+	const row = await getCatalogSkill(db, opts.skillId);
+	if (!row) return { ok: false, error: "skill_not_found" };
+	const sets: string[] = [];
+	const args: unknown[] = [];
+	const changed: string[] = [];
+	if (opts.name !== undefined) {
+		const name = opts.name.trim();
+		if (!isValidCatalogSkillName(name)) return { ok: false, error: "invalid_name" };
+		sets.push("name = ?");
+		args.push(name);
+		changed.push("name");
+	}
+	if (opts.description !== undefined) {
+		const description = opts.description.trim();
+		if (!description) return { ok: false, error: "invalid_description" };
+		sets.push("description = ?");
+		args.push(description);
+		changed.push("description");
+	}
+	if (opts.category !== undefined) {
+		const category = opts.category.trim();
+		if (!category) return { ok: false, error: "invalid_category" };
+		sets.push("category = ?");
+		args.push(category);
+		changed.push("category");
+	}
+	if (opts.tier !== undefined) {
+		if (!isValidCatalogTier(opts.tier)) return { ok: false, error: "invalid_tier" };
+		sets.push("tier = ?");
+		args.push(opts.tier);
+		changed.push("tier");
+	}
+	let manifestJson: string | null = null;
+	if (opts.manifest !== undefined) {
+		const v = validateCatalogManifest(opts.manifest);
+		if (!v.ok) return { ok: false, error: "invalid_manifest", detail: v.error };
+		manifestJson = JSON.stringify(v.manifest);
+		sets.push("manifest = ?");
+		args.push(manifestJson);
+		changed.push("manifest");
+	}
+	if (sets.length === 0) return { ok: false, error: "no_changes" };
+	const nowMs = opts.nowMs ?? Date.now();
+	sets.push("updated_at = ?");
+	args.push(nowMs);
+	await db
+		.prepare(`UPDATE skill_catalog SET ${sets.join(", ")} WHERE id = ?`)
+		.bind(...args, opts.skillId)
+		.run();
+	const updated = await getCatalogSkill(db, opts.skillId);
+	if (!updated) return { ok: false, error: "skill_not_found" };
+	return {
+		ok: true,
+		skill: toAdminItem(updated, await countCatalogInstalls(db, opts.skillId)),
+		changed,
+	};
+}
+
+export type SetEnabledCatalogResult =
+	| { ok: true; skill: AdminCatalogSkillItem }
+	| { ok: false; error: "skill_not_found" };
+
+/**
+ * Enable/disable a catalog skill from /admin. Disabling hides the
+ * skill from the phone catalog and refuses new installs; existing
+ * installs are untouched. Idempotent: enabling an enabled skill (or
+ * disabling a disabled one) still succeeds and refreshes updated_at.
+ */
+export async function setCatalogSkillEnabled(
+	db: D1Like,
+	opts: { skillId: string; enabled: boolean; nowMs?: number },
+): Promise<SetEnabledCatalogResult> {
+	const row = await getCatalogSkill(db, opts.skillId);
+	if (!row) return { ok: false, error: "skill_not_found" };
+	const nowMs = opts.nowMs ?? Date.now();
+	await db
+		.prepare("UPDATE skill_catalog SET enabled = ?, updated_at = ? WHERE id = ?")
+		.bind(opts.enabled ? 1 : 0, nowMs, opts.skillId)
+		.run();
+	const updated = await getCatalogSkill(db, opts.skillId);
+	if (!updated) return { ok: false, error: "skill_not_found" };
+	return {
+		ok: true,
+		skill: toAdminItem(updated, await countCatalogInstalls(db, opts.skillId)),
+	};
 }
