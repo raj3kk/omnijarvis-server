@@ -397,7 +397,7 @@ describe("R4.5 admin website", () => {
     const res = await callHub(db, "GET", "/api/admin/overview", null, { cookie: `lic_session=${token}` });
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
-    expect(res.body.version).toBe("26");
+    expect(res.body.version).toBe("27");
     expect(res.body.devices.count).toBe(0);
     expect(res.body.usage.tenant_id).toBe("t-admin");
     expect(res.body.usage.replies_cap).toBe(2500);
@@ -416,11 +416,11 @@ describe("R4.5 admin website", () => {
     expect(JSON.stringify(res.body)).not.toContain("gsk_");
   });
 
-  it("GET /health reports version 26", async () => {
+  it("GET /health reports version 27", async () => {
     const db = new FakeD1();
     const res = await callHub(db, "GET", "/health");
     expect(res.status).toBe(200);
-    expect(res.body.version).toBe("26");
+    expect(res.body.version).toBe("27");
   });
 });
 

@@ -73,7 +73,10 @@ export interface UpstashOpts {
 }
 
 /** Configured ONLY when BOTH UPSTASH_REDIS_REST_URL and TOKEN are set. */
-export function upstashStatus(env: Env): { configured: boolean } {
+export function upstashStatus(env: {
+  UPSTASH_REDIS_REST_URL?: string;
+  UPSTASH_REDIS_REST_TOKEN?: string;
+}): { configured: boolean } {
   const rec = env as unknown as Record<string, string | undefined>;
   return { configured: Boolean(rec.UPSTASH_REDIS_REST_URL && rec.UPSTASH_REDIS_REST_TOKEN) };
 }

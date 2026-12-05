@@ -18,7 +18,10 @@
  * Skills catalog (add/edit/enable/disable — Slice 2, hub v24),
  * Releases (list + publish + set-current — Slice 3, hub v25), Launch
  * gates, Backups, Billing settings, Telemetry, Jobs (Main Executor
- * runs), Users/licences (masked keys).
+ * runs — Slice 5, hub v27: pause/resume/cancel/retry/step + run +
+ * FCM test-push), Diagnostics (hub health, tick, queues, failures —
+ * Slice 5), Traces explorer (Slice 5), Admin audit log (Slice 5),
+ * Users/licences (masked keys).
  * Slice 1 (hub v23) session-gated the back-office routes the page
  * calls (x-admin-token still works for API callers). Every mutating
  * admin action writes an admin_audit row (migration 0021) and asks for
@@ -216,7 +219,25 @@ export function adminDashboardPage(email: string): string {
 <button id="backupNowBtn">Run backup now (owner tenant)</button><span id="backupOut"></span>
 <h2>Billing settings</h2><div id="billingSettings"><div class="skel tall"></div></div>
 <h2>Telemetry</h2><div id="telemetry"><div class="skel"></div><div class="skel"></div></div>
-<h2>Jobs — Main Executor</h2><div id="jobs"><div class="skel"></div><div class="skel"></div></div>
+<h2>Jobs — Main Executor</h2>
+<p style="font-size:14px">Main Executor jobs — pause, resume, retry, cancel ya ek step chalao. Cancelled job kabhi merge nahi hota; paused job ko cron tick skip karta hai. Detail dekhne ke liye job id par click karo.</p>
+<div id="jobs"><div class="skel"></div><div class="skel"></div></div>
+<div id="jobDetail"></div>
+<h3>Run a job</h3>
+<p style="font-size:14px">Naya Main job chalao — owner tenant par. Pehle 3 steps abhi chalenge, baaki cron tick aage badhayega.</p>
+<label>Ask<input id="jobAsk" placeholder="Fix the login crash on Android 15"></label>
+<label>Repo (owner/name)<input id="jobRepo" placeholder="raj3kk/jarvis-agent-app"></label>
+<button id="jobRunBtn">Run job</button><span id="jobRunOut"></span>
+<h3>Send test push</h3>
+<p style="font-size:14px">Owner ke paired phone par real test push bhejta hai — phone par notification dikhni chahiye, tabhi FCM live proof poora hoga.</p>
+<button id="fcmTestBtn">Send test push to my phone</button><span id="fcmTestOut"></span>
+<h2>Diagnostics</h2><div id="diagnostics"><div class="skel tall"></div></div>
+<h2>Traces</h2>
+<p style="font-size:14px">Hub traces — newest first. Kind filter khali chhodo to sab dikhenge.</p>
+<label>Kind filter (optional)<input id="traceKind" placeholder="main_step_failed"></label>
+<button id="traceLoadBtn">Load traces</button>
+<div id="traces"><div class="skel"></div></div>
+<h2>Admin audit log</h2><div id="auditLog"><div class="skel"></div></div>
 <h2>Users / licences</h2><div id="licences"><div class="skel"></div><div class="skel"></div></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -230,7 +251,6 @@ if(o.status!==200){$("overview").textContent="Overview load nahi hua: "+(o.body.
 const d=o.body;
 window.__tenantId=d.usage.tenant_id;
 $("overview").innerHTML="<table><tr><th>Hub version</th><td>"+esc(d.version)+"</td></tr><tr><th>Devices paired</th><td>"+d.devices.count+"</td></tr><tr><th>Main jobs</th><td>"+d.jobs.count+"</td></tr><tr><th>AI replies ("+esc(d.usage.period)+")</th><td>"+d.usage.replies+" / "+d.usage.replies_cap+(d.usage.warnings.length?" — WARNING: "+esc(d.usage.warnings.join(", ")):"")+"</td></tr><tr><th>Licences</th><td>"+d.licences.count+"</td></tr><tr><th>FCM tokens</th><td>"+d.fcm.tokens+"</td></tr><tr><th>Last cron tick</th><td>"+(d.health.last_cron_tick_at?new Date(d.health.last_cron_tick_at).toISOString():"never")+"</td></tr></table>";
-$("jobs").innerHTML=d.jobs.recent.length?("<table><tr><th>Job</th><th>Status</th><th>Ask</th></tr>"+d.jobs.recent.map(j=>"<tr><td><code>"+esc(j.id)+"</code></td><td>"+esc(j.status)+"</td><td>"+esc((j.ask||"").slice(0,80))+"</td></tr>").join("")+"</table>"):"<p>No Main jobs yet.</p>";
 $("licences").innerHTML=d.licences.recent.length?("<table><tr><th>Licence</th><th>User</th><th>Status</th><th>Device</th></tr>"+d.licences.recent.map(l=>"<tr><td><code>"+esc(l.key_masked)+"</code></td><td>"+esc(l.user_id)+"</td><td>"+esc(l.status)+"</td><td>"+esc(l.device_id||"—")+"</td></tr>").join("")+"</table>"):"<p>No licences yet.</p>";
 })();
 (async()=>{
@@ -425,7 +445,81 @@ if(t.status!==200){$("telemetry").textContent="Telemetry load nahi hua: "+(t.bod
 const rows=t.body.tenants||[];
 $("telemetry").innerHTML=rows.length?("<table><tr><th>Tenant</th><th>Owner</th><th>Plan</th><th>Replies</th><th>LLM calls</th><th>Cost</th></tr>"+rows.map(r=>"<tr><td><code>"+esc(r.tenant_id)+"</code></td><td>"+esc(r.owner_email||"—")+"</td><td>"+esc(r.plan_tier||"—")+"</td><td>"+(r.usage?r.usage.replies:0)+"</td><td>"+(r.usage?r.usage.llm_calls:0)+"</td><td>$"+(((r.usage?r.usage.cost_usd_micro:0)||0)/1000000).toFixed(4)+"</td></tr>").join("")+"</table>"):"<p>No tenants.</p>";
 }
-loadPayments();loadSkillsQueue();loadCatalog();loadReleases();loadTrainPatterns();loadTrainDocs();loadTrainRuns();loadGates();loadBackups();loadBillingSettings();loadTelemetry();
+const JOB_STEPPABLE=["received","planned","editing","validating","blocked_token"];
+const JOB_CANCELLABLE=["received","planned","editing","validating","blocked_token","parked","partial","paused"];
+const JOB_PAUSABLE=["received","planned","editing","validating","blocked_token"];
+async function loadJobs(){
+const l=await get("/api/admin/jobs/list");
+if(l.status!==200){$("jobs").textContent="Jobs load nahi hua: "+(l.body.error||l.status);return;}
+const rows=l.body.jobs||[];
+$("jobs").innerHTML=rows.length?("<table><tr><th>Job</th><th>Status</th><th>Ask</th><th>Repo</th><th>Updated</th><th></th></tr>"+rows.map(j=>{
+let acts="<button data-act='detail' data-id='"+escAttr(j.id)+"'>Detail</button>";
+if(JOB_CANCELLABLE.includes(j.status))acts+=" <button data-act='cancel' data-id='"+escAttr(j.id)+"'>Cancel</button>";
+if(JOB_PAUSABLE.includes(j.status))acts+=" <button data-act='pause' data-id='"+escAttr(j.id)+"'>Pause</button>";
+if(j.status==="paused")acts+=" <button data-act='resume' data-id='"+escAttr(j.id)+"'>Resume</button>";
+if(j.status==="failed")acts+=" <button data-act='retry' data-id='"+escAttr(j.id)+"'>Retry</button>";
+if(JOB_STEPPABLE.includes(j.status)||j.status==="partial")acts+=" <button data-act='step' data-id='"+escAttr(j.id)+"' data-partial='"+(j.status==="partial"?"1":"")+"'>Step</button>";
+return "<tr><td><code>"+esc(j.id)+"</code></td><td>"+esc(j.status)+"</td><td>"+esc(j.ask||"")+"</td><td>"+esc(j.repo||"")+"</td><td>"+esc(fmtDate(j.updated_at))+"</td><td>"+acts+"</td></tr>";}).join("")+"</table>"):"<p>No Main jobs yet.</p>";
+$("jobs").querySelectorAll("button[data-act]").forEach(b=>{b.onclick=async()=>{
+const id=b.getAttribute("data-id");const act=b.getAttribute("data-act");
+if(act==="detail"){loadJobDetail(id);return;}
+if(act==="step"){
+const resume=b.getAttribute("data-partial")==="1";
+if(!confirm("Job "+id+" ka ek step chalana hai?"+(resume?" (partial job — resume:true ke saath chalega.)":"")))return;
+const r=await post("/api/admin/jobs/"+encodeURIComponent(id)+"/step",{resume});
+if(r.status===200){show("Step chala — status: "+r.body.status+".",true);loadJobs();loadJobDetail(id);}
+else show("Error: "+(r.body.error||r.status)+(r.body.detail?" — "+r.body.detail:""),false);
+return;
+}
+const verb={cancel:"Cancel",pause:"Pause",resume:"Resume",retry:"Retry"}[act];
+if(!confirm(verb+" job "+id+"?"+(act==="cancel"?" Cancelled job kabhi merge nahi hota.":"")))return;
+const r=await post("/api/admin/jobs/"+encodeURIComponent(id)+"/"+act,{});
+if(r.status===200){show("Job "+act+" ho gaya — status: "+r.body.job.status+".",true);loadJobs();loadJobDetail(id);}
+else show("Error: "+(r.body.error||r.status)+(r.body.detail?" — "+r.body.detail:""),false);
+};});
+}
+async function loadJobDetail(id){
+const g=await get("/api/admin/jobs/"+encodeURIComponent(id));
+if(g.status!==200){$("jobDetail").innerHTML="<p>Job load nahi hua: "+esc(g.body.error||g.status)+"</p>";return;}
+const j=g.body.job;
+const plan=j.plan&&j.plan.steps?("<p><strong>Plan steps:</strong> "+j.plan.steps.map(s=>esc(s.id+" — "+s.title)).join(" | ")+"</p>"):"";
+const tr=(j.transcript||[]).slice(-10).map(e=>"<tr><td>"+esc(fmtDate(e.at))+"</td><td>"+esc(e.phase)+"</td><td>"+esc((e.note||"").slice(0,200))+"</td></tr>").join("");
+$("jobDetail").innerHTML="<h3>Job "+esc(j.id)+"</h3><table><tr><th>Status</th><td>"+esc(j.status)+"</td></tr><tr><th>Ask</th><td>"+esc(j.ask||"")+"</td></tr><tr><th>Repo</th><td>"+esc(j.repo||"")+"</td></tr><tr><th>Branch</th><td>"+esc(j.branch||"—")+"</td></tr><tr><th>PR</th><td>"+(j.pr_url?"<a href='"+escAttr(j.pr_url)+"'>"+esc(j.pr_url)+"</a>":"—")+"</td></tr><tr><th>Error</th><td>"+esc(j.error||"—")+"</td></tr><tr><th>Steps / retries</th><td>"+j.steps_used+" / "+j.retries_used+"</td></tr></table>"+plan+(tr?"<table><tr><th>Time</th><th>Phase</th><th>Note</th></tr>"+tr+"</table>":"<p>No transcript yet.</p>");
+}
+async function loadDiagnostics(){
+const d=await get("/api/admin/diagnostics");
+if(d.status!==200){$("diagnostics").textContent="Diagnostics load nahi hua: "+(d.body.error||d.status);return;}
+const g=d.body.diagnostics;
+const byStatus=Object.entries(g.jobs.by_status).map(([s,n])=>esc(s)+": "+n).join(", ")||"—";
+const failed=g.jobs.failed.map(j=>"<tr><td><code>"+esc(j.id)+"</code></td><td>"+esc(j.ask||"")+"</td><td>"+esc(j.error||"—")+"</td></tr>").join("");
+const sends=g.fcm.recent_sends.map(s=>"<tr><td>"+esc(s.kind)+"</td><td>"+esc(s.status)+"</td><td>"+esc(fmtDate(s.created_at))+"</td></tr>").join("");
+const fails=g.failures.step_failures.map(f=>"<tr><td>"+esc(fmtDate(f.created_at))+"</td><td><code>"+esc(f.job_id||"—")+"</code></td><td>"+esc(f.error||"—")+"</td></tr>").join("");
+$("diagnostics").innerHTML="<table>"
++"<tr><th>Hub version</th><td>"+esc(g.version)+"</td></tr>"
++"<tr><th>Last cron tick</th><td>"+(g.cron.last_tick_at?fmtDate(g.cron.last_tick_at)+" ("+esc(g.cron.last_tick_source||"")+", cadence "+(g.cron.cadence_s??"—")+"s, "+g.cron.ticks_last_hour+" ticks last hour)":"never")+"</td></tr>"
++"<tr><th>Main jobs</th><td>"+g.jobs.total+" ("+byStatus+")</td></tr>"
++"<tr><th>Scheduled jobs</th><td>"+g.scheduled_jobs.total+" total, "+g.scheduled_jobs.enabled+" enabled, "+g.scheduled_jobs.due+" due</td></tr>"
++"<tr><th>FCM tokens</th><td>"+g.fcm.tokens+"</td></tr>"
++"<tr><th>Observability</th><td>Langfuse: "+(g.observability.langfuse.configured?"configured":"not configured")+", Sentry: "+(g.observability.sentry.configured?"configured":"not configured")+", Upstash: "+(g.observability.upstash.configured?"configured":"not configured")+"</td></tr>"
++"</table>"
++(failed?"<h3>Recent failed jobs</h3><table><tr><th>Job</th><th>Ask</th><th>Error</th></tr>"+failed+"</table>":"")
++(sends?"<h3>Recent FCM sends</h3><table><tr><th>Kind</th><th>Status</th><th>When</th></tr>"+sends+"</table>":"")
++(fails?"<h3>Recent step failures</h3><table><tr><th>When</th><th>Job</th><th>Error</th></tr>"+fails+"</table>":"");
+}
+async function loadTraces(){
+const kind=$("traceKind").value.trim();
+const t=await get("/api/admin/traces"+(kind?"?kind="+encodeURIComponent(kind):""));
+if(t.status!==200){$("traces").textContent="Traces load nahi hua: "+(t.body.error||t.status);return;}
+const rows=t.body.traces||[];
+$("traces").innerHTML=rows.length?("<table><tr><th>When</th><th>Tenant</th><th>Kind</th><th>Detail</th></tr>"+rows.map(r=>"<tr><td>"+esc(fmtDate(r.created_at))+"</td><td>"+esc(r.tenant_id)+"</td><td>"+esc(r.kind)+"</td><td>"+esc(r.detail)+"</td></tr>").join("")+"</table>"):"<p>No traces yet.</p>";
+}
+async function loadAudit(){
+const a=await get("/api/admin/audit");
+if(a.status!==200){$("auditLog").textContent="Audit log load nahi hua: "+(a.body.error||a.status);return;}
+const rows=a.body.audit||[];
+$("auditLog").innerHTML=rows.length?("<table><tr><th>When</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr>"+rows.map(r=>"<tr><td>"+esc(fmtDate(r.created_at))+"</td><td>"+esc(r.actor)+"</td><td><code>"+esc(r.action)+"</code></td><td>"+esc(r.target||"—")+"</td><td>"+esc(r.detail?JSON.stringify(r.detail):"—")+"</td></tr>").join("")+"</table>"):"<p>No admin actions yet.</p>";
+}
+loadPayments();loadSkillsQueue();loadCatalog();loadReleases();loadTrainPatterns();loadTrainDocs();loadTrainRuns();loadGates();loadBackups();loadBillingSettings();loadTelemetry();loadJobs();loadDiagnostics();loadTraces();loadAudit();
 $("catSaveBtn").onclick=async()=>{
 const editId=$("catEditId").value.trim();
 const name=$("catName").value.trim();const desc=$("catDesc").value.trim();const cat=$("catCategory").value.trim();const tier=$("catTier").value;
@@ -478,6 +572,25 @@ else if(r.status===409)show("Ye pattern pehle se hai — duplicate template save
 else show("Error: "+(r.body.error||r.status),false);
 };
 $("patCancelBtn").onclick=()=>{$("patEditId").value="";$("patTemplate").value="";$("patApproved").checked=false;$("patCancelBtn").style.display="none";};
+$("jobRunBtn").onclick=async()=>{
+if(!window.__tenantId)return show("Tenant id load nahi hua — page reload karo.",false);
+const ask=$("jobAsk").value.trim();const repo=$("jobRepo").value.trim();
+if(!ask||!repo)return show("Ask aur repo dono likho.",false);
+if(!confirm("Run Main job on "+repo+"? Pehle 3 steps abhi chalenge."))return;
+const r=await post("/api/main/run",{tenant_id:window.__tenantId,ask,repo});
+if(r.status===200){show("Job "+r.body.job_id+" — status: "+r.body.status+".",true);$("jobAsk").value="";$("jobRepo").value="";loadJobs();}
+else show("Error: "+(r.body.error||r.status)+(r.body.detail?" — "+r.body.detail:""),false);
+};
+$("fcmTestBtn").onclick=async()=>{
+if(!confirm("Owner ke phone par test push bhejna hai?"))return;
+const r=await post("/api/admin/fcm/test",{});
+if(r.status===200&&r.body.ok){show("Push bhej diya ("+r.body.message_id+") — phone par notification check karo.",true);}
+else if(r.body.error==="not_configured")show("FCM configure nahi hai (service account secret) — deploy script se set karna hoga.",false);
+else if(r.body.error==="no_token")show("Phone ne abhi tak FCM token register nahi kiya — Jarvis kholo aur dobara try karo.",false);
+else if(r.body.error==="no_device")show("Owner tenant ka koi paired device nahi — phone pair karo pehle.",false);
+else show("Error: "+(r.body.error||r.status),false);
+};
+$("traceLoadBtn").onclick=()=>{loadTraces();};
 </script>`,
   );
 }
