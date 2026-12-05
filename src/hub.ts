@@ -134,7 +134,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "27"; // 27: admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "28"; // 28: admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, deriveTenantId, issuePairingToken, registerDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -4951,6 +4951,29 @@ export async function handleRequest(
       const enc = await encryptTenantKey(master, key);
       await env.DB.prepare("UPDATE tenants SET gemini_key_enc = ? WHERE id = ?").bind(enc, tenant.id).run();
       await insertKeyAudit(env.DB, { tenantId: tenant.id, keyKind: "gemini", action: "set", actor: "admin-website" });
+      return json({ ok: true });
+    }
+
+    // Slice 6 (hub v28): Groq set endpoint, mirroring the Gemini one
+    // above exactly (session-only auth, live validation via
+    // validateGroqKey, AES-GCM encrypt into tenants.groq_key_enc,
+    // key_audit row). The key VALUE is never echoed back, logged, or
+    // stored plaintext — same rule as the Gemini route.
+    if (path === "/api/admin/keys/groq" && method === "POST") {
+      const sess = await licenceWebSession();
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return json({ error: "unauthorized" }, 401);
+      const body = await readJson(request);
+      const key = typeof body.groq_key === "string" ? body.groq_key : "";
+      if (!key) return json({ error: "bad_request" }, 400);
+      const tenant = await getTenantByOwnerEmail(env.DB);
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      if (!env.KEY_ENC_SECRET) return json({ error: "key_vault_not_configured" }, 500);
+      const valid = await validateGroqKey(key);
+      if (!valid) return json({ error: "invalid_key" }, 400);
+      const master = await importMasterKey(env.KEY_ENC_SECRET);
+      const enc = await encryptTenantKey(master, key);
+      await env.DB.prepare("UPDATE tenants SET groq_key_enc = ? WHERE id = ?").bind(enc, tenant.id).run();
+      await insertKeyAudit(env.DB, { tenantId: tenant.id, keyKind: "groq", action: "set", actor: "admin-website" });
       return json({ ok: true });
     }
 
