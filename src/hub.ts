@@ -134,7 +134,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "26"; // 26: admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "27"; // 27: admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, deriveTenantId, issuePairingToken, registerDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -248,6 +248,19 @@ import {
   resyncTrainingMemory,
   updatePattern,
 } from "./training";
+import {
+  JOB_STATUSES,
+  adminDiagnostics,
+  cancelMainJob,
+  listAdminAudit,
+  listAdminJobs,
+  listAdminTraces,
+  ownerTestDevice,
+  pauseMainJob,
+  resumeMainJob,
+  retryMainJob,
+  toAdminJobDetail,
+} from "./jobs-admin";
 import {
   MAX_MEMORY_CONTENT_CHARS,
   embedText,
@@ -1531,7 +1544,11 @@ export async function handleRequest(
     }
 
     if (path === "/api/main/run" && method === "POST") {
-      if (!env.LLM_ADMIN_TOKEN || request.headers.get("x-admin-token") !== env.LLM_ADMIN_TOKEN) {
+      // Slice 5 (hub v27): session-gated too (the /admin "Run a job"
+      // form) — x-admin-token stays for machine callers, admin
+      // session is the alternative, the Slice 1 back-office pattern.
+      const runAuth = await isAdminAuthed(env, request);
+      if (!runAuth.ok) {
         return json({ error: "unauthorized" }, 401);
       }
       const body = await readJson(request);
@@ -1554,6 +1571,9 @@ export async function handleRequest(
         const status = created.error === "tenant_not_found" ? 404 : created.error === "daily_job_cap" ? 429 : 400;
         return json({ error: created.error, detail: created.detail }, status);
       }
+      // Slice 5 (hub v27): an admin-created job is a mutating admin
+      // action — audit it (repo is an identifier, never content).
+      await auditAdminAction(env.DB, runAuth.actor, "job_run", created.job.id, { repo });
       // Run up to 3 steps inline (bounded — one step is one LLM call +
       // at most one commit); the cron tick continues the job after.
       let job = created.job;
@@ -4688,6 +4708,212 @@ export async function handleRequest(
       if (!tenant) return json({ error: "tenant_not_found" }, 404);
       const runs = await listTrainingRuns(env.DB, tenant.id);
       return json({ ok: true, tenant_id: tenant.id, count: runs.length, runs });
+    }
+
+    // Slice 5 (hub v27): jobs control — list Main Executor jobs,
+    // newest first, with an optional ?status= filter (unknown status
+    // → 400, fail-closed). The ask is truncated in the list (same
+    // precedent as the dashboard Jobs table); the detail route
+    // carries the full ask + plan + transcript.
+    if (path === "/api/admin/jobs/list" && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const statusParam = url.searchParams.get("status") ?? "";
+      if (statusParam && !(JOB_STATUSES as string[]).includes(statusParam)) {
+        return json({ error: "invalid_status", detail: `unknown job status: ${statusParam}` }, 400);
+      }
+      // Number("") is 0, so a missing ?limit= must not become limit 0
+      // (listAdminJobs clamps 0 up to 1 — the list would show 1 row).
+      const limitParam = url.searchParams.get("limit");
+      const limitRaw = limitParam ? Number(limitParam) : NaN;
+      const limit = Number.isFinite(limitRaw) ? limitRaw : undefined;
+      const jobs = await listAdminJobs(env.DB, {
+        status: statusParam ? (statusParam as (typeof JOB_STATUSES)[number]) : undefined,
+        limit,
+      });
+      return json({ ok: true, count: jobs.length, jobs });
+    }
+
+    // Slice 5 (hub v27): one job, full detail — same shape as
+    // GET /api/main/jobs/:id (full ask, parsed plan, last 50
+    // transcript entries). Explicit drill-down only.
+    if (path.startsWith("/api/admin/jobs/") && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const jobId = decodeURIComponent(path.slice("/api/admin/jobs/".length));
+      if (!jobId || jobId.includes("/")) return json({ error: "bad_request" }, 400);
+      const job = await getMainJob(env.DB, jobId);
+      if (!job) return json({ error: "job_not_found" }, 404);
+      return json({ ok: true, job: toAdminJobDetail(job) });
+    }
+
+    // Slice 5 (hub v27): cancel / pause / resume / retry one job.
+    // Cancel → "cancelled" (terminal: never stepped again, never
+    // merges). Pause → "paused" (the tick skips it). Resume →
+    // steppable status derived from the plan. Retry → same as resume
+    // but only from "failed", and retries_used + 1. Every transition
+    // is confirm-first in the UI and audit-logged here (from/to
+    // statuses only — never ask content).
+    if (
+      path.startsWith("/api/admin/jobs/") &&
+      method === "POST" &&
+      (path.endsWith("/cancel") || path.endsWith("/pause") || path.endsWith("/resume") || path.endsWith("/retry"))
+    ) {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const action = path.endsWith("/cancel")
+        ? "cancel"
+        : path.endsWith("/pause")
+          ? "pause"
+          : path.endsWith("/resume")
+            ? "resume"
+            : "retry";
+      const rest = path.slice("/api/admin/jobs/".length);
+      const jobId = decodeURIComponent(rest.slice(0, rest.lastIndexOf("/")));
+      if (!jobId || jobId.includes("/")) return json({ error: "bad_request" }, 400);
+      const before = await getMainJob(env.DB, jobId);
+      if (!before) return json({ error: "job_not_found" }, 404);
+      // Snapshot the status string NOW: getMainJob may return a row
+      // object the transition later mutates in place (FakeD1 aliases
+      // rows; live D1 does not — but the snapshot is correct either way).
+      const fromStatus = before.status;
+      const res =
+        action === "cancel"
+          ? await cancelMainJob(env.DB, jobId)
+          : action === "pause"
+            ? await pauseMainJob(env.DB, jobId)
+            : action === "resume"
+              ? await resumeMainJob(env.DB, jobId)
+              : await retryMainJob(env.DB, jobId);
+      if (!res.ok) {
+        const status = res.error === "job_not_found" ? 404 : 409;
+        return json({ error: res.error, detail: res.detail }, status);
+      }
+      await auditAdminAction(env.DB, adminAuth.actor, `job_${action}`, jobId, {
+        from: fromStatus,
+        to: res.job.status,
+      });
+      return json({ ok: true, job: toAdminJobDetail(res.job) });
+    }
+
+    // Slice 5 (hub v27): step one job manually (one runMainStep).
+    // Body { resume?: boolean } — a partial job needs resume:true.
+    // The route only wraps runMainStep, so its guards are the same:
+    // terminal/paused/parked/partial jobs answer 409, not 200.
+    if (path.startsWith("/api/admin/jobs/") && path.endsWith("/step") && method === "POST") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const jobId = decodeURIComponent(path.slice("/api/admin/jobs/".length, -"/step".length));
+      if (!jobId || jobId.includes("/")) return json({ error: "bad_request" }, 400);
+      const body = await readJson(request);
+      const stepped = await runMainStep(env, jobId, { resume: body.resume === true });
+      if (!stepped.ok) {
+        const status =
+          stepped.error === "job_not_found"
+            ? 404
+            : stepped.error === "github_token_not_configured"
+              ? 503
+              : [
+                    "job_not_steppable",
+                    "job_paused",
+                    "job_parked_needs_info",
+                    "job_partial_resume_required",
+                    "job_max_steps",
+                  ].includes(stepped.error)
+                ? 409
+                : 400;
+        return json({ error: stepped.error, detail: stepped.detail, retryable: stepped.retryable ?? false }, status);
+      }
+      await auditAdminAction(env.DB, adminAuth.actor, "job_step", jobId, { status: stepped.job.status });
+      return json({ ok: true, job_id: stepped.job.id, status: stepped.job.status, mode: stepped.job.mode, note: stepped.note });
+    }
+
+    // Slice 5 (hub v27): diagnostics view — hub health, last
+    // scheduler tick, queue depths, recent failures. Read-only,
+    // metadata only (see jobs-admin.ts adminDiagnostics).
+    if (path === "/api/admin/diagnostics" && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const diagnostics = await adminDiagnostics(env.DB, env, VERSION);
+      return json({ ok: true, diagnostics });
+    }
+
+    // Slice 5 (hub v27): traces explorer — newest first, optional
+    // ?kind= / ?tenant_id= filters, ?limit= capped at 100. Detail is
+    // truncated in the list (see jobs-admin.ts listAdminTraces).
+    if (path === "/api/admin/traces" && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      // Number("") is 0, so a missing ?limit= must not become limit 0
+      // (listAdminTraces clamps 0 up to 1 — the list would show 1 row).
+      const limitParam = url.searchParams.get("limit");
+      const limitRaw = limitParam ? Number(limitParam) : NaN;
+      const traces = await listAdminTraces(env.DB, {
+        kind: url.searchParams.get("kind") ?? undefined,
+        tenantId: url.searchParams.get("tenant_id") ?? undefined,
+        limit: Number.isFinite(limitRaw) ? limitRaw : undefined,
+      });
+      return json({ ok: true, count: traces.length, traces });
+    }
+
+    // Slice 5 (hub v27): admin audit-log viewer — every mutating
+    // admin action, newest first. The detail is field names / ids
+    // only by construction (no secret value is ever written there).
+    if (path === "/api/admin/audit" && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      // Number("") is 0, so a missing ?limit= must not become limit 0
+      // (listAdminAudit clamps 0 up to 1 — the list would show 1 row).
+      const limitParam = url.searchParams.get("limit");
+      const limitRaw = limitParam ? Number(limitParam) : NaN;
+      const rows = await listAdminAudit(env.DB, Number.isFinite(limitRaw) ? limitRaw : undefined);
+      return json({ ok: true, count: rows.length, audit: rows });
+    }
+
+    // Slice 5 (hub v27): FCM test-push — sends a REAL test push to
+    // the owner tenant's most recently seen enabled device, via the
+    // same sendFcm the internal /api/fcm/send route uses. This is
+    // the button the FCM live proof needs: the phone must confirm
+    // receipt. The route returns the send result only (message_id on
+    // success, error enum otherwise) — never a token value. The
+    // fcm_send rate limit applies, same as the internal route.
+    if (path === "/api/admin/fcm/test" && method === "POST") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const tenant = await getTenantByOwnerEmail(env.DB);
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const deviceId = await ownerTestDevice(env.DB, tenant.id);
+      if (!deviceId) {
+        return json({ error: "no_device", detail: "Owner tenant ka koi paired device nahi — phone pair karo pehle." }, 404);
+      }
+      const rl = await checkRateLimit(env, "fcm_send", deviceId);
+      if (!rl.allowed) return rateLimited(rl);
+      const body = await readJson(request);
+      const title =
+        typeof body.title === "string" && body.title.trim() ? body.title.trim().slice(0, 100) : "Jarvis test push";
+      const text =
+        typeof body.body === "string" && body.body.trim()
+          ? body.body.trim().slice(0, 500)
+          : "Admin se test push — phone par dikhna chahiye.";
+      const result = await sendFcm(env, env.DB, {
+        tenantId: tenant.id,
+        deviceId,
+        title,
+        body: text,
+        kind: "test",
+        data: { source: "admin_test" },
+      });
+      await auditAdminAction(env.DB, adminAuth.actor, "fcm_test", deviceId, { sent: result.ok });
+      if (!result.ok) {
+        return json({
+          ok: false,
+          device_id: deviceId,
+          error: result.error,
+          detail: result.detail ?? undefined,
+          fcm_send_id: result.fcm_send_id,
+        });
+      }
+      return json({ ok: true, device_id: deviceId, message_id: result.message_id, fcm_send_id: result.fcm_send_id });
     }
 
     if (path === "/api/admin/overview" && method === "GET") {

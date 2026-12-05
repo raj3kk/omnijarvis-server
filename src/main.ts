@@ -109,7 +109,13 @@ export type MainJobStatus =
   | "partial"
   | "done"
   | "failed"
-  | "blocked_token";
+  | "blocked_token"
+  // Slice 5 (hub v27): admin states — "paused" is admin-held (the
+  // tick skips it, runMainStep refuses it), "cancelled" is terminal
+  // (a cancelled job can never be stepped again, so it can never
+  // merge). No column change — status is a plain TEXT value.
+  | "paused"
+  | "cancelled";
 
 export interface MainPlanStep {
   id: string;
@@ -1313,8 +1319,13 @@ export async function runMainStep(
 ): Promise<MainJobResult> {
   const job = await getMainJob(env.DB, jobId);
   if (!job) return { ok: false, error: "job_not_found" };
-  const terminal: MainJobStatus[] = ["pr_open", "pr_open_needs_work", "done", "failed"];
+  const terminal: MainJobStatus[] = ["pr_open", "pr_open_needs_work", "done", "failed", "cancelled"];
   if (terminal.includes(job.status)) return { ok: false, error: "job_not_steppable", detail: `job already ${job.status}` };
+  // Slice 5 (hub v27): a paused job is admin-held — it is not
+  // steppable until the admin resumes it (resume returns it to a
+  // steppable status). The tick never picks it up either
+  // (listPendingMainJobs only takes the steppable set).
+  if (job.status === "paused") return { ok: false, error: "job_paused", detail: "job paused by admin — resume it from /admin first" };
   if (job.status === "parked") return { ok: false, error: "job_parked_needs_info", detail: job.error ?? undefined };
   if (job.status === "partial" && !opts?.resume) {
     return { ok: false, error: "job_partial_resume_required", detail: "resume:true ke saath dobara chalao (max 20 steps total)" };
