@@ -18,6 +18,7 @@ import {
   termsPage,
 } from "../src/site";
 import { adminDashboardPage, adminLoginPage } from "../src/admin";
+import type { ReleaseItem } from "../src/releases";
 import { licenceLandingPage, licenceLoginPage } from "../src/licence-web";
 
 describe("public site pages (site.ts)", () => {
@@ -102,5 +103,42 @@ describe("public site pages (site.ts)", () => {
     expect(dash).toContain("/api/admin/keys");
     expect(dash).toContain("/api/admin/train");
     expect(dash).not.toContain("Loading…");
+  });
+});
+
+describe("download + landing read the releases registry (Slice 3)", () => {
+  it("downloadPage(release) shows the registry release; landingPage(release) chip follows it", () => {
+    const release: ReleaseItem = {
+      id: "rel-1.31.0",
+      version: "1.31.0",
+      version_name: "1.31.0-PRO",
+      version_code: 74,
+      size_bytes: 17090648,
+      size_label: "16.30 MiB",
+      sha256: "2b941e31a870d80ab76dce1ba40a41b8bb2f6d5637b6ed7eaedfef2f0686e124",
+      drive_file_id: "1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy",
+      download_url: "https://drive.google.com/uc?export=download&id=1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy",
+      changelog: ["Browser camera — a photo upload in the browser offers Camera"],
+      is_current: true,
+      created_at: 1796434980000,
+      published_by: "admin",
+    };
+    const html = downloadPage(release, "25");
+    expect(html).toContain("1.31.0");
+    expect(html).toContain("16.30 MiB");
+    expect(html).toContain("1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy");
+    expect(html).toContain("Browser camera");
+    expect(html).toContain("What changed in v1.31.0");
+    expect(html).toContain("The current hub version is v25.");
+    expect(html).not.toContain("16.22 MiB");
+    expect(landingPage(release)).toContain("App v1.31.0 · 16.30 MiB");
+  });
+
+  it("downloadPage() with no release still falls back to the 1.28.3 constants", () => {
+    const html = downloadPage();
+    expect(html).toContain("1.28.3");
+    expect(html).toContain("16.22 MiB");
+    expect(html).toContain("The current hub version is v25.");
+    expect(landingPage()).toContain("App v1.28.3 · 16.22 MiB");
   });
 });

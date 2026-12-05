@@ -47,6 +47,9 @@
  * - /api/skills/catalog (+ /catalog/install): curated starter-skills
  *   library (0018); tier-filtered list, Free = 1 install, Pro/Business =
  *   the library. Catalog skills are server-authored, never quarantined.
+ * - /api/admin/releases/* (Slice 3, hub v25): releases registry —
+ *   list/current/add/set-current, x-admin-token OR admin session.
+ *   /download + the home chip read the current release from D1.
  * - /api/memory/*: paired device + Ed25519 or x-internal-secret;
  *   D1-backed vector store (JS cosine, cap 2000/tenant, R2.5 D-R16).
  *   Qdrant is env-gated and NOT live (account pending) — D1 fallback (3d).
@@ -126,7 +129,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "24"; // 24: admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "25"; // 25: admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, deriveTenantId, issuePairingToken, registerDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -224,6 +227,12 @@ import {
   setCatalogSkillEnabled,
   updateCatalogSkill,
 } from "./skills-catalog";
+import {
+  createRelease,
+  getCurrentRelease,
+  listReleases,
+  setCurrentRelease,
+} from "./releases";
 import {
   MAX_MEMORY_CONTENT_CHARS,
   embedText,
@@ -793,14 +802,25 @@ export async function handleRequest(
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = request.method;
   try {
-    // Public: status + health (pure route()).
-    if (path === "/" || path === "/health") return route(path);
-    // Public website pages (hub-served HTML, site.ts). No auth, no DB.
+    // Public: health (pure route()). The landing page is NOT pure —
+    // Slice 3 (hub v25): its app chip reads the current release from
+    // D1, so "/" is handled with the other public pages below.
+    if (path === "/health") return route(path);
+    // Public website pages (hub-served HTML, site.ts). No auth.
+    if (method === "GET" && path === "/") {
+      const rel = await getCurrentRelease(env.DB);
+      return new Response(landingPage(rel), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+    }
     if (method === "GET" && path === "/pricing") {
       return new Response(pricingPage(), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
     if (method === "GET" && path === "/download") {
-      return new Response(downloadPage(), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+      // Slice 3 (hub v25): the page reads the current release from
+      // the D1 registry; getCurrentRelease returns null when the
+      // table is missing (pre-migration) and downloadPage falls back
+      // to the hardcoded APK_* constants.
+      const rel = await getCurrentRelease(env.DB);
+      return new Response(downloadPage(rel, VERSION), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
     if (method === "GET" && path === "/docs") {
       return new Response(docsPage(), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
@@ -4423,6 +4443,67 @@ export async function handleRequest(
         fields: res.changed ?? [],
       });
       return json({ ok: true, skill: res.skill });
+    }
+
+    // Slice 3 (hub v25): releases registry — list + current, admin
+    // only (isAdminAuthed: x-admin-token OR admin session, the Slice
+    // 1/2 back-office pattern). The rows carry SHA + Drive id, which
+    // are public identifiers, not secrets.
+    if (path === "/api/admin/releases/list" && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const releases = await listReleases(env.DB);
+      return json({ ok: true, count: releases.length, releases });
+    }
+
+    if (path === "/api/admin/releases/current" && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const release = await getCurrentRelease(env.DB);
+      return json({ ok: true, release });
+    }
+
+    // Slice 3 (hub v25): add a release from /admin. A new release is
+    // NEVER auto-current — the admin sets it explicitly with
+    // set-current below. The audit row records the version + version
+    // code only (identifiers, never values).
+    if (path === "/api/admin/releases" && method === "POST") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const body = await readJson(request);
+      const res = await createRelease(env.DB, {
+        version: typeof body.version === "string" ? body.version : "",
+        version_name: typeof body.version_name === "string" ? body.version_name : "",
+        version_code: typeof body.version_code === "number" ? body.version_code : NaN,
+        size_bytes: typeof body.size_bytes === "number" ? body.size_bytes : NaN,
+        size_label: typeof body.size_label === "string" ? body.size_label : "",
+        sha256: typeof body.sha256 === "string" ? body.sha256 : "",
+        drive_file_id: typeof body.drive_file_id === "string" ? body.drive_file_id : "",
+        changelog: Array.isArray(body.changelog) ? (body.changelog as string[]) : [],
+        published_by: adminAuth.actor,
+      });
+      if (!res.ok && res.error === "release_exists") return json({ error: "release_exists" }, 409);
+      if (!res.ok) return json({ error: res.error, detail: res.detail }, 400);
+      await auditAdminAction(env.DB, adminAuth.actor, "release_create", res.release.version, {
+        version_code: res.release.version_code,
+      });
+      return json({ ok: true, release: res.release });
+    }
+
+    // Slice 3 (hub v25): set the current release — exactly one at a
+    // time (the previous current row is cleared first). Confirm in
+    // the UI; audit-logged.
+    if (path.startsWith("/api/admin/releases/") && path.endsWith("/set-current") && method === "POST") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const releaseId = decodeURIComponent(path.slice("/api/admin/releases/".length, -"/set-current".length));
+      if (!releaseId || releaseId.includes("/")) return json({ error: "bad_request" }, 400);
+      const res = await setCurrentRelease(env.DB, releaseId);
+      if (!res.ok) return json({ error: "release_not_found" }, 404);
+      await auditAdminAction(env.DB, adminAuth.actor, "release_set_current", res.release.version, {
+        version_code: res.release.version_code,
+      });
+      return json({ ok: true, release: res.release });
     }
 
     if (path === "/api/admin/overview" && method === "GET") {
