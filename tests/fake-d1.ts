@@ -67,6 +67,8 @@ const PK: Record<string, string[]> = {
   skill_catalog_installs: ["tenant_id", "skill_id"],
   // Slice 1 (0021 admin_audit): TEXT id (key_audit pattern).
   admin_audit: ["id"],
+  // Slice 3 (0023 releases registry): TEXT id rel-<version>.
+  releases: ["id"],
 };
 
 export class FakeD1 implements D1Like {

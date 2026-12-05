@@ -695,3 +695,43 @@ describe("D1 migration 0022 (Admin Panel Slice 2: skill_catalog admin columns)",
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL23 = readFileSync(
+	new URL("../d1/migrations/0023_releases_registry.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0023 (Admin Panel Slice 3: releases registry)", () => {
+	it("creates the releases table with the registry columns + current/version indexes", () => {
+		expect(SQL23).toContain("CREATE TABLE IF NOT EXISTS releases (");
+		for (const col of ["id TEXT PRIMARY KEY", "version TEXT NOT NULL", "version_name TEXT NOT NULL", "version_code INTEGER NOT NULL", "size_bytes INTEGER NOT NULL", "size_label TEXT NOT NULL", "sha256 TEXT NOT NULL", "drive_file_id TEXT NOT NULL", "changelog TEXT NOT NULL", "is_current INTEGER NOT NULL DEFAULT 0", "created_at INTEGER NOT NULL", "published_by TEXT"]) {
+			expect(SQL23).toContain(col);
+		}
+		expect(SQL23).toContain("idx_releases_current ON releases(is_current, created_at DESC)");
+		expect(SQL23).toContain("idx_releases_version ON releases(version)");
+		expect(SQL23).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0023_releases_registry.sql'",
+		);
+	});
+
+	it("seeds exactly 2 rows: 1.28.3 (history, not current) + 1.31.0 (current)", () => {
+		expect(SQL23.match(/INSERT INTO releases /g)).toHaveLength(2);
+		expect(SQL23).toContain("'rel-1.28.3', '1.28.3', '1.28.3-PRO', 68, 17008556, '16.22 MiB'");
+		expect(SQL23).toContain("'c5fa494b3effacca9904f0ee23237c0c54f812a8257649947a4c050030f5e476'");
+		expect(SQL23).toContain("'18JoYIvcM47EYPIhvhH-iATxSTpJHGnKm'");
+		expect(SQL23).toContain("'rel-1.31.0', '1.31.0', '1.31.0-PRO', 74, 17090648, '16.30 MiB'");
+		expect(SQL23).toContain("'2b941e31a870d80ab76dce1ba40a41b8bb2f6d5637b6ed7eaedfef2f0686e124'");
+		expect(SQL23).toContain("'1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy'");
+		// Exactly one current row.
+		expect(SQL23.match(/, 1, 17964/g)).toHaveLength(1);
+		expect(SQL23.match(/, 0, 17964/g)).toHaveLength(1);
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL23.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});

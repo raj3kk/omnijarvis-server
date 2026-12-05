@@ -13,6 +13,11 @@
  * supplies the shell + CSS they render inside.
  */
 
+import type { ReleaseItem } from "./releases";
+
+/** Fallback release (pre-migration window only): the hardcoded
+ * constants below. Once migration 0023 lands, /download + the home
+ * chip read the current row from the releases registry instead. */
 export const APK_VERSION = "1.28.3";
 export const APK_SIZE = "16.22 MiB";
 export const APK_DOWNLOAD_URL =
@@ -134,13 +139,15 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v24</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v25</div></footer>
 </body></html>`;
 }
 
 // ---------------------------------------------------------------- Landing
 
-export function landingPage(): string {
+export function landingPage(release: ReleaseItem | null = null): string {
+  const appVersion = release?.version ?? APK_VERSION;
+  const appSize = release?.size_label ?? APK_SIZE;
   return siteShell(
     "Your phone, your AI assistant",
     `<section class="hero">
@@ -148,7 +155,7 @@ export function landingPage(): string {
 <h1>Your phone, your AI assistant.</h1>
 <p class="lead">OmniJarvis is the assistant that lives on your phone and does the work — it talks with you, plans the job, opens the browser, taps, types and finishes it. No steps to confirm, no dashboard to babysit.</p>
 <div class="cta"><a class="btn amber" href="/download">Download the app</a><a class="btn ghost" href="/licence">Get your free licence</a></div>
-<div class="chips"><span class="chip">App v${APK_VERSION} · ${APK_SIZE}</span><span class="chip">Free plan · 100 AI replies/month</span><span class="chip">Talker + Executor</span><span class="chip">Your Gemini key (BYOK)</span></div>
+<div class="chips"><span class="chip">App v${appVersion} · ${appSize}</span><span class="chip">Free plan · 100 AI replies/month</span><span class="chip">Talker + Executor</span><span class="chip">Your Gemini key (BYOK)</span></div>
 </section>
 
 <section class="section"><h2>Talker talks. Executor works.</h2>
@@ -214,14 +221,34 @@ export function pricingPage(): string {
 
 // ---------------------------------------------------------------- Download
 
-export function downloadPage(): string {
+/**
+ * Slice 3 (hub v25): the download page reads the CURRENT release from
+ * the releases registry. `release` is null when the registry has no
+ * current row (or the table is missing, pre-migration) — then the
+ * hardcoded APK_* constants above are the fallback, so the page never
+ * breaks. `hubVersion` is passed by the hub route (the VERSION const);
+ * the default matches the footer of this release.
+ */
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "25"): string {
+  const appVersion = release?.version ?? APK_VERSION;
+  const appSize = release?.size_label ?? APK_SIZE;
+  const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
+  const fallbackBullets = [
+    "Busy line now keeps its promise — say something while a job is running and Jarvis parks your question, then answers it by itself when the job ends (no more repeating yourself)",
+    "A second question during a long chat answer no longer silently kills the first one — it gets the busy line and is parked instead",
+    "Auto-on when the internet returns — if Jarvis was stopped, the backstop restarts it within ~15 minutes of internet coming back, even with no job pending (auto-start must be ON)",
+    "Jarvis says so when it can’t see the screen — one chat line when Accessibility is off, instead of failing silently",
+    "A parked question expires after ~5 minutes — an old question is dropped instead of answered late",
+    "Everything else unchanged — Talker, Executor, browser, overlay, Trained Jarvis, FCM, pairing, Skills tab",
+  ];
+  const bullets = release && release.changelog.length > 0 ? release.changelog : fallbackBullets;
   return siteShell(
     "Download",
     `<h1>Download OmniJarvis</h1>
 <p class="lead">The Android app. Free to start — your free licence covers the Free plan.</p>
-<div class="card"><h3>OmniJarvis for Android — v${APK_VERSION}</h3>
-<p class="muted">APK size: ${APK_SIZE} · Android 8+ · Your Gemini key is needed for chat (BYOK).</p>
-<div class="cta"><a class="btn amber" href="${APK_DOWNLOAD_URL}">Download APK (v${APK_VERSION}, ${APK_SIZE})</a></div>
+<div class="card"><h3>OmniJarvis for Android — v${appVersion}</h3>
+<p class="muted">APK size: ${appSize} · Android 8+ · Your Gemini key is needed for chat (BYOK).</p>
+<div class="cta"><a class="btn amber" href="${appUrl}">Download APK (v${appVersion}, ${appSize})</a></div>
 <p class="note">The file downloads from Google Drive. If your browser warns about the file, choose “Download anyway” — the APK is signed with the official OmniJarvis release key.</p></div>
 
 <section class="section"><h2>Install — read this first</h2>
@@ -232,10 +259,10 @@ export function downloadPage(): string {
 </div>
 <div class="callout warn"><strong>What you need:</strong> an Android phone, internet (chat is cloud-only — with no internet the app shows a clear message instead of answering), and your own Gemini API key, added once in the app (AI Brain → Gemini). No key, no chat — the app will tell you exactly that.</div></section>
 
-<section class="section"><h2>What changed in v${APK_VERSION}</h2>
-<ul class="check"><li>Busy line now keeps its promise — say something while a job is running and Jarvis parks your question, then answers it by itself when the job ends (no more repeating yourself)</li><li>A second question during a long chat answer no longer silently kills the first one — it gets the busy line and is parked instead</li><li>Auto-on when the internet returns — if Jarvis was stopped, the backstop restarts it within ~15 minutes of internet coming back, even with no job pending (auto-start must be ON)</li><li>Jarvis says so when it can’t see the screen — one chat line when Accessibility is off, instead of failing silently</li><li>A parked question expires after ~5 minutes — an old question is dropped instead of answered late</li><li>Everything else unchanged — Talker, Executor, browser, overlay, Trained Jarvis, FCM, pairing, Skills tab</li></ul>
-<p class="note">Full history: every release since v1.4.23 is listed in the app’s release notes. The current hub version is v23.</p></section>`,
-    { active: "download", description: "Download OmniJarvis for Android — v1.28.3, 16.22 MiB. Install over the previous version, never uninstall." },
+<section class="section"><h2>What changed in v${appVersion}</h2>
+<ul class="check">${bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>
+<p class="note">Full history: every release since v1.4.23 is listed in the app’s release notes. The current hub version is v${hubVersion}.</p></section>`,
+    { active: "download", description: `Download OmniJarvis for Android — v${appVersion}, ${appSize}. Install over the previous version, never uninstall.` },
   );
 }
 

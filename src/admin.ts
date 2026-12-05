@@ -13,7 +13,8 @@
  * or returned), Training console (POST /api/admin/train, session-gated),
  * Payments (pending UPI queue, approve/reject), Skills review queue
  * (list + approve/reject), Skills catalog (add/edit/enable/disable —
- * Slice 2, hub v24), Launch gates, Backups, Billing settings,
+ * Slice 2, hub v24), Releases (list + publish + set-current — Slice 3,
+ * hub v25), Launch gates, Backups, Billing settings,
  * Telemetry, Jobs (Main Executor runs), Users/licences (masked keys).
  * Slice 1 (hub v23) session-gated the back-office routes the page
  * calls (x-admin-token still works for API callers). Every mutating
@@ -184,6 +185,18 @@ export function adminDashboardPage(email: string): string {
 <label>Tier<select id="catTier"><option value="free">free</option><option value="pro" selected>pro</option><option value="business">business</option></select></label>
 <label>Manifest (JSON ya SKILL.md)<textarea id="catManifest" rows="6" placeholder='{"name":"my-skill","description":"…","version":"1.0.0","trigger":"…","steps":[{"action":"follow-skill-instructions"}],"gate":"confirm","args":{"type":"object","properties":{}}}'></textarea></label>
 <button id="catSaveBtn">Add skill</button><button id="catCancelBtn" style="display:none">Cancel edit</button><span id="catOut"></span>
+<h2>Releases</h2><div id="releases"><div class="skel"></div></div>
+<h3>Publish a release</h3>
+<p style="font-size:14px">Naya app version yahin se publish hota hai — /download aur home-page chip isi registry se padhte hain, code edit nahi chahiye. Add karne ke baad “Set current” dabao — tabhi /download par naya version dikhega. Current release ek hi hoti hai; purani rows history me rehti hain.</p>
+<label>Version<input id="relVersion" placeholder="1.32.0"></label>
+<label>Version name<input id="relVersionName" placeholder="1.32.0-PRO"></label>
+<label>Version code<input id="relVersionCode" type="number" placeholder="75"></label>
+<label>Size (bytes)<input id="relSizeBytes" type="number" placeholder="17090648"></label>
+<label>Size label<input id="relSizeLabel" placeholder="16.30 MiB"></label>
+<label>SHA-256<input id="relSha" placeholder="2b94… (64 lowercase hex chars)"></label>
+<label>Drive file ID<input id="relDriveId" placeholder="1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy"></label>
+<label>What changed (ek bullet per line)<textarea id="relChangelog" rows="5" placeholder="Skills update — …&#10;Browser camera — …"></textarea></label>
+<button id="relSaveBtn">Add release</button><span id="relOut"></span>
 <h2>Launch gates</h2><div id="gates"><div class="skel"></div></div>
 <h2>Backups</h2><div id="backups"><div class="skel"></div></div>
 <button id="backupNowBtn">Run backup now (owner tenant)</button><span id="backupOut"></span>
@@ -289,6 +302,19 @@ else show("Error: "+(r.body.error||r.status),false);
 };});
 }
 function resetCatForm(){$("catEditId").value="";$("catName").value="";$("catDesc").value="";$("catCategory").value="";$("catManifest").value="";$("catSaveBtn").textContent="Add skill";$("catCancelBtn").style.display="none";}
+async function loadReleases(){
+const l=await get("/api/admin/releases/list");
+if(l.status!==200){$("releases").textContent="Releases load nahi hua: "+(l.body.error||l.status);return;}
+const rows=l.body.releases||[];
+$("releases").innerHTML=rows.length?("<table><tr><th>Version</th><th>Code</th><th>Size</th><th>SHA-256</th><th>Current</th><th>Created</th><th></th></tr>"+rows.map(r=>"<tr><td><strong>"+esc(r.version)+"</strong><br><span style='font-size:13px'>"+esc(r.version_name||"")+"</span></td><td>"+r.version_code+"</td><td>"+esc(r.size_label||"")+"</td><td><code>"+esc((r.sha256||"").slice(0,12))+"…</code></td><td>"+(r.is_current?"yes":"no")+"</td><td>"+esc(fmtDate(r.created_at))+"</td><td>"+(r.is_current?"":"<button data-act='set-current' data-id='"+escAttr(r.id)+"'>Set current</button>")+"</td></tr>").join("")+"</table>"):"<p>No releases yet.</p>";
+$("releases").querySelectorAll("button[data-act='set-current']").forEach(b=>{b.onclick=async()=>{
+const id=b.getAttribute("data-id");
+if(!confirm("Set "+id+" as the current release? /download par yahi version dikhega."))return;
+const r=await post("/api/admin/releases/"+encodeURIComponent(id)+"/set-current",{});
+if(r.status===200){show("Current release: "+r.body.release.version+".",true);loadReleases();}
+else show("Error: "+(r.body.error||r.status),false);
+};});
+}
 async function loadGates(){
 const g=await get("/api/billing/admin/launch-gates");
 if(g.status!==200){$("gates").textContent="Launch gates load nahi hua: "+(g.body.error||g.status);return;}
@@ -337,7 +363,7 @@ if(t.status!==200){$("telemetry").textContent="Telemetry load nahi hua: "+(t.bod
 const rows=t.body.tenants||[];
 $("telemetry").innerHTML=rows.length?("<table><tr><th>Tenant</th><th>Owner</th><th>Plan</th><th>Replies</th><th>LLM calls</th><th>Cost</th></tr>"+rows.map(r=>"<tr><td><code>"+esc(r.tenant_id)+"</code></td><td>"+esc(r.owner_email||"—")+"</td><td>"+esc(r.plan_tier||"—")+"</td><td>"+(r.usage?r.usage.replies:0)+"</td><td>"+(r.usage?r.usage.llm_calls:0)+"</td><td>$"+(((r.usage?r.usage.cost_usd_micro:0)||0)/1000000).toFixed(4)+"</td></tr>").join("")+"</table>"):"<p>No tenants.</p>";
 }
-loadPayments();loadSkillsQueue();loadCatalog();loadGates();loadBackups();loadBillingSettings();loadTelemetry();
+loadPayments();loadSkillsQueue();loadCatalog();loadReleases();loadGates();loadBackups();loadBillingSettings();loadTelemetry();
 $("catSaveBtn").onclick=async()=>{
 const editId=$("catEditId").value.trim();
 const name=$("catName").value.trim();const desc=$("catDesc").value.trim();const cat=$("catCategory").value.trim();const tier=$("catTier").value;
@@ -352,6 +378,18 @@ if(r.status===200){show(editId?"Skill updated.":"Skill added.",true);resetCatFor
 else show("Error: "+(r.body.error||r.status)+(r.body.detail?" — "+r.body.detail:""),false);
 };
 $("catCancelBtn").onclick=()=>{resetCatForm();};
+$("relSaveBtn").onclick=async()=>{
+const version=$("relVersion").value.trim();const versionName=$("relVersionName").value.trim();
+const versionCode=Number($("relVersionCode").value);const sizeBytes=Number($("relSizeBytes").value);
+const sizeLabel=$("relSizeLabel").value.trim();const sha=$("relSha").value.trim();const driveId=$("relDriveId").value.trim();
+const changelog=$("relChangelog").value.split("\n").map(s=>s.trim()).filter(Boolean);
+if(!version||!versionName||!versionCode||!sizeBytes||!sizeLabel||!sha||!driveId||!changelog.length)return show("Version, version name, code, size, SHA-256, Drive file ID aur changelog — sab likho.",false);
+if(!confirm("Add release "+version+"? Ye current NAHI banega — add ke baad 'Set current' dabana hoga."))return;
+const r=await post("/api/admin/releases",{version,version_name:versionName,version_code:versionCode,size_bytes:sizeBytes,size_label:sizeLabel,sha256:sha,drive_file_id:driveId,changelog});
+if(r.status===200){show("Release "+version+" added — ab 'Set current' dabao to publish hoga.",true);
+$("relVersion").value="";$("relVersionName").value="";$("relVersionCode").value="";$("relSizeBytes").value="";$("relSizeLabel").value="";$("relSha").value="";$("relDriveId").value="";$("relChangelog").value="";loadReleases();}
+else show("Error: "+(r.body.error||r.status)+(r.body.detail?" — "+r.body.detail:""),false);
+};
 $("backupNowBtn").onclick=async()=>{
 if(!window.__tenantId)return show("Tenant id load nahi hua — page reload karo.",false);
 if(!confirm("Owner tenant ka backup abhi chalana hai?"))return;
