@@ -126,7 +126,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "23"; // 23: admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "24"; // 24: admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, deriveTenantId, issuePairingToken, registerDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -216,8 +216,13 @@ import {
   type SkillManifest,
 } from "./skills";
 import {
+  createCatalogSkill,
+  getAdminCatalogSkill,
   installCatalogSkill,
+  listAdminCatalogSkills,
   listCatalogSkills,
+  setCatalogSkillEnabled,
+  updateCatalogSkill,
 } from "./skills-catalog";
 import {
   MAX_MEMORY_CONTENT_CHARS,
@@ -2581,6 +2586,9 @@ export async function handleRequest(
         deviceId: auth.device_id ?? "",
       });
       if (!res.ok && res.error === "skill_not_found") return json({ error: "skill_not_found" }, 404);
+      if (!res.ok && res.error === "skill_disabled") {
+        return json({ error: "skill_disabled" }, 403);
+      }
       if (!res.ok && res.error === "skill_tier_required") {
         return json({ error: "skill_tier_required", required_tier: res.required_tier, plan_tier: res.plan_tier }, 403);
       }
@@ -4296,6 +4304,125 @@ export async function handleRequest(
         });
       }
       return json({ ok: true, pending, count: pending.length });
+    }
+
+    // Slice 2 (hub v24): admin catalog list — EVERY catalog row (no
+    // tier filter, disabled included) with installs counts, oldest
+    // first. The manifest is NOT included (the list is metadata; the
+    // edit form fetches one skill for its manifest). Session-gated
+    // like the other /api/admin/* routes — the token gate stays for
+    // API callers via isAdminAuthed.
+    if (path === "/api/admin/skills/list" && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const res = await listAdminCatalogSkills(env.DB);
+      return json({ ok: true, skills: res.skills, count: res.count });
+    }
+
+    // Slice 2 (hub v24): one catalog skill for the admin edit form,
+    // with its parsed manifest. 404 when the id does not exist (or
+    // its stored manifest is corrupt — that row needs a fix, not a
+    // silent empty form).
+    if (
+      path.startsWith("/api/admin/skills/catalog/") &&
+      method === "GET" &&
+      !path.endsWith("/enable") &&
+      !path.endsWith("/disable")
+    ) {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const skillId = decodeURIComponent(path.slice("/api/admin/skills/catalog/".length));
+      if (!skillId || skillId.includes("/")) return json({ error: "bad_request" }, 400);
+      const found = await getAdminCatalogSkill(env.DB, skillId);
+      if (!found) return json({ error: "skill_not_found" }, 404);
+      return json({ ok: true, skill: found.skill, manifest: found.manifest });
+    }
+
+    // Slice 2 (hub v24): create a catalog skill from /admin
+    // (source='admin', enabled=1). Body { name, description,
+    // category, tier, manifest } — the manifest is a v1 JSON object
+    // or an Anthropic SKILL.md string; both pass the catalog bar
+    // (frozen schema + gate + args, origin forced to "catalog").
+    // Errors name the field only, never manifest content.
+    if (path === "/api/admin/skills/catalog" && method === "POST") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const body = await readJson(request);
+      const res = await createCatalogSkill(env.DB, {
+        name: typeof body.name === "string" ? body.name : "",
+        description: typeof body.description === "string" ? body.description : "",
+        category: typeof body.category === "string" ? body.category : "",
+        tier: typeof body.tier === "string" ? body.tier : "",
+        manifest: body.manifest,
+      });
+      if (!res.ok && res.error === "skill_exists") return json({ error: "skill_exists" }, 409);
+      if (!res.ok && res.error === "invalid_manifest") {
+        return json({ error: "invalid_manifest", detail: res.detail }, 400);
+      }
+      if (!res.ok) return json({ error: res.error }, 400);
+      await auditAdminAction(env.DB, adminAuth.actor, "catalog_skill_create", res.skill.id, {
+        name: res.skill.name,
+        category: res.skill.category,
+        tier: res.skill.tier,
+      });
+      return json({ ok: true, skill: res.skill });
+    }
+
+    // Slice 2 (hub v24): enable / disable one catalog skill.
+    // Disabling hides it from the phone catalog and refuses new
+    // installs; existing installs stay put. Idempotent.
+    if (
+      path.startsWith("/api/admin/skills/catalog/") &&
+      method === "POST" &&
+      (path.endsWith("/enable") || path.endsWith("/disable"))
+    ) {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const rest = path.slice("/api/admin/skills/catalog/".length);
+      const skillId = decodeURIComponent(rest.slice(0, rest.lastIndexOf("/")));
+      if (!skillId || skillId.includes("/")) return json({ error: "bad_request" }, 400);
+      const enable = path.endsWith("/enable");
+      const res = await setCatalogSkillEnabled(env.DB, { skillId, enabled: enable });
+      if (!res.ok) return json({ error: "skill_not_found" }, 404);
+      await auditAdminAction(
+        env.DB,
+        adminAuth.actor,
+        enable ? "catalog_skill_enable" : "catalog_skill_disable",
+        skillId,
+        { enabled: enable },
+      );
+      return json({ ok: true, skill: res.skill });
+    }
+
+    // Slice 2 (hub v24): edit one catalog skill from /admin. Body
+    // fields are all optional (absent = keep); at least one must
+    // change. The id never changes, even when the name does. The
+    // audit row records the changed field NAMES only — never values
+    // (a manifest is long text).
+    if (path.startsWith("/api/admin/skills/catalog/") && method === "POST") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      const skillId = decodeURIComponent(path.slice("/api/admin/skills/catalog/".length));
+      if (!skillId || skillId.includes("/")) return json({ error: "bad_request" }, 400);
+      const body = await readJson(request);
+      const res = await updateCatalogSkill(env.DB, {
+        skillId,
+        name: typeof body.name === "string" ? body.name : undefined,
+        description: typeof body.description === "string" ? body.description : undefined,
+        category: typeof body.category === "string" ? body.category : undefined,
+        tier: typeof body.tier === "string" ? body.tier : undefined,
+        manifest: body.manifest !== undefined ? body.manifest : undefined,
+      });
+      if (!res.ok && res.error === "skill_not_found") return json({ error: "skill_not_found" }, 404);
+      if (!res.ok && res.error === "no_changes") return json({ error: "no_changes" }, 400);
+      if (!res.ok && res.error === "invalid_manifest") {
+        return json({ error: "invalid_manifest", detail: res.detail }, 400);
+      }
+      if (!res.ok) return json({ error: res.error }, 400);
+      await auditAdminAction(env.DB, adminAuth.actor, "catalog_skill_edit", skillId, {
+        fields: res.changed ?? [],
+      });
+      return json({ ok: true, skill: res.skill });
     }
 
     if (path === "/api/admin/overview" && method === "GET") {

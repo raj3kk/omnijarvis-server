@@ -12,7 +12,8 @@
  * health), Keys (status ONLY — key values are never displayed, logged,
  * or returned), Training console (POST /api/admin/train, session-gated),
  * Payments (pending UPI queue, approve/reject), Skills review queue
- * (list + approve/reject), Launch gates, Backups, Billing settings,
+ * (list + approve/reject), Skills catalog (add/edit/enable/disable —
+ * Slice 2, hub v24), Launch gates, Backups, Billing settings,
  * Telemetry, Jobs (Main Executor runs), Users/licences (masked keys).
  * Slice 1 (hub v23) session-gated the back-office routes the page
  * calls (x-admin-token still works for API callers). Every mutating
@@ -173,6 +174,16 @@ export function adminDashboardPage(email: string): string {
 <button id="trainBtn">Train Jarvis</button><span id="trainOut"></span>
 <h2>Payments — pending UPI</h2><div id="payments"><div class="skel"></div></div>
 <h2>Skills — review queue</h2><div id="skillsQueue"><div class="skel"></div></div>
+<h2>Skills — catalog</h2><div id="skillsCatalog"><div class="skel"></div></div>
+<h3>Add / edit catalog skill</h3>
+<p style="font-size:14px">Catalog skill yahin se banta hai — code PR nahi chahiye. Name slug hona chahiye (lowercase, hyphen); id <code>cat-&lt;name&gt;</code> banega aur kabhi nahi badlega. Manifest v1 JSON ya Anthropic SKILL.md ho sakta hai (gate + args zaroori hain). Disable karne se skill phone catalog se gayab ho jata hai — purane installs rehte hain.</p>
+<input type="hidden" id="catEditId">
+<label>Name (slug)<input id="catName" placeholder="my-skill"></label>
+<label>Description<input id="catDesc" placeholder="What this skill does"></label>
+<label>Category<input id="catCategory" placeholder="productivity"></label>
+<label>Tier<select id="catTier"><option value="free">free</option><option value="pro" selected>pro</option><option value="business">business</option></select></label>
+<label>Manifest (JSON ya SKILL.md)<textarea id="catManifest" rows="6" placeholder='{"name":"my-skill","description":"…","version":"1.0.0","trigger":"…","steps":[{"action":"follow-skill-instructions"}],"gate":"confirm","args":{"type":"object","properties":{}}}'></textarea></label>
+<button id="catSaveBtn">Add skill</button><button id="catCancelBtn" style="display:none">Cancel edit</button><span id="catOut"></span>
 <h2>Launch gates</h2><div id="gates"><div class="skel"></div></div>
 <h2>Backups</h2><div id="backups"><div class="skel"></div></div>
 <button id="backupNowBtn">Run backup now (owner tenant)</button><span id="backupOut"></span>
@@ -254,6 +265,30 @@ else show("Error: "+(r.body.error||r.status),false);
 }
 };});
 }
+async function loadCatalog(){
+const l=await get("/api/admin/skills/list");
+if(l.status!==200){$("skillsCatalog").textContent="Catalog load nahi hua: "+(l.body.error||l.status);return;}
+const rows=l.body.skills||[];
+$("skillsCatalog").innerHTML=rows.length?("<table><tr><th>Skill</th><th>Category</th><th>Tier</th><th>Source</th><th>Enabled</th><th>Installs</th><th></th></tr>"+rows.map(r=>"<tr><td><strong>"+esc(r.name)+"</strong><br><span style='font-size:13px'>"+esc((r.description||"").slice(0,120))+"</span></td><td>"+esc(r.category)+"</td><td>"+esc(r.tier)+"</td><td>"+esc(r.source)+"</td><td>"+(r.enabled?"yes":"no")+"</td><td>"+(r.installs||0)+"</td><td><button data-act='edit' data-id='"+escAttr(r.id)+"'>Edit</button> <button data-act='"+(r.enabled?"disable":"enable")+"' data-id='"+escAttr(r.id)+"'>"+(r.enabled?"Disable":"Enable")+"</button></td></tr>").join("")+"</table>"):"<p>No catalog skills yet.</p>";
+$("skillsCatalog").querySelectorAll("button[data-act]").forEach(b=>{b.onclick=async()=>{
+const id=b.getAttribute("data-id");const act=b.getAttribute("data-act");
+if(act==="edit"){
+const g=await get("/api/admin/skills/catalog/"+encodeURIComponent(id));
+if(g.status!==200)return show("Skill load nahi hua: "+(g.body.error||g.status),false);
+const s=g.body.skill;
+$("catEditId").value=s.id;$("catName").value=s.name;$("catDesc").value=s.description;$("catCategory").value=s.category;$("catTier").value=s.tier;
+$("catManifest").value=JSON.stringify(g.body.manifest,null,2);
+$("catSaveBtn").textContent="Save changes";$("catCancelBtn").style.display="";$("catOut").textContent="";
+return;
+}
+const on=act==="enable";
+if(!confirm((on?"Enable":"Disable")+" skill "+id+(on?"? Phone catalog me phir dikhega.":"? Phone catalog se gayab ho jayega aur naye installs ruk jayenge.")))return;
+const r=await post("/api/admin/skills/catalog/"+encodeURIComponent(id)+"/"+act,{});
+if(r.status===200){show("Skill "+(on?"enabled.":"disabled."),true);loadCatalog();}
+else show("Error: "+(r.body.error||r.status),false);
+};});
+}
+function resetCatForm(){$("catEditId").value="";$("catName").value="";$("catDesc").value="";$("catCategory").value="";$("catManifest").value="";$("catSaveBtn").textContent="Add skill";$("catCancelBtn").style.display="none";}
 async function loadGates(){
 const g=await get("/api/billing/admin/launch-gates");
 if(g.status!==200){$("gates").textContent="Launch gates load nahi hua: "+(g.body.error||g.status);return;}
@@ -302,7 +337,21 @@ if(t.status!==200){$("telemetry").textContent="Telemetry load nahi hua: "+(t.bod
 const rows=t.body.tenants||[];
 $("telemetry").innerHTML=rows.length?("<table><tr><th>Tenant</th><th>Owner</th><th>Plan</th><th>Replies</th><th>LLM calls</th><th>Cost</th></tr>"+rows.map(r=>"<tr><td><code>"+esc(r.tenant_id)+"</code></td><td>"+esc(r.owner_email||"—")+"</td><td>"+esc(r.plan_tier||"—")+"</td><td>"+(r.usage?r.usage.replies:0)+"</td><td>"+(r.usage?r.usage.llm_calls:0)+"</td><td>$"+(((r.usage?r.usage.cost_usd_micro:0)||0)/1000000).toFixed(4)+"</td></tr>").join("")+"</table>"):"<p>No tenants.</p>";
 }
-loadPayments();loadSkillsQueue();loadGates();loadBackups();loadBillingSettings();loadTelemetry();
+loadPayments();loadSkillsQueue();loadCatalog();loadGates();loadBackups();loadBillingSettings();loadTelemetry();
+$("catSaveBtn").onclick=async()=>{
+const editId=$("catEditId").value.trim();
+const name=$("catName").value.trim();const desc=$("catDesc").value.trim();const cat=$("catCategory").value.trim();const tier=$("catTier").value;
+const raw=$("catManifest").value.trim();
+if(!name||!desc||!cat||!raw)return show("Name, description, category aur manifest — sab likho.",false);
+let manifest;try{manifest=JSON.parse(raw);}catch(e){manifest=raw;}
+if(!confirm(editId?("Save changes to "+editId+"?"):("Add catalog skill cat-"+name+"?")))return;
+const r=editId
+?await post("/api/admin/skills/catalog/"+encodeURIComponent(editId),{name,description:desc,category:cat,tier,manifest})
+:await post("/api/admin/skills/catalog",{name,description:desc,category:cat,tier,manifest});
+if(r.status===200){show(editId?"Skill updated.":"Skill added.",true);resetCatForm();loadCatalog();}
+else show("Error: "+(r.body.error||r.status)+(r.body.detail?" — "+r.body.detail:""),false);
+};
+$("catCancelBtn").onclick=()=>{resetCatForm();};
 $("backupNowBtn").onclick=async()=>{
 if(!window.__tenantId)return show("Tenant id load nahi hua — page reload karo.",false);
 if(!confirm("Owner tenant ka backup abhi chalana hai?"))return;
