@@ -10,7 +10,9 @@
  *
  * Sections (one page, JS-fetched): Dashboard (devices, jobs, usage,
  * health), Keys (status ONLY — key values are never displayed, logged,
- * or returned), Training console (POST /api/admin/train, session-gated),
+ * or returned — Slice 6, hub v28: Groq set/replace added, mirroring
+ * Gemini; the "Founder Gemini key" set-form label was already fixed in
+ * Slice 1, verified again here), Training console (POST /api/admin/train, session-gated),
  * Training management (learned patterns list/edit/delete, trained docs
  * list/delete/re-sync, per-run report — Slice 4, hub v26; trained-doc
  * content is NEVER shown, only title/metadata), Payments (pending UPI
@@ -22,6 +24,12 @@
  * FCM test-push), Diagnostics (hub health, tick, queues, failures —
  * Slice 5), Traces explorer (Slice 5), Admin audit log (Slice 5),
  * Users/licences (masked keys).
+ * App deep link (Slice 6, hub v28): every section has an id;
+ * /admin#<section> or /admin?section=<section> scrolls to it, so the
+ * app can open a section directly in its Browser tab (DWebView). The
+ * app has no custom URL scheme yet, so there is no "back to app" link
+ * — that plus a one-tap "Admin console" entry ride a future app
+ * release with a free slot (see work/admin-slice6/BUILD_NOTES.md).
  * Slice 1 (hub v23) session-gated the back-office routes the page
  * calls (x-admin-token still works for API callers). Every mutating
  * admin action writes an admin_audit row (migration 0021) and asks for
@@ -172,27 +180,29 @@ export function adminDashboardPage(email: string): string {
     `<h1>OmniJarvis Admin</h1>
 <p>Signed in as <strong>${esc(email)}</strong> (owner) — <a href="/licence/dashboard">licence dashboard</a></p>
 <div id="msg" class="msg"></div>
-<h2>Dashboard</h2><div id="overview"><div class="skel tall"></div><div class="skel"></div><div class="skel"></div></div>
-<h2>Keys</h2><div id="keys"><div class="skel tall"></div></div>
-<p style="font-size:14px">Owner tenant Gemini key (BYOK) yahin se set hoti hai (live-validated, encrypted). Admin GitHub token yahan se set NAHI ho sakta — Worker secrets Cloudflare API se bahar se set hote hain; neeche status + step dekho.</p>
-<h2>Training console</h2>
+<h2 id="sec-applink">App deep link</h2>
+<p style="font-size:14px">Jarvis app ke Browser tab se ye console khulta hai — is page ka link: <code id="deepLinkUrl"></code> <button id="copyLinkBtn">Copy link</button>. Kisi section ka direct link: <a href="#sec-keys">Keys</a> · <a href="#sec-jobs">Jobs</a> · <a href="#sec-releases">Releases</a> · <a href="#sec-catalog">Skills catalog</a> · <a href="#sec-payments">Payments</a> · <a href="#sec-diagnostics">Diagnostics</a>. App me one-tap “Admin console” entry aur wapas-app link agle app release (free slot milne par) me aayenge — app me abhi koi deep-link scheme nahi hai.</p>
+<h2 id="sec-dashboard">Dashboard</h2><div id="overview"><div class="skel tall"></div><div class="skel"></div><div class="skel"></div></div>
+<h2 id="sec-keys">Keys</h2><div id="keys"><div class="skel tall"></div></div>
+<p style="font-size:14px">Owner tenant Gemini + Groq keys (BYOK) yahin se set hoti hain (live-validated, encrypted). Admin GitHub token yahan se set NAHI ho sakta — Worker secrets Cloudflare API se bahar se set hote hain; neeche status + step dekho.</p>
+<h2 id="sec-training">Training console</h2>
 <p style="font-size:14px">Jarvis ko train karo — ek instruction per line (max 50). Admin instructions jeet-ti hain (source=admin).</p>
 <textarea id="trainText" rows="4" placeholder="Hamesha Hinglish me jawab do&#10;Har subah 8 baje Purnea ka mausam batao"></textarea>
 <button id="trainBtn">Train Jarvis</button><span id="trainOut"></span>
-<h2>Training — learned patterns</h2><div id="trainPatterns"><div class="skel"></div></div>
+<h2 id="sec-patterns">Training — learned patterns</h2><div id="trainPatterns"><div class="skel"></div></div>
 <h3>Edit pattern</h3>
 <p style="font-size:14px">Pattern edit karne ke liye list me Edit dabao — poora template yahin dikhega. Save karte hi naya template hash ban jata hai; jo pattern pehle se hai usi text par save karoge to 409 aayega.</p>
 <input type="hidden" id="patEditId">
 <label>Template<textarea id="patTemplate" rows="3" placeholder="Pattern text"></textarea></label>
 <label><input id="patApproved" type="checkbox"> Approved (recall me use hoga)</label>
 <button id="patSaveBtn">Save pattern</button><button id="patCancelBtn" style="display:none">Cancel edit</button><span id="patOut"></span>
-<h2>Training — trained docs</h2>
+<h2 id="sec-docs">Training — trained docs</h2>
 <p style="font-size:14px">Phone ke Trained tab se sync hue docs aur /admin train console se bane docs — sirf title/metadata dikhta hai, content kabhi nahi. Delete sirf HUB wali copy hatata hai — phone par saved copy rehti hai. Re-sync doc ko phir se embed karta hai (searchable banane ke liye).</p>
 <div id="trainDocs"><div class="skel"></div></div>
-<h2>Training — runs</h2><div id="trainRuns"><div class="skel"></div></div>
-<h2>Payments — pending UPI</h2><div id="payments"><div class="skel"></div></div>
-<h2>Skills — review queue</h2><div id="skillsQueue"><div class="skel"></div></div>
-<h2>Skills — catalog</h2><div id="skillsCatalog"><div class="skel"></div></div>
+<h2 id="sec-runs">Training — runs</h2><div id="trainRuns"><div class="skel"></div></div>
+<h2 id="sec-payments">Payments — pending UPI</h2><div id="payments"><div class="skel"></div></div>
+<h2 id="sec-skills-queue">Skills — review queue</h2><div id="skillsQueue"><div class="skel"></div></div>
+<h2 id="sec-catalog">Skills — catalog</h2><div id="skillsCatalog"><div class="skel"></div></div>
 <h3>Add / edit catalog skill</h3>
 <p style="font-size:14px">Catalog skill yahin se banta hai — code PR nahi chahiye. Name slug hona chahiye (lowercase, hyphen); id <code>cat-&lt;name&gt;</code> banega aur kabhi nahi badlega. Manifest v1 JSON ya Anthropic SKILL.md ho sakta hai (gate + args zaroori hain). Disable karne se skill phone catalog se gayab ho jata hai — purane installs rehte hain.</p>
 <input type="hidden" id="catEditId">
@@ -202,7 +212,7 @@ export function adminDashboardPage(email: string): string {
 <label>Tier<select id="catTier"><option value="free">free</option><option value="pro" selected>pro</option><option value="business">business</option></select></label>
 <label>Manifest (JSON ya SKILL.md)<textarea id="catManifest" rows="6" placeholder='{"name":"my-skill","description":"…","version":"1.0.0","trigger":"…","steps":[{"action":"follow-skill-instructions"}],"gate":"confirm","args":{"type":"object","properties":{}}}'></textarea></label>
 <button id="catSaveBtn">Add skill</button><button id="catCancelBtn" style="display:none">Cancel edit</button><span id="catOut"></span>
-<h2>Releases</h2><div id="releases"><div class="skel"></div></div>
+<h2 id="sec-releases">Releases</h2><div id="releases"><div class="skel"></div></div>
 <h3>Publish a release</h3>
 <p style="font-size:14px">Naya app version yahin se publish hota hai — /download aur home-page chip isi registry se padhte hain, code edit nahi chahiye. Add karne ke baad “Set current” dabao — tabhi /download par naya version dikhega. Current release ek hi hoti hai; purani rows history me rehti hain.</p>
 <label>Version<input id="relVersion" placeholder="1.32.0"></label>
@@ -214,12 +224,12 @@ export function adminDashboardPage(email: string): string {
 <label>Drive file ID<input id="relDriveId" placeholder="1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy"></label>
 <label>What changed (ek bullet per line)<textarea id="relChangelog" rows="5" placeholder="Skills update — …&#10;Browser camera — …"></textarea></label>
 <button id="relSaveBtn">Add release</button><span id="relOut"></span>
-<h2>Launch gates</h2><div id="gates"><div class="skel"></div></div>
-<h2>Backups</h2><div id="backups"><div class="skel"></div></div>
+<h2 id="sec-gates">Launch gates</h2><div id="gates"><div class="skel"></div></div>
+<h2 id="sec-backups">Backups</h2><div id="backups"><div class="skel"></div></div>
 <button id="backupNowBtn">Run backup now (owner tenant)</button><span id="backupOut"></span>
-<h2>Billing settings</h2><div id="billingSettings"><div class="skel tall"></div></div>
-<h2>Telemetry</h2><div id="telemetry"><div class="skel"></div><div class="skel"></div></div>
-<h2>Jobs — Main Executor</h2>
+<h2 id="sec-billing">Billing settings</h2><div id="billingSettings"><div class="skel tall"></div></div>
+<h2 id="sec-telemetry">Telemetry</h2><div id="telemetry"><div class="skel"></div><div class="skel"></div></div>
+<h2 id="sec-jobs">Jobs — Main Executor</h2>
 <p style="font-size:14px">Main Executor jobs — pause, resume, retry, cancel ya ek step chalao. Cancelled job kabhi merge nahi hota; paused job ko cron tick skip karta hai. Detail dekhne ke liye job id par click karo.</p>
 <div id="jobs"><div class="skel"></div><div class="skel"></div></div>
 <div id="jobDetail"></div>
@@ -231,14 +241,14 @@ export function adminDashboardPage(email: string): string {
 <h3>Send test push</h3>
 <p style="font-size:14px">Owner ke paired phone par real test push bhejta hai — phone par notification dikhni chahiye, tabhi FCM live proof poora hoga.</p>
 <button id="fcmTestBtn">Send test push to my phone</button><span id="fcmTestOut"></span>
-<h2>Diagnostics</h2><div id="diagnostics"><div class="skel tall"></div></div>
-<h2>Traces</h2>
+<h2 id="sec-diagnostics">Diagnostics</h2><div id="diagnostics"><div class="skel tall"></div></div>
+<h2 id="sec-traces">Traces</h2>
 <p style="font-size:14px">Hub traces — newest first. Kind filter khali chhodo to sab dikhenge.</p>
 <label>Kind filter (optional)<input id="traceKind" placeholder="main_step_failed"></label>
 <button id="traceLoadBtn">Load traces</button>
 <div id="traces"><div class="skel"></div></div>
-<h2>Admin audit log</h2><div id="auditLog"><div class="skel"></div></div>
-<h2>Users / licences</h2><div id="licences"><div class="skel"></div><div class="skel"></div></div>
+<h2 id="sec-audit">Admin audit log</h2><div id="auditLog"><div class="skel"></div></div>
+<h2 id="sec-licences">Users / licences</h2><div id="licences"><div class="skel"></div><div class="skel"></div></div>
 <script>
 const $=id=>document.getElementById(id);
 function show(msg,ok){const m=$("msg");m.style.display="block";m.className="msg "+(ok?"ok":"err");m.textContent=msg;}
@@ -258,10 +268,15 @@ const k=await get("/api/admin/keys");
 if(k.status!==200){$("keys").textContent="Keys status load nahi hua: "+(k.body.error||k.status);return;}
 const d=k.body;
 $("keys").innerHTML="<table><tr><th>Tenant Gemini key (BYOK)</th><td>"+(d.has_gemini_key?"set":"not set")+"</td></tr><tr><th>Tenant Groq key (BYOK)</th><td>"+(d.has_groq_key?"set":"not set")+"</td></tr><tr><th>Founder Gemini key (Worker secret)</th><td>"+(d.founder_gemini_key_set?"set":"not set")+"</td></tr><tr><th>Founder Groq key (Worker secret)</th><td>"+(d.founder_groq_key_set?"set":"not set")+"</td></tr><tr><th>Admin GitHub token (Worker secret)</th><td>"+(d.github_admin_token_set?"set":"not set — set it with the Cloudflare API (wrangler secret put GITHUB_ADMIN_TOKEN) — Main Executor ka live PR flow iske bina propose-only rehta hai")+"</td></tr></table>"
-+"<label>Owner tenant Gemini key (BYOK) (set/replace — live-validated)<input id='gemKey' type='password' placeholder='AIza…' autocomplete='off'></label><button id='gemBtn'>Set Gemini key</button><span id='gemOut'></span>";
++"<label>Owner tenant Gemini key (BYOK) (set/replace — live-validated)<input id='gemKey' type='password' placeholder='AIza…' autocomplete='off'></label><button id='gemBtn'>Set Gemini key</button><span id='gemOut'></span>"
++"<label>Owner tenant Groq key (BYOK) (set/replace — live-validated)<input id='groqKey' type='password' placeholder='gsk…' autocomplete='off'></label><button id='groqBtn'>Set Groq key</button><span id='groqOut'></span>";
 $("gemBtn").onclick=async()=>{const v=$("gemKey").value.trim();if(!v)return show("Key likho.",false);
 const r=await post("/api/admin/keys/gemini",{gemini_key:v});
 if(r.status===200){show("Gemini key set — live-validated + encrypted.",true);$("gemKey").value="";}
+else show("Error: "+(r.body.error||r.status),false);};
+$("groqBtn").onclick=async()=>{const v=$("groqKey").value.trim();if(!v)return show("Key likho.",false);
+const r=await post("/api/admin/keys/groq",{groq_key:v});
+if(r.status===200){show("Groq key set — live-validated + encrypted.",true);$("groqKey").value="";}
 else show("Error: "+(r.body.error||r.status),false);};
 })();
 function fmtDate(v){if(v===null||v===undefined)return "—";const d=new Date(v);return isNaN(d.getTime())?String(v):d.toLocaleString();}
@@ -591,6 +606,22 @@ else if(r.body.error==="no_device")show("Owner tenant ka koi paired device nahi 
 else show("Error: "+(r.body.error||r.status),false);
 };
 $("traceLoadBtn").onclick=()=>{loadTraces();};
+// Slice 6 (hub v28): app deep link — every section has an id; open
+// /admin#<section> or /admin?section=<section> to land on it. The app
+// opens this URL in its Browser tab (DWebView); there is no custom app
+// scheme yet, so no "back to app" link exists.
+function scrollToSection(){
+const fromHash=(location.hash||"").replace(/^#/,"");
+const fromQuery=new URLSearchParams(location.search).get("section")||"";
+const id=fromHash||fromQuery;
+if(!id)return;
+const el=document.getElementById(id);
+if(el)el.scrollIntoView();
+}
+scrollToSection();
+window.addEventListener("hashchange",scrollToSection);
+$("deepLinkUrl").textContent=location.origin+"/admin";
+$("copyLinkBtn").onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+"/admin");show("Link copied.",true);}catch(e){show("Copy nahi hua — link upar se copy karo.",false);}};
 </script>`,
   );
 }
