@@ -233,7 +233,7 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
     // The version contract moved to /health when / became the landing
     // page (professional site) — /health stays the JSON status endpoint.
     const body = (await route("/health").json()) as Record<string, unknown>;
-    expect(body.version).toBe("29");
+    expect(body.version).toBe("30");
   });
 
   it("GET / -> landing HTML (professional site)", async () => {

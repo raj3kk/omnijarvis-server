@@ -735,3 +735,55 @@ describe("D1 migration 0023 (Admin Panel Slice 3: releases registry)", () => {
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL24 = readFileSync(
+	new URL("../d1/migrations/0024_releases_1320.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0024 (1.32.0 release: registry row + 1.31.0 to history)", () => {
+	it("flips 1.31.0 to history and inserts exactly one 1.32.0 row as current", () => {
+		expect(SQL24).toContain("UPDATE releases SET is_current = 0 WHERE version = '1.31.0'");
+		expect(SQL24.match(/INSERT INTO releases /g)).toHaveLength(1);
+		expect(SQL24).toContain("'rel-1.32.0', '1.32.0', '1.32.0-PRO', 75, 17123420, '16.33 MiB'");
+		expect(SQL24).toContain("'f2d3c66bb5b5cbcead69c9d9275c85b5142654b5d3ec3baa20ecc82773f3dc9e'");
+		expect(SQL24).toContain("'1yCcAK5o2ucFmozqi6oFNYM_I2mp5VJuI'");
+		// Exactly one current row (created_at 2026-12-06 ~21:33 IST).
+		expect(SQL24.match(/, 1, 17965/g)).toHaveLength(1);
+		expect(SQL24).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0024_releases_1320.sql'",
+		);
+	});
+
+	it("changelog is 8 bullets from the 1.32.0 APP_NOTES (no 'everything else unchanged' bullet)", () => {
+		const match = SQL24.match(/'(\[.*\]', 1, 17965\d+)/);
+		expect(match).not.toBeNull();
+		const bullets = JSON.parse(match![1].slice(0, match![1].lastIndexOf("]") + 1)) as string[];
+		expect(bullets).toHaveLength(8);
+		for (const phrase of [
+			"Delayed speak",
+			"No more system talk",
+			"Warm tone",
+			"Echo",
+			"Address name",
+			"Pairing fixed",
+			"Busy line fixed",
+			"Own browser by default",
+		]) {
+			expect(bullets.join(" ")).toContain(phrase);
+		}
+		expect(bullets.join(" ")).not.toContain("Everything else unchanged");
+		// No ';' inside any string literal (0023 lesson: the naive
+		// ';' splitter breaks on those).
+		const changelog = match![1].slice(0, match![1].lastIndexOf("]") + 1);
+		expect(changelog).not.toContain(";");
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL24.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});
