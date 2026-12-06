@@ -839,3 +839,72 @@ describe("D1 migration 0025 (1.33.0 release: registry row + 1.32.0 to history)",
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL26 = readFileSync(
+	new URL("../d1/migrations/0026_releases_1331_1332.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0026 (1.33.1 history + 1.33.2 current: registry rows + 1.33.0 to history)", () => {
+	it("flips 1.33.0 to history and inserts exactly two rows (1.33.1 history, 1.33.2 current)", () => {
+		expect(SQL26).toContain("UPDATE releases SET is_current = 0 WHERE version = '1.33.0'");
+		expect(SQL26.match(/INSERT INTO releases /g)).toHaveLength(2);
+		expect(SQL26).toContain("'rel-1.33.1', '1.33.1', '1.33.1-PRO', 77, 17123408, '16.33 MiB'");
+		expect(SQL26).toContain("'8cc34a427c61937dbcd13d1f93bc5b621d49a7967b788abfdfa9b0da48a71163'");
+		expect(SQL26).toContain("'1AmaUYj79wAvAWKxmtJ5143BKiq4hFllj'");
+		expect(SQL26).toContain("'rel-1.33.2', '1.33.2', '1.33.2-PRO', 78, 17123412, '16.33 MiB'");
+		expect(SQL26).toContain("'39bd743f00f7073ce533ee13f37a887145fa63f85eed729554095493a6ece175'");
+		expect(SQL26).toContain("'1SXgQCgcLNJ6LqV7Bw3buqhYoyXWmnpa5'");
+		// Exactly one current row (1.33.2, created_at 2026-12-06 ~23:35 IST).
+		expect(SQL26.match(/, 1, 17965/g)).toHaveLength(1);
+		expect(SQL26).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0026_releases_1331_1332.sql'",
+		);
+	});
+
+	it("changelogs are the APP_NOTES bullets (1.33.1: 4, 1.33.2: 6; no 'everything else unchanged' bullet)", () => {
+		const m1 = SQL26.match(/'rel-1\.33\.1'[\s\S]*?'(\[.*?\]', 0, 1796578200000)/);
+		expect(m1).not.toBeNull();
+		const bullets1 = JSON.parse(m1![1].slice(0, m1![1].lastIndexOf("]") + 1)) as string[];
+		expect(bullets1).toHaveLength(4);
+		for (const phrase of [
+			"Google sign-in opens in the system browser",
+			"URL bar and links send Google sign-in outside",
+			"Engine Google sign-in opens the system browser",
+			"Status refreshes itself on return",
+		]) {
+			expect(bullets1.join(" ")).toContain(phrase);
+		}
+		expect(bullets1.join(" ")).not.toContain("Everything else unchanged");
+		const m2 = SQL26.match(/'rel-1\.33\.2'[\s\S]*?'(\[.*?\]', 1, 1796580300000)/);
+		expect(m2).not.toBeNull();
+		const bullets2 = JSON.parse(m2![1].slice(0, m2![1].lastIndexOf("]") + 1)) as string[];
+		expect(bullets2).toHaveLength(6);
+		for (const phrase of [
+			"No raw JSON in chat",
+			"Greetings are instant",
+			"Browser search runs and answers",
+			"No mic status line in chat",
+			"Questions are answered, not echoed",
+			"No permanent busy after a timeout",
+		]) {
+			expect(bullets2.join(" ")).toContain(phrase);
+		}
+		expect(bullets2.join(" ")).not.toContain("Everything else unchanged");
+		// No ';' inside any string literal (0023 lesson: the naive
+		// ';' splitter breaks on those; 0024 lesson: none in the
+		// header comment either).
+		for (const m of [m1, m2]) {
+			const changelog = m![1].slice(0, m![1].lastIndexOf("]") + 1);
+			expect(changelog).not.toContain(";");
+		}
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL26.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});
