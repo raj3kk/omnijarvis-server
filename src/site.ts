@@ -139,7 +139,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v28</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v29</div></footer>
 </body></html>`;
 }
 

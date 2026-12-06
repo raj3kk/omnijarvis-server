@@ -26,7 +26,8 @@ export function newPairingToken(): string {
 /**
  * Tenant fallback (2b-1): the app cannot know its D1 tenant id at
  * pairing time — `licences` has user_id (opaque owner id), no tenant_id,
- * and `verifyLicenceKey` returns a boolean only. So when init arrives
+ * and `checkLicenceKey` (db.ts) returns the licence status + binding.
+ * So when init arrives
  * without a tenant_id, derive a stable, non-reversible D1-local label
  * from the licence key. Phase 4 (real tenants from owner_email, in the
  * D1 `tenants` table) migrates this; until then the value is a label
@@ -59,20 +60,32 @@ export interface PairingTokenRow {
   expires_at: number;
 }
 
+/**
+ * HUB-7: consume a one-time pairing token. Missing vs expired are
+ * DISTINCT (the old code returned null for both, so the route could
+ * only answer 403 token_invalid and the app couldn't tell the user
+ * "code expire ho gaya — dobara init karo" vs "galat code").
+ * The row is deleted first either way (one-time use: a replayed token
+ * finds no row on the second attempt).
+ */
+export type ConsumePairingTokenResult =
+  | { ok: true; row: PairingTokenRow }
+  | { ok: false; reason: "missing" | "expired" };
+
 export async function consumePairingToken(
   db: D1Like,
   token: string,
-): Promise<PairingTokenRow | null> {
+): Promise<ConsumePairingTokenResult> {
   const row = await db
     .prepare("SELECT token, device_id, tenant_id, expires_at FROM pairing_tokens WHERE token = ?")
     .bind(token)
     .first<PairingTokenRow>();
-  if (!row) return null;
+  if (!row) return { ok: false, reason: "missing" };
   // One-time use: delete first (race-safe enough for pairing; a replayed
   // token finds no row on the second attempt).
   await db.prepare("DELETE FROM pairing_tokens WHERE token = ?").bind(token).run();
-  if (row.expires_at < Date.now()) return null;
-  return row;
+  if (row.expires_at < Date.now()) return { ok: false, reason: "expired" };
+  return { ok: true, row };
 }
 
 export async function registerDevice(
@@ -82,12 +95,54 @@ export async function registerDevice(
   publicKeyB64: string,
 ): Promise<void> {
   const now = Date.now();
+  // HUB-2: the ON CONFLICT update re-enables the device
+  // (enabled = excluded.enabled = 1). A disabled device that re-pairs —
+  // proving current possession of the licence key — used to stay
+  // enabled = 0 while register answered ok:true, so the app showed
+  // "paired" while every signed call failed 403 device_not_paired.
+  // Re-enable is traced by the caller (register/auto route).
   await db
     .prepare(
       "INSERT INTO devices (device_id, tenant_id, public_key, paired_at, last_seen, enabled) " +
         "VALUES (?, ?, ?, ?, ?, ?) " +
-        "ON CONFLICT(device_id) DO UPDATE SET public_key = excluded.public_key, last_seen = excluded.last_seen",
+        "ON CONFLICT(device_id) DO UPDATE SET public_key = excluded.public_key, last_seen = excluded.last_seen, enabled = excluded.enabled",
     )
     .bind(deviceId, tenantId, publicKeyB64, now, now, 1)
     .run();
+}
+
+/**
+ * HUB-1: unpair a device server-side — disable its devices row AND
+ * clear the licence binding for it (shared D1, so the licence Worker
+ * sees the unbind too). The licence can then pair a new phone. Called
+ * by POST /api/pairing/unpair (device-signed) and by the licence-web
+ * Release route (after the Worker release succeeds). Returns what
+ * actually changed, so callers can say so honestly.
+ */
+export async function unpairDevice(
+  db: D1Like,
+  deviceId: string,
+): Promise<{ deviceDisabled: boolean; licenceUnbound: boolean }> {
+  // D1/SQLite meta.changes counts MATCHED rows, not rows whose value
+  // actually changed — so read first and update only when there is
+  // something to free. A second unpair then honestly reports false.
+  const dev = await db
+    .prepare("SELECT enabled FROM devices WHERE device_id = ?")
+    .bind(deviceId)
+    .first<{ enabled: number }>();
+  let deviceDisabled = false;
+  if (dev?.enabled === 1) {
+    await db.prepare("UPDATE devices SET enabled = ? WHERE device_id = ?").bind(0, deviceId).run();
+    deviceDisabled = true;
+  }
+  const lic = await db
+    .prepare("SELECT device_id FROM licences WHERE device_id = ?")
+    .bind(deviceId)
+    .first<{ device_id: string }>();
+  let licenceUnbound = false;
+  if (lic) {
+    await db.prepare("UPDATE licences SET device_id = NULL WHERE device_id = ?").bind(deviceId).run();
+    licenceUnbound = true;
+  }
+  return { deviceDisabled, licenceUnbound };
 }

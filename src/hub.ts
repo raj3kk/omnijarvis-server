@@ -134,9 +134,9 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "28"; // 28: admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "29"; // 29: hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
-import { consumePairingToken, deriveSixDigit, deriveTenantId, issuePairingToken, registerDevice } from "./pairing";
+import { consumePairingToken, deriveSixDigit, deriveTenantId, issuePairingToken, registerDevice, unpairDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
 import { handleSync, type SyncRequest } from "./sync";
 import { constantTimeEqual, handleTick, nextCronRun, type DispatchStep } from "./cron";
@@ -185,7 +185,7 @@ import {
 } from "./site";
 import { maybeSendCapWarning } from "./cap-warning";
 import { checkRateLimit, checkUpstashLive, probeUpstashCounter, upstashStatus, type RateLimitResult } from "./ratelimit";
-import { d1Batch, getDevice, getTenant, insertAdminAudit, insertKeyAudit, insertTrace, verifyLicenceKey, type D1Like, type TenantRow } from "./db";
+import { bindLicenceDevice, checkLicenceKey, d1Batch, getDevice, getTenant, insertAdminAudit, insertKeyAudit, insertTrace, type D1Like, type TenantRow } from "./db";
 import {
   buildCaptchaAssistEvent,
   executeBrowserTask,
@@ -1084,11 +1084,52 @@ export async function handleRequest(
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
       const licenceKey = typeof body.licence_key === "string" ? body.licence_key : "";
       if (!deviceId || !licenceKey) return json({ error: "bad_request" }, 400);
-      const licensed = await verifyLicenceKey(env.DB, licenceKey);
-      if (!licensed) return json({ error: "licence_invalid" }, 403);
+      // HUB-8: revoked vs unknown are distinct errors (licence Worker
+      // parity). Both stay 403 — the app maps 403 -> LICENCE_INVALID
+      // and anything else -> generic server error.
+      const licence = await checkLicenceKey(env.DB, licenceKey);
+      if (licence.status === "revoked") return json({ error: "licence_revoked" }, 403);
+      if (licence.status !== "active") return json({ error: "licence_invalid" }, 403);
+      // HUB-9: licence->device binding (licence Worker first-bind /
+      // device_mismatch 409 logic, mirrored). A licence bound to another
+      // phone cannot pair this one until it is released.
+      if (licence.device_id && licence.device_id !== deviceId) {
+        return json(
+          { error: "device_mismatch", detail: "Ye licence kisi aur device se bound hai — pehle us device se Release karo" },
+          409,
+        );
+      }
       // 2b-1: tenant_id is OPTIONAL — the app cannot know it (licences
       // has no tenant_id). Derive a stable D1-local label when absent.
       const resolvedTenantId = tenantId || (await deriveTenantId(licenceKey));
+      // HUB-9: cap pre-check at init — the user should not type the
+      // 6-digit code only to hit device_limit at register. Mirrors the
+      // register route's condition: an already-paired device (same
+      // tenant) never counts against the cap. Runs BEFORE the first-bind
+      // below, so a device that fails the cap does not claim the licence
+      // binding.
+      const existingInitDevice = await getDevice(env.DB, deviceId);
+      if (!existingInitDevice || existingInitDevice.tenant_id !== resolvedTenantId) {
+        const tenantRow = await getTenant(env.DB, resolvedTenantId);
+        const planTier = tenantRow?.plan_tier ?? "free";
+        const deviceCount = await countEnabledDevices(env.DB, resolvedTenantId);
+        if (deviceCount >= planLimits(planTier).devices) {
+          return json(
+            { error: "device_limit", detail: "Device limit khatam — purana device unpair karo ya upgrade karo" },
+            403,
+          );
+        }
+      }
+      if (!licence.device_id) {
+        const bound = await bindLicenceDevice(env.DB, licenceKey, deviceId);
+        if (bound === "mismatch") {
+          return json(
+            { error: "device_mismatch", detail: "Ye licence kisi aur device se bound hai — pehle us device se Release karo" },
+            409,
+          );
+        }
+        if (bound === "failed") return json({ error: "licence_bind_failed" }, 500);
+      }
       const issued = await issuePairingToken(env.DB, deviceId, resolvedTenantId);
       return json({ ok: true, token: issued.token, code: issued.code, expires_at: issued.expiresAt });
     }
@@ -1110,17 +1151,22 @@ export async function handleRequest(
       const publicKey = typeof body.public_key === "string" ? body.public_key : "";
       if (!token || !deviceId || !publicKey) return json({ error: "bad_request" }, 400);
       const consumed = await consumePairingToken(env.DB, token);
-      if (!consumed || consumed.device_id !== deviceId) {
+      // HUB-7: expired vs missing are distinct — the app can say "code
+      // expire ho gaya — dobara init karo" instead of "galat code".
+      if (!consumed.ok) {
+        return json({ error: consumed.reason === "expired" ? "token_expired" : "token_invalid" }, 403);
+      }
+      if (consumed.row.device_id !== deviceId) {
         return json({ error: "token_invalid" }, 403);
       }
       // Phase 4 — devices cap (T-C8/C9) + device-change velocity flag (T-A3).
       // Derived `lic-` tenants have no tenants row — plan defaults to free.
       // Re-register of an already-paired device never counts against the cap.
       const existingDevice = await getDevice(env.DB, deviceId);
-      if (!existingDevice || existingDevice.tenant_id !== consumed.tenant_id) {
-        const tenantRow = await getTenant(env.DB, consumed.tenant_id);
+      if (!existingDevice || existingDevice.tenant_id !== consumed.row.tenant_id) {
+        const tenantRow = await getTenant(env.DB, consumed.row.tenant_id);
         const planTier = tenantRow?.plan_tier ?? "free";
-        const deviceCount = await countEnabledDevices(env.DB, consumed.tenant_id);
+        const deviceCount = await countEnabledDevices(env.DB, consumed.row.tenant_id);
         if (deviceCount >= planLimits(planTier).devices) {
           return json(
             { error: "device_limit", detail: "Device limit khatam — purana device unpair karo ya upgrade karo" },
@@ -1130,19 +1176,24 @@ export async function handleRequest(
         // Velocity flag (trace only — flag ≠ block, licence keeps working).
         const recent = await env.DB
           .prepare("SELECT device_id, paired_at FROM devices WHERE tenant_id = ?")
-          .bind(consumed.tenant_id)
+          .bind(consumed.row.tenant_id)
           .all<{ device_id: string; paired_at: number }>();
         const distinct30d = new Set(
           (recent.results ?? []).filter((d) => d.paired_at >= Date.now() - 30 * 24 * 60 * 60_000).map((d) => d.device_id),
         );
         if (distinct30d.size >= 4) {
           // This register would be the 5th distinct device in 30 days.
-          await insertTrace(env.DB, consumed.tenant_id, deviceId, "device_velocity_flag", {
+          await insertTrace(env.DB, consumed.row.tenant_id, deviceId, "device_velocity_flag", {
             device_count_30d: distinct30d.size + 1,
           });
         }
       }
-      await registerDevice(env.DB, deviceId, consumed.tenant_id, publicKey);
+      await registerDevice(env.DB, deviceId, consumed.row.tenant_id, publicKey);
+      // HUB-2: re-pair re-enables a disabled device (registerDevice
+      // upsert) — trace it so an admin can see the re-enable.
+      if (existingDevice && existingDevice.enabled === 0) {
+        await insertTrace(env.DB, consumed.row.tenant_id, deviceId, "device_reenabled", { via: "register" });
+      }
       // M-4 §4.5: pairing-time hub key delivery (device stores it in
       // EncryptedSharedPreferences; old apps ignore the extra fields).
       // Secret missing/invalid -> fields omitted, pairing still succeeds.
@@ -1172,8 +1223,16 @@ export async function handleRequest(
       const licenceKey = typeof body.licence_key === "string" ? body.licence_key : "";
       const publicKey = typeof body.public_key === "string" ? body.public_key : "";
       if (!deviceId || !licenceKey || !publicKey) return json({ error: "bad_request" }, 400);
-      const licensed = await verifyLicenceKey(env.DB, licenceKey);
-      if (!licensed) return json({ error: "licence_invalid" }, 403);
+      // HUB-8 + HUB-9: same licence check + binding as /api/pairing/init.
+      const licence = await checkLicenceKey(env.DB, licenceKey);
+      if (licence.status === "revoked") return json({ error: "licence_revoked" }, 403);
+      if (licence.status !== "active") return json({ error: "licence_invalid" }, 403);
+      if (licence.device_id && licence.device_id !== deviceId) {
+        return json(
+          { error: "device_mismatch", detail: "Ye licence kisi aur device se bound hai — pehle us device se Release karo" },
+          409,
+        );
+      }
       const resolvedTenantId = tenantId || (await deriveTenantId(licenceKey));
       const existingDevice = await getDevice(env.DB, deviceId);
       if (!existingDevice || existingDevice.tenant_id !== resolvedTenantId) {
@@ -1187,7 +1246,23 @@ export async function handleRequest(
           );
         }
       }
+      // HUB-9: first-bind AFTER the cap check (same ordering as init) —
+      // a device that fails the cap must not claim the licence binding.
+      if (!licence.device_id) {
+        const bound = await bindLicenceDevice(env.DB, licenceKey, deviceId);
+        if (bound === "mismatch") {
+          return json(
+            { error: "device_mismatch", detail: "Ye licence kisi aur device se bound hai — pehle us device se Release karo" },
+            409,
+          );
+        }
+        if (bound === "failed") return json({ error: "licence_bind_failed" }, 500);
+      }
       await registerDevice(env.DB, deviceId, resolvedTenantId, publicKey);
+      // HUB-2: re-pair re-enables a disabled device — trace it.
+      if (existingDevice && existingDevice.enabled === 0) {
+        await insertTrace(env.DB, resolvedTenantId, deviceId, "device_reenabled", { via: "auto" });
+      }
       await insertTrace(env.DB, resolvedTenantId, deviceId, "pairing_auto", { auto: true });
       const hubKey = await getHubPublicKey(env);
       return json({
@@ -1196,6 +1271,41 @@ export async function handleRequest(
         device_id: deviceId,
         tenant_id: resolvedTenantId,
         ...(hubKey ? { hub_public_key: hubKey.publicKeyB64, key_id: hubKey.keyId } : {}),
+      });
+    }
+
+    // HUB-1 — Pairing unpair (device-signed, docs-style auth): the app's
+    // "Unpair karo" calls this so the server slot is freed too, not just
+    // the local flag. Disables the devices row AND clears the licence
+    // binding for this device (shared D1, so the licence Worker sees
+    // the unbind too) — the licence can then pair a new phone. App-side
+    // wiring rides a future app release; until then the licence-web
+    // Release does the same thing server-side. Auth mirrors
+    // /api/escalate: signature fields travel in headers, the body is
+    // the signed payload (sortedJson).
+    if (path === "/api/pairing/unpair" && method === "POST") {
+      const body = await readJson(request);
+      const auth = await authorizeDocsRequest(env.DB, {
+        internalSecret: env.INTERNAL_SECRET,
+        internalHeader: request.headers.get("x-internal-secret"),
+        deviceId: request.headers.get("x-device-id") ?? (typeof body.device_id === "string" ? body.device_id : ""),
+        nonce: request.headers.get("x-nonce"),
+        ts: request.headers.get("x-ts") ? Number(request.headers.get("x-ts")) : null,
+        sig: request.headers.get("x-signature"),
+        payloadRaw: sortedJson(body),
+      });
+      if (!auth.ok) return json({ error: auth.error ?? "unauthorized" }, auth.error === "device_not_paired" ? 403 : 401);
+      const deviceId = auth.device_id ?? "";
+      const freed = await unpairDevice(env.DB, deviceId);
+      await insertTrace(env.DB, auth.tenant_id ?? "", deviceId, "device_unpaired", {
+        device_disabled: freed.deviceDisabled,
+        licence_unbound: freed.licenceUnbound,
+      });
+      return json({
+        ok: true,
+        unpaired: true,
+        device_disabled: freed.deviceDisabled,
+        licence_unbound: freed.licenceUnbound,
       });
     }
 
@@ -5136,14 +5246,25 @@ export async function handleRequest(
       const sess = await licenceWebSession();
       if (!sess) return json({ error: "unauthorized" }, 401);
       if (!env.LICENCE_ADMIN_TOKEN) return json({ error: "licence_not_configured" }, 503);
-      const row = await env.DB.prepare("SELECT key FROM licences WHERE user_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1")
+      // HUB-1: read the bound device BEFORE the Worker call — the
+      // Worker clears licences.device_id, so after it returns there is
+      // nothing left to read.
+      const row = await env.DB.prepare("SELECT key, device_id FROM licences WHERE user_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1")
         .bind(sess.email)
-        .first<{ key: string }>();
+        .first<{ key: string; device_id: string | null }>();
       if (!row) return json({ error: "licence_not_found" }, 404);
       const res = await licenceWorkerCall("/api/licence/release", { key: row.key });
       if (res.status !== 200) return json(res.body, res.status);
-      await insertTrace(env.DB, sess.email, "", "licence_web_release", {});
-      return json({ ok: true, released: true });
+      // HUB-1: the Worker only clears licences.device_id — free the hub
+      // device slot too, or countEnabledDevices keeps counting the old
+      // phone and the Free cap of 1 blocks pairing a new phone forever.
+      let deviceFreed = false;
+      if (row.device_id) {
+        const freed = await unpairDevice(env.DB, row.device_id);
+        deviceFreed = freed.deviceDisabled;
+      }
+      await insertTrace(env.DB, sess.email, "", "licence_web_release", { device_freed: deviceFreed });
+      return json({ ok: true, released: true, device_freed: deviceFreed });
     }
 
     if (path === "/api/licence-web/admin/licences" && method === "GET") {

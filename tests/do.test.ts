@@ -65,8 +65,8 @@ async function signedMsg(
   type: string,
   payloadRaw: string,
   nonce = "nonce-" + Math.random().toString(36).slice(2),
+  ts = Date.now(),
 ) {
-  const ts = Date.now();
   const sig = await key.sign(canonicalString(deviceId, nonce, ts, payloadRaw));
   return JSON.stringify({ type, device_id: deviceId, nonce, ts, sig, payload_raw: payloadRaw });
 }
@@ -157,6 +157,147 @@ describe("JarvisHub DO", () => {
     expect(fakeWs.closed).toBeNull();
     await hub.webSocketMessage(ws, msg); // replay
     expect(fakeWs.closed?.code).toBe(4401);
+  });
+
+  it("HUB-3: re-pair with a new keypair on the SAME DO instance -> HELLO with the new key gets HELLO_ACK (old key 4401 bad_signature)", async () => {
+    const db = new FakeD1();
+    const key1 = await genDeviceKey();
+    await registerDevice(db, "dev-1", "t-1", key1.publicKeyB64);
+    const { hub, state } = makeHub(db);
+    const { fakeWs } = await connectAndHello(hub, state, key1);
+    expect(fakeWs.closed).toBeNull();
+    // Re-pair: new keypair (exactly what the 1.32.0 pairing repair does).
+    const key2 = await genDeviceKey();
+    await registerDevice(db, "dev-1", "t-1", key2.publicKeyB64);
+    // New socket, HELLO signed with the NEW key — the DO's cached old key
+    // must refresh from D1 instead of 4401ing until DO eviction.
+    await hub.fetch(
+      new Request("https://hub/ws/dev-1", {
+        headers: { Upgrade: "websocket", "x-expected-device": "dev-1" },
+      }),
+    );
+    const ws2 = state.accepted[1] as unknown as WebSocket;
+    const fakeWs2 = state.accepted[1];
+    await hub.webSocketMessage(
+      ws2,
+      await signedMsg(key2, "dev-1", "HELLO", JSON.stringify({ hello: true })),
+    );
+    expect(fakeWs2.closed).toBeNull();
+    const parsed = fakeWs2.sent.map((s) => JSON.parse(s) as Record<string, unknown>);
+    expect(parsed.some((m) => m.type === "HELLO_ACK")).toBe(true);
+    // The OLD key no longer verifies.
+    await hub.fetch(
+      new Request("https://hub/ws/dev-1", {
+        headers: { Upgrade: "websocket", "x-expected-device": "dev-1" },
+      }),
+    );
+    const ws3 = state.accepted[2] as unknown as WebSocket;
+    const fakeWs3 = state.accepted[2];
+    await hub.webSocketMessage(
+      ws3,
+      await signedMsg(key1, "dev-1", "HELLO", JSON.stringify({ hello: true })),
+    );
+    expect(fakeWs3.closed).toEqual({ code: 4401, reason: "bad_signature" });
+  });
+
+  it("HUB-15: bad signature -> close 4401 'bad_signature' (not opaque 'unauthorized')", async () => {
+    const db = new FakeD1();
+    const key = await genDeviceKey();
+    const otherKey = await genDeviceKey();
+    await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
+    const { hub, state } = makeHub(db);
+    await hub.fetch(
+      new Request("https://hub/ws/dev-1", {
+        headers: { Upgrade: "websocket", "x-expected-device": "dev-1" },
+      }),
+    );
+    const ws = state.accepted[0] as unknown as WebSocket;
+    const fakeWs = state.accepted[0];
+    await hub.webSocketMessage(
+      ws,
+      await signedMsg(otherKey, "dev-1", "HELLO", JSON.stringify({ hello: true })),
+    );
+    expect(fakeWs.closed).toEqual({ code: 4401, reason: "bad_signature" });
+  });
+
+  it("HUB-15: stale timestamp -> close 4401 'stale_timestamp'", async () => {
+    const db = new FakeD1();
+    const key = await genDeviceKey();
+    await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
+    const { hub, state } = makeHub(db);
+    await hub.fetch(
+      new Request("https://hub/ws/dev-1", {
+        headers: { Upgrade: "websocket", "x-expected-device": "dev-1" },
+      }),
+    );
+    const ws = state.accepted[0] as unknown as WebSocket;
+    const fakeWs = state.accepted[0];
+    await hub.webSocketMessage(
+      ws,
+      await signedMsg(
+        key,
+        "dev-1",
+        "HELLO",
+        JSON.stringify({ hello: true }),
+        "stale-nonce-1",
+        Date.now() - 10 * 60_000,
+      ),
+    );
+    expect(fakeWs.closed).toEqual({ code: 4401, reason: "stale_timestamp" });
+  });
+
+  it("HUB-15: disabled device (fresh DO, never cached) -> close 4401 'device_disabled'", async () => {
+    const db = new FakeD1();
+    const key = await genDeviceKey();
+    await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
+    await db.prepare("UPDATE devices SET enabled = ? WHERE device_id = ?").bind(0, "dev-1").run();
+    const { hub, state } = makeHub(db);
+    await hub.fetch(
+      new Request("https://hub/ws/dev-1", {
+        headers: { Upgrade: "websocket", "x-expected-device": "dev-1" },
+      }),
+    );
+    const ws = state.accepted[0] as unknown as WebSocket;
+    const fakeWs = state.accepted[0];
+    await hub.webSocketMessage(
+      ws,
+      await signedMsg(key, "dev-1", "HELLO", JSON.stringify({ hello: true })),
+    );
+    expect(fakeWs.closed).toEqual({ code: 4401, reason: "device_disabled" });
+  });
+
+  it("HUB-15: unknown device -> close 4401 'device_not_found'; wrong device_id -> 'device_mismatch'", async () => {
+    const db = new FakeD1();
+    const key = await genDeviceKey();
+    await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
+    const { hub, state } = makeHub(db);
+    // Unknown device: the fetch expects dev-ghost, so the routing guard
+    // passes and the D1 lookup finds no row.
+    await hub.fetch(
+      new Request("https://hub/ws/dev-ghost", {
+        headers: { Upgrade: "websocket", "x-expected-device": "dev-ghost" },
+      }),
+    );
+    const ws = state.accepted[0] as unknown as WebSocket;
+    const fakeWs = state.accepted[0];
+    await hub.webSocketMessage(
+      ws,
+      await signedMsg(key, "dev-ghost", "HELLO", JSON.stringify({ hello: true })),
+    );
+    expect(fakeWs.closed).toEqual({ code: 4401, reason: "device_not_found" });
+    // Wrong device_id vs the routing guard: the DO expects dev-1.
+    await hub.fetch(
+      new Request("https://hub/ws/dev-1", {
+        headers: { Upgrade: "websocket", "x-expected-device": "dev-1" },
+      }),
+    );
+    const ws2 = state.accepted[1] as unknown as WebSocket;
+    const fakeWs2 = state.accepted[1];
+    await hub.webSocketMessage(
+      ws2,
+      await signedMsg(key, "dev-2", "HELLO", JSON.stringify({ hello: true })),
+    );
+    expect(fakeWs2.closed).toEqual({ code: 4401, reason: "device_mismatch" });
   });
 
   it("STEP_RESULT valid -> ACK + trace row in D1", async () => {

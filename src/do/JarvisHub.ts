@@ -71,6 +71,14 @@ const MAX_PENDING_PER_DEVICE = 50;
 // the phone excludes them first; the hub drops them here too).
 const LIVE_SCREEN_SENSITIVE_KINDS = new Set(["otp", "banking", "password", "payment"]);
 
+type VerifyFailure =
+  | "stale_timestamp"
+  | "device_mismatch"
+  | "nonce_replay"
+  | "device_not_found"
+  | "device_disabled"
+  | "bad_signature";
+
 interface DeviceMessage {
   type: string;
   device_id: string;
@@ -269,16 +277,48 @@ export class JarvisHub extends DurableObject<Env> {
     }
   }
 
-  private async verifyDeviceMessage(msg: DeviceMessage): Promise<boolean> {
-    if (!isTimestampFresh(msg.ts, Date.now())) return false;
-    if (this.expectedDeviceId && msg.device_id !== this.expectedDeviceId) return false;
-    if (!(await this.useNonce(msg.nonce, Date.now()))) return false;
+  /**
+   * HUB-15: verify returns a distinct reason, not a bare boolean — the
+   * caller closes the socket with that reason, so the app can tell the
+   * user WHY the WS won't connect (stale clock vs bad signature vs
+   * disabled device vs unknown device) instead of one opaque 4401
+   * "unauthorized" for all of them.
+   */
+  private async verifyDeviceMessage(msg: DeviceMessage): Promise<"ok" | VerifyFailure> {
+    if (!isTimestampFresh(msg.ts, Date.now())) return "stale_timestamp";
+    if (this.expectedDeviceId && msg.device_id !== this.expectedDeviceId) return "device_mismatch";
+    if (!(await this.useNonce(msg.nonce, Date.now()))) return "nonce_replay";
     if (!this.publicKey) {
       const device = await getDevice(this.env.DB, msg.device_id);
-      if (!device || device.enabled === 0) return false;
+      if (!device) return "device_not_found";
+      if (device.enabled === 0) return "device_disabled";
       this.publicKey = device.public_key;
     }
-    return await verifySignature(
+    if (
+      await verifySignature(
+        this.publicKey,
+        msg.sig,
+        msg.device_id,
+        msg.nonce,
+        msg.ts,
+        msg.payload_raw,
+      )
+    ) {
+      return "ok";
+    }
+    // HUB-3: the cached key may be stale — the device re-paired with a
+    // new keypair (registerDevice upserts a new public_key in D1, which
+    // is exactly what the 1.32.0 pairing repair does) while this DO
+    // instance still verifies against the old one. Re-read D1 once and
+    // retry with the fresh key instead of 4401ing until DO eviction.
+    // A retry with an unchanged key would fail identically, so it is
+    // skipped; a disabled device stays closed even with a valid sig.
+    const fresh = await getDevice(this.env.DB, msg.device_id);
+    if (!fresh) return "device_not_found";
+    if (fresh.enabled === 0) return "device_disabled";
+    if (fresh.public_key === this.publicKey) return "bad_signature";
+    this.publicKey = fresh.public_key;
+    const retryOk = await verifySignature(
       this.publicKey,
       msg.sig,
       msg.device_id,
@@ -286,6 +326,7 @@ export class JarvisHub extends DurableObject<Env> {
       msg.ts,
       msg.payload_raw,
     );
+    return retryOk ? "ok" : "bad_signature";
   }
 
   private async flushPending(ws: WebSocket): Promise<void> {
@@ -529,8 +570,9 @@ export class JarvisHub extends DurableObject<Env> {
       ws.close(4400, "unknown_type");
       return;
     }
-    if (!(await this.verifyDeviceMessage(msg))) {
-      ws.close(4401, "unauthorized");
+    const verified = await this.verifyDeviceMessage(msg);
+    if (verified !== "ok") {
+      ws.close(4401, verified);
       return;
     }
     let payload: Record<string, unknown>;
