@@ -108,7 +108,7 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
     expect(row?.tenant_id).toBe("t-9");
   });
 
-  it("pairing init: revoked licence -> 403 licence_invalid", async () => {
+  it("pairing init: revoked licence -> 403 licence_revoked (HUB-8, distinct from unknown)", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1", "revoked");
     const res = await handleRequest(
@@ -120,7 +120,7 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
       fakeEnv(db),
     );
     expect(res.status).toBe(403);
-    expect(((await res.json()) as Record<string, unknown>).error).toBe("licence_invalid");
+    expect(((await res.json()) as Record<string, unknown>).error).toBe("licence_revoked");
   });
 
   it("pairing init: unknown licence -> 403 licence_invalid", async () => {
@@ -229,11 +229,11 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
     expect(body.key_id).toBeUndefined();
   });
 
-  it("GET /health -> version 27 (admin panel Slice 5: jobs control + diagnostics + FCM test-push)", async () => {
+  it("GET /health -> version 29 (hub pairing-path fixes: HUB-1/2/3/7/8/9/15)", async () => {
     // The version contract moved to /health when / became the landing
     // page (professional site) — /health stays the JSON status endpoint.
     const body = (await route("/health").json()) as Record<string, unknown>;
-    expect(body.version).toBe("28");
+    expect(body.version).toBe("29");
   });
 
   it("GET / -> landing HTML (professional site)", async () => {

@@ -138,16 +138,57 @@ export async function touchDeviceSeen(db: D1Like, deviceId: string): Promise<voi
 }
 
 /**
- * Licence-key check (pairing init): D1 `licences` table (key, user_id,
- * device_id, status) — status 'active' hona chahiye. Revoked/missing
- * key -> false. (Was Supabase REST before the 2026-11-21 migration.)
+ * Licence-key check (pairing init/auto): D1 `licences` table (key,
+ * user_id, device_id, status) — status 'active' hona chahiye.
+ * HUB-8: revoked vs unknown are DISTINCT (licence Worker parity —
+ * worker.js: revoked -> 403 licence_revoked, unknown -> 404
+ * invalid_licence). The hub keeps 403 for both (the app maps 403 ->
+ * LICENCE_INVALID and anything else -> generic server error), but the
+ * error string differs so the app can tell them apart. HUB-9: the
+ * licence->device binding (device_id) is returned too — hub pairing
+ * never read it before.
  */
-export async function verifyLicenceKey(db: D1Like, key: string): Promise<boolean> {
+export interface LicenceCheck {
+  status: "active" | "revoked" | "unknown";
+  device_id: string | null;
+}
+
+export async function checkLicenceKey(db: D1Like, key: string): Promise<LicenceCheck> {
   const row = await db
-    .prepare("SELECT status FROM licences WHERE key = ?")
+    .prepare("SELECT status, device_id FROM licences WHERE key = ?")
     .bind(key)
-    .first<{ status: string }>();
-  return row?.status === "active";
+    .first<{ status: string; device_id: string | null }>();
+  if (!row) return { status: "unknown", device_id: null };
+  if (row.status === "revoked") return { status: "revoked", device_id: row.device_id ?? null };
+  if (row.status !== "active") return { status: "unknown", device_id: row.device_id ?? null };
+  return { status: "active", device_id: row.device_id ?? null };
+}
+
+/**
+ * HUB-9: first-bind a licence to a device (licence Worker
+ * licenceVerify first-bind logic, mirrored). Race-safe: only the row
+ * that is still unbound gets claimed; a lost race re-reads to see who
+ * won. Returns "bound" when the row now names this device (we bound it
+ * or it already did), "mismatch" when it names another device,
+ * "failed" when the row vanished or stayed unbound.
+ */
+export async function bindLicenceDevice(
+  db: D1Like,
+  key: string,
+  deviceId: string,
+): Promise<"bound" | "mismatch" | "failed"> {
+  await db
+    .prepare("UPDATE licences SET device_id = ? WHERE key = ? AND device_id IS NULL")
+    .bind(deviceId, key)
+    .run();
+  const row = await db
+    .prepare("SELECT device_id FROM licences WHERE key = ?")
+    .bind(key)
+    .first<{ device_id: string | null }>();
+  if (!row) return "failed";
+  if (row.device_id === deviceId) return "bound";
+  if (row.device_id) return "mismatch";
+  return "failed";
 }
 
 export interface TenantRow {

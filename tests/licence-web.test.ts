@@ -588,9 +588,19 @@ describe("POST /api/licence-web/generate + release (licence Worker proxy)", () =
     expect(r0.status).toBe(404);
     expect(r0.body.error).toBe("licence_not_found");
     await seedLicence(db, "JARVIS-AAAA-BBBB-CCCC-DDDD", email, "active", "dev-9");
+    // HUB-1: the bound phone holds a hub devices row — release must free
+    // the slot (device_freed:true + row disabled), not just clear the
+    // licence binding.
+    await db
+      .prepare("INSERT INTO devices (device_id, tenant_id, public_key, paired_at, last_seen, enabled) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind("dev-9", "lic-tenant", "key-9", NOW, NOW, 1)
+      .run();
     const r1 = await call(db, "/api/licence-web/release", { method: "POST", headers: { Cookie: cookie } });
     expect(r1.status).toBe(200);
     expect(r1.body.released).toBe(true);
+    expect(r1.body.device_freed).toBe(true);
+    const dev = await db.prepare("SELECT enabled FROM devices WHERE device_id = ?").bind("dev-9").first<{ enabled: number }>();
+    expect(dev?.enabled).toBe(0);
   });
 });
 

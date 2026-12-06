@@ -222,7 +222,7 @@ describe("R4.1 pairing auto-flow", () => {
     expect(again.body.paired).toBe(true);
   });
 
-  it("free derived tenant: second device -> 403 device_limit", async () => {
+  it("free derived tenant: second device, same licence -> 409 device_mismatch (HUB-9: licence is bound to device 1; release first)", async () => {
     const db = new FakeD1();
     await seedLicence(db, "JARVIS-AAAA-BBBB-CCCC-DDDD", "owner@example.com");
     const k1 = await genDeviceKey();
@@ -238,8 +238,8 @@ describe("R4.1 pairing auto-flow", () => {
       device_id: "dev-auto-2",
       public_key: k2.publicKeyB64,
     });
-    expect(r2.status).toBe(403);
-    expect(r2.body.error).toBe("device_limit");
+    expect(r2.status).toBe(409);
+    expect(r2.body.error).toBe("device_mismatch");
   });
 });
 
@@ -388,7 +388,7 @@ describe("R4.5 admin website", () => {
     expect(res.text).not.toContain("Training console");
   });
 
-  it("GET /api/admin/overview without a session -> 401; with owner session -> live counts, version 26", async () => {
+  it("GET /api/admin/overview without a session -> 401; with owner session -> live counts, version 29", async () => {
     const db = new FakeD1();
     await seedTenant(db, "t-admin", "pro", OWNER_ADMIN_EMAIL);
     const noAuth = await callHub(db, "GET", "/api/admin/overview");
@@ -397,7 +397,7 @@ describe("R4.5 admin website", () => {
     const res = await callHub(db, "GET", "/api/admin/overview", null, { cookie: `lic_session=${token}` });
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
-    expect(res.body.version).toBe("28");
+    expect(res.body.version).toBe("29");
     expect(res.body.devices.count).toBe(0);
     expect(res.body.usage.tenant_id).toBe("t-admin");
     expect(res.body.usage.replies_cap).toBe(2500);
@@ -416,11 +416,11 @@ describe("R4.5 admin website", () => {
     expect(JSON.stringify(res.body)).not.toContain("gsk_");
   });
 
-  it("GET /health reports version 27", async () => {
+  it("GET /health reports version 29", async () => {
     const db = new FakeD1();
     const res = await callHub(db, "GET", "/health");
     expect(res.status).toBe(200);
-    expect(res.body.version).toBe("28");
+    expect(res.body.version).toBe("29");
   });
 });
 
