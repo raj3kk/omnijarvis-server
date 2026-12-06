@@ -787,3 +787,55 @@ describe("D1 migration 0024 (1.32.0 release: registry row + 1.31.0 to history)",
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL25 = readFileSync(
+	new URL("../d1/migrations/0025_releases_1330.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0025 (1.33.0 release: registry row + 1.32.0 to history)", () => {
+	it("flips 1.32.0 to history and inserts exactly one 1.33.0 row as current", () => {
+		expect(SQL25).toContain("UPDATE releases SET is_current = 0 WHERE version = '1.32.0'");
+		expect(SQL25.match(/INSERT INTO releases /g)).toHaveLength(1);
+		expect(SQL25).toContain("'rel-1.33.0', '1.33.0', '1.33.0-PRO', 76, 17123420, '16.33 MiB'");
+		expect(SQL25).toContain("'30565fd1976841bf0970c39b4aa6aaa1c60cc4e9347c03418e53a0422315a3ca'");
+		expect(SQL25).toContain("'1PUr1bjiCuvwzbmw430KbyNjXyUmBJcgx'");
+		// Exactly one current row (created_at 2026-12-06 ~22:45 IST).
+		expect(SQL25.match(/, 1, 17965/g)).toHaveLength(1);
+		expect(SQL25).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0025_releases_1330.sql'",
+		);
+	});
+
+	it("changelog is 4 bullets from the 1.33.0 APP_NOTES (no 'everything else unchanged' bullet)", () => {
+		const match = SQL25.match(/'(\[.*\]', 1, 17965\d+)/);
+		expect(match).not.toBeNull();
+		const bullets = JSON.parse(match![1].slice(0, match![1].lastIndexOf("]") + 1)) as string[];
+		expect(bullets).toHaveLength(4);
+		for (const phrase of [
+			"Background search answers",
+			// The SQL escapes single quotes as '' — the phrase below
+			// is quote-free on purpose (the bullet reads "''kro'' is
+			// now an approval" in the SQL text).
+			"is now an approval",
+			"Show page + answer",
+			"Search failures are honest",
+		]) {
+			expect(bullets.join(" ")).toContain(phrase);
+		}
+		expect(bullets.join(" ")).not.toContain("Everything else unchanged");
+		// No ';' inside any string literal (0023 lesson: the naive
+		// ';' splitter breaks on those; 0024 lesson: none in the
+		// header comment either).
+		const changelog = match![1].slice(0, match![1].lastIndexOf("]") + 1);
+		expect(changelog).not.toContain(";");
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL25.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});

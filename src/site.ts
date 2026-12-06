@@ -18,10 +18,10 @@ import type { ReleaseItem } from "./releases";
 /** Fallback release (pre-migration window only): the hardcoded
  * constants below. Once migration 0023 lands, /download + the home
  * chip read the current row from the releases registry instead. */
-export const APK_VERSION = "1.32.0";
+export const APK_VERSION = "1.33.0";
 export const APK_SIZE = "16.33 MiB";
 export const APK_DOWNLOAD_URL =
-  "https://drive.google.com/uc?export=download&id=1yCcAK5o2ucFmozqi6oFNYM_I2mp5VJuI";
+  "https://drive.google.com/uc?export=download&id=1PUr1bjiCuvwzbmw430KbyNjXyUmBJcgx";
 
 /** HTML-escape for server-rendered user data (emails, masked keys). */
 export function esc(s: string): string {
@@ -139,7 +139,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v30</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v31</div></footer>
 </body></html>`;
 }
 
@@ -229,19 +229,15 @@ export function pricingPage(): string {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "30"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "31"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
   const fallbackBullets = [
-    "Delayed speak — '10 sec baad bolna' now waits the full 10 seconds in silence, then speaks exactly the line you asked for (no more replying at once, no more stop or turn-off wording)",
-    "No more system talk — diagnostics, error codes, URLs and file lists show in chat only and are never spoken out loud (a finished task just says 'Ho gaya bhai!')",
-    "Warm tone — 'warm tone me bolo' makes Jarvis's OWN reply warm and soft, it never tells you how to speak",
-    "Echo — 'X bolo', 'ye bolo' or 'repeat karo' makes Jarvis speak exactly X, nothing added, nothing changed",
-    "Address name — 'mujhe X bulao' and Jarvis calls you X, it never invents a name you didn't give",
-    "Pairing fixed — 'Confirm pairing' no longer fails with 'Device key load nahi hui' when the key exists, a broken keystore key is repaired or the software fallback is used, and the card names the real problem",
-    "Busy line fixed — it is said once, never repeated, and your parked question IS answered when the job ends (or Jarvis says plainly if it expired)",
-    "Own browser by default — Jarvis drives its own browser without Accessibility, your browser (Chrome etc.) only when you name it",
+    "Background search answers — 'koi chij k bare m batao' now searches Jarvis's own browser in the background, filters the right results, and posts a grounded answer in chat + speaks a short summary (no page open needed)",
+    "'kro' is now an approval — when Jarvis offers a search and you say 'kro', it runs straight away instead of asking 'Ye page kholun?' a second time",
+    "Show page + answer, both — if you ask to see the page ('dikhao'), the page opens AND the answer still lands in chat (before, only the page opened)",
+    "Search failures are honest — if the page won't load, times out, or nothing relevant is found, chat gets a plain 'Search nahi ho paya — …' line, never silence and never a fabricated summary",
   ];
   const bullets = release && release.changelog.length > 0 ? release.changelog : fallbackBullets;
   return siteShell(
