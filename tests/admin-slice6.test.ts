@@ -275,10 +275,10 @@ describe("admin slice 6 — version 29 (bumped by hub pairing-path fixes)", () =
     await seedTenant(db);
     const health = await callHub(db, "GET", "/health");
     expect(health.status).toBe(200);
-    expect(health.body.version).toBe("29");
+    expect(health.body.version).toBe("30");
     const cookie = await ownerCookie(db);
     const ov = await callHub(db, "GET", "/api/admin/overview", null, { cookie });
     expect(ov.status).toBe(200);
-    expect(ov.body.version).toBe("29");
+    expect(ov.body.version).toBe("30");
   });
 });

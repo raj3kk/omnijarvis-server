@@ -18,10 +18,10 @@ import type { ReleaseItem } from "./releases";
 /** Fallback release (pre-migration window only): the hardcoded
  * constants below. Once migration 0023 lands, /download + the home
  * chip read the current row from the releases registry instead. */
-export const APK_VERSION = "1.28.3";
-export const APK_SIZE = "16.22 MiB";
+export const APK_VERSION = "1.32.0";
+export const APK_SIZE = "16.33 MiB";
 export const APK_DOWNLOAD_URL =
-  "https://drive.google.com/uc?export=download&id=18JoYIvcM47EYPIhvhH-iATxSTpJHGnKm";
+  "https://drive.google.com/uc?export=download&id=1yCcAK5o2ucFmozqi6oFNYM_I2mp5VJuI";
 
 /** HTML-escape for server-rendered user data (emails, masked keys). */
 export function esc(s: string): string {
@@ -139,7 +139,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v29</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v30</div></footer>
 </body></html>`;
 }
 
@@ -229,17 +229,19 @@ export function pricingPage(): string {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "25"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "30"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
   const fallbackBullets = [
-    "Busy line now keeps its promise — say something while a job is running and Jarvis parks your question, then answers it by itself when the job ends (no more repeating yourself)",
-    "A second question during a long chat answer no longer silently kills the first one — it gets the busy line and is parked instead",
-    "Auto-on when the internet returns — if Jarvis was stopped, the backstop restarts it within ~15 minutes of internet coming back, even with no job pending (auto-start must be ON)",
-    "Jarvis says so when it can’t see the screen — one chat line when Accessibility is off, instead of failing silently",
-    "A parked question expires after ~5 minutes — an old question is dropped instead of answered late",
-    "Everything else unchanged — Talker, Executor, browser, overlay, Trained Jarvis, FCM, pairing, Skills tab",
+    "Delayed speak — '10 sec baad bolna' now waits the full 10 seconds in silence, then speaks exactly the line you asked for (no more replying at once, no more stop or turn-off wording)",
+    "No more system talk — diagnostics, error codes, URLs and file lists show in chat only and are never spoken out loud (a finished task just says 'Ho gaya bhai!')",
+    "Warm tone — 'warm tone me bolo' makes Jarvis's OWN reply warm and soft, it never tells you how to speak",
+    "Echo — 'X bolo', 'ye bolo' or 'repeat karo' makes Jarvis speak exactly X, nothing added, nothing changed",
+    "Address name — 'mujhe X bulao' and Jarvis calls you X, it never invents a name you didn't give",
+    "Pairing fixed — 'Confirm pairing' no longer fails with 'Device key load nahi hui' when the key exists, a broken keystore key is repaired or the software fallback is used, and the card names the real problem",
+    "Busy line fixed — it is said once, never repeated, and your parked question IS answered when the job ends (or Jarvis says plainly if it expired)",
+    "Own browser by default — Jarvis drives its own browser without Accessibility, your browser (Chrome etc.) only when you name it",
   ];
   const bullets = release && release.changelog.length > 0 ? release.changelog : fallbackBullets;
   return siteShell(
