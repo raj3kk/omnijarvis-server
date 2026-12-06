@@ -18,10 +18,10 @@ import type { ReleaseItem } from "./releases";
 /** Fallback release (pre-migration window only): the hardcoded
  * constants below. Once migration 0023 lands, /download + the home
  * chip read the current row from the releases registry instead. */
-export const APK_VERSION = "1.33.0";
+export const APK_VERSION = "1.33.2";
 export const APK_SIZE = "16.33 MiB";
 export const APK_DOWNLOAD_URL =
-  "https://drive.google.com/uc?export=download&id=1PUr1bjiCuvwzbmw430KbyNjXyUmBJcgx";
+  "https://drive.google.com/uc?export=download&id=1SXgQCgcLNJ6LqV7Bw3buqhYoyXWmnpa5";
 
 /** HTML-escape for server-rendered user data (emails, masked keys). */
 export function esc(s: string): string {
@@ -139,7 +139,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v31</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v32</div></footer>
 </body></html>`;
 }
 
@@ -229,15 +229,17 @@ export function pricingPage(): string {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "31"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "32"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
   const fallbackBullets = [
-    "Background search answers — 'koi chij k bare m batao' now searches Jarvis's own browser in the background, filters the right results, and posts a grounded answer in chat + speaks a short summary (no page open needed)",
-    "'kro' is now an approval — when Jarvis offers a search and you say 'kro', it runs straight away instead of asking 'Ye page kholun?' a second time",
-    "Show page + answer, both — if you ask to see the page ('dikhao'), the page opens AND the answer still lands in chat (before, only the page opened)",
-    "Search failures are honest — if the page won't load, times out, or nothing relevant is found, chat gets a plain 'Search nahi ho paya — …' line, never silence and never a fabricated summary",
+    "No raw JSON in chat — plain replies only, spoken as normal sentences",
+    "Greetings are instant — no busy line behind a hii",
+    "Browser search runs and answers — kro is the approval",
+    "No mic status line in chat",
+    "Questions are answered, not echoed — time batao tells the time",
+    "No permanent busy after a timeout, and no WS_UNKNOWN",
   ];
   const bullets = release && release.changelog.length > 0 ? release.changelog : fallbackBullets;
   return siteShell(
