@@ -1055,3 +1055,58 @@ describe("D1 migration 0029 (1.36.1 current: registry row + every older release 
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL30 = readFileSync(
+	new URL("../d1/migrations/0030_1362_release.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0030 (1.36.2 current: registry row + every older release to history)", () => {
+	it("flips every current row to history and inserts exactly one row (1.36.2 current)", () => {
+		// Like 0029, 0030 flips ALL current rows — 1.36.1, 1.34.0, 1.33.2
+		// and any other history row that was ever marked current — so
+		// exactly one row stays current.
+		expect(SQL30).toContain("UPDATE releases SET is_current = 0 WHERE is_current = 1");
+		expect(SQL30.match(/INSERT INTO releases /g)).toHaveLength(1);
+		expect(SQL30).toContain("'rel-1.36.2', '1.36.2', '1.36.2-PRO', 84, 17549564, '16.74 MiB'");
+		expect(SQL30).toContain("'db4bca63a38215dbfc8307067e7d81ab2ed444bdbb528773bf5c574827ec843b'");
+		expect(SQL30).toContain("'1kGd8e3XHRoBxpX1FHnRSvQCKT9_gqS_2'");
+		// Exactly one current row (1.36.2, created_at 2026-12-07 ~20:35 UTC).
+		expect(SQL30.match(/, 1, 17966/g)).toHaveLength(1);
+		expect(SQL30).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0030_1362_release.sql'",
+		);
+	});
+
+	it("changelog is the 1.36.2 APP_NOTES bullets (browser sign-in F1–F8 + permanent cookies: 6)", () => {
+		const m = SQL30.match(/'rel-1\.36\.2'[\s\S]*?'(\[.*?\]', 1, 1796675739000)/);
+		expect(m).not.toBeNull();
+		const bullets = JSON.parse(m![1].slice(0, m![1].lastIndexOf("]") + 1)) as string[];
+		expect(bullets).toHaveLength(6);
+		for (const phrase of [
+			"Browser sign-in fixed",
+			"Google sign-in opens",
+			"Saved password autofill",
+			"Cookies permanent",
+			"intent://",
+			"Agent login",
+		]) {
+			expect(bullets.join(" ")).toContain(phrase);
+		}
+		expect(bullets.join(" ")).not.toContain("Everything else unchanged");
+		// Changelog bullet 1 DOES contain ';' inside the string literal
+		// and bullet 3 an escaped '' quote (0023 lesson) — this
+		// migration MUST be applied with the string-aware splitter,
+		// never the naive ';' split.
+		expect(bullets.join(" ")).toContain(";");
+		expect(SQL30).toContain("user''s full CEO permission");
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL30.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});
