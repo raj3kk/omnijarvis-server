@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["find","next","previous"],"description":"Find, or move to the next or previous match"},"query":{"type":"string","description":"Text to find on the page"}},"required":["query"]}

@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["read","open_link","paste"],"description":"Read the clipboard, open a copied link, or paste copied text"},"destination":{"type":"string","description":"Where to paste, for example a form field name or a site, for a paste"}},"required":["action"]}

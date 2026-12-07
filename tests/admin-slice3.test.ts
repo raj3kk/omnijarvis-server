@@ -352,7 +352,7 @@ describe("Slice 3 set-current — exactly one current release", () => {
 });
 
 describe("Slice 3 /download + home chip read the registry (fallback = constants)", () => {
-  it("seeded registry -> /download shows 1.31.0 + its bullets + Hub v32", async () => {
+  it("seeded registry -> /download shows 1.31.0 + its bullets + Hub v33", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     await seedReleases(db);
@@ -363,8 +363,8 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).toContain("1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy");
     expect(page.text).toContain("Browser camera");
     expect(page.text).toContain("What changed in v1.31.0");
-    expect(page.text).toContain("Hub v32");
-    expect(page.text).toContain("The current hub version is v32.");
+    expect(page.text).toContain("Hub v33");
+    expect(page.text).toContain("The current hub version is v33.");
     expect(page.text).not.toContain("16.22 MiB");
   });
 
@@ -377,7 +377,7 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).toContain("16.33 MiB");
     expect(page.text).toContain("1SXgQCgcLNJ6LqV7Bw3buqhYoyXWmnpa5");
     expect(page.text).toContain("No raw JSON in chat");
-    expect(page.text).toContain("The current hub version is v32.");
+    expect(page.text).toContain("The current hub version is v33.");
   });
 
   it("set-current flips /download: after publishing 1.32.0 the page shows it", async () => {

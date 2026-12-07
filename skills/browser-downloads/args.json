@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["list","open","delete"],"description":"List downloads, open one, or delete one"},"file":{"type":"string","description":"File name, for open or delete"}},"required":["action"]}

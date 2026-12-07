@@ -635,6 +635,47 @@ describe("D1 migration 0020 (Skills full inventory: 26 catalog seeds, ranks 4-9/
 	});
 });
 
+const SQL27 = readFileSync(
+	new URL("../d1/migrations/0027_browser_skills.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0027 (Browser skills: 6 catalog seeds, clipboard/find/downloads/tabs/history/background)", () => {
+	it("adds only rows — no CREATE TABLE (the tables are 0018's job)", () => {
+		expect(SQL27).not.toContain("CREATE TABLE");
+		expect(SQL27.match(/INSERT INTO skill_catalog /g)).toHaveLength(6);
+		expect(SQL27).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0027_browser_skills.sql'",
+		);
+	});
+
+	it("seeds the 6 skills in order (audit order, then 1.34.0 design order)", () => {
+		const order = [
+			"browser-clipboard",
+			"browser-find",
+			"browser-downloads",
+			"browser-tabs",
+			"browser-history",
+			"browser-background",
+		];
+		let prev = -1;
+		for (const name of order) {
+			const idx = SQL27.indexOf(`'cat-${name}'`);
+			expect(idx).toBeGreaterThan(prev);
+			prev = idx;
+		}
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL27.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});
+
+
 const SQL21 = readFileSync(
 	new URL("../d1/migrations/0021_admin_audit.sql", import.meta.url),
 	"utf8",
