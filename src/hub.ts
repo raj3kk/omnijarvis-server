@@ -134,7 +134,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "35"; // 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "36"; // 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, deriveTenantId, issuePairingToken, registerDevice, unpairDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -230,6 +230,7 @@ import {
   listAdminCatalogSkills,
   listCatalogSkills,
   setCatalogSkillEnabled,
+  uninstallCatalogSkill,
   updateCatalogSkill,
 } from "./skills-catalog";
 import {
@@ -410,6 +411,16 @@ function json(body: unknown, status = 200, extraHeaders: Record<string, string> 
 }
 
 /**
+ * HUB-13: admin 401s used to be a bare {"error":"unauthorized"} — a
+ * caller could not tell a missing admin token from an expired admin
+ * session. Every admin 401 on the audit-named routes now carries a
+ * `detail` naming the credential the route accepts.
+ */
+function adminUnauthorized(detail: string): Response {
+  return json({ error: "unauthorized", detail }, 401);
+}
+
+/**
  * Fire-and-forget observability that survives the response: register the
  * promise with ctx.waitUntil when the runtime gives us a context (the
  * live Worker fetch path); without one (tests / direct calls) the promise
@@ -435,10 +446,22 @@ export function observe(
  * fallback enforced it. One helper, all 27+ call sites.
  */
 function rateLimited(rl: RateLimitResult): Response {
-  return json({ error: "rate_limited" }, 429, {
-    "Retry-After": String(rl.retryAfterSec ?? 60),
-    ...(rl.fallback ? { "x-ratelimit-fallback": "1" } : {}),
-  });
+  // HUB-14: the 429 used to be a bare {"error":"rate_limited"} — on a
+  // shared mobile IP a pairing refusal looked identical to any other
+  // route's refusal. The body now names the limiter and the wait in
+  // plain words; the Retry-After header is unchanged.
+  return json(
+    {
+      error: "rate_limited",
+      detail: `Too many requests — please wait ${rl.retryAfterSec ?? 60} seconds and try again.`,
+      limit: rl.route,
+    },
+    429,
+    {
+      "Retry-After": String(rl.retryAfterSec ?? 60),
+      ...(rl.fallback ? { "x-ratelimit-fallback": "1" } : {}),
+    },
+  );
 }
 
 function clientIp(request: Request): string {
@@ -929,7 +952,7 @@ export async function handleRequest(
     // own counts. Never a public route.
     if (path === "/api/admin/ratelimit-probe" && method === "POST") {
       if (!env.LLM_ADMIN_TOKEN || request.headers.get("x-admin-token") !== env.LLM_ADMIN_TOKEN) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-admin-token (admin token)");
       }
       const live = await checkUpstashLive(env);
       const probe = live.live
@@ -963,7 +986,7 @@ export async function handleRequest(
       // /admin page (which has no token to send).
       const trainAuth = await isAdminAuthed(env, request);
       if (!trainAuth.ok) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-admin-token or an admin session");
       }
       const body = await readJson(request);
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
@@ -1341,7 +1364,7 @@ export async function handleRequest(
     // Trigger (B-3) — behaviour identical in both paths.
     if (path === "/api/cron/tick" && method === "POST") {
       if (!env.CRON_SECRET || !constantTimeEqual(request.headers.get("x-cron-secret") ?? "", env.CRON_SECRET)) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-cron-secret");
       }
       const result = await runCronTick(env, "http");
       return json(result);
@@ -1353,7 +1376,7 @@ export async function handleRequest(
     // or via this route with the internal secret.
     if (path === "/api/llm/route" && method === "POST") {
       if (!env.INTERNAL_SECRET || request.headers.get("x-internal-secret") !== env.INTERNAL_SECRET) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-internal-secret");
       }
       const body = await readJson(request);
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
@@ -1456,7 +1479,7 @@ export async function handleRequest(
     // LLM turn-complete (internal-secret gated): success => 1 reply counted.
     if (path === "/api/llm/turn-complete" && method === "POST") {
       if (!env.INTERNAL_SECRET || request.headers.get("x-internal-secret") !== env.INTERNAL_SECRET) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-internal-secret");
       }
       const body = await readJson(request);
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
@@ -1485,7 +1508,7 @@ export async function handleRequest(
     // (R3): /groq-key + /groq-key-status, column tenants.groq_key_enc.
     if (path.startsWith("/api/tenants/") && (path.endsWith("/key") || path.endsWith("/key-status") || path.endsWith("/groq-key") || path.endsWith("/groq-key-status"))) {
       if (!env.LLM_ADMIN_TOKEN || request.headers.get("x-admin-token") !== env.LLM_ADMIN_TOKEN) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-admin-token (admin token)");
       }
       const parts = path.split("/").filter(Boolean); // api, tenants, :id, key[-status] | groq-key[-status]
       const tenantId = parts[2] ?? "";
@@ -1655,13 +1678,63 @@ export async function handleRequest(
       });
     }
 
+    // GET /api/jobs/:id/status — lightweight job status for the phone
+    // (G14). A parked plan's resume offer needs only the status, not
+    // the full ask/plan/transcript that GET /api/main/jobs/:id returns
+    // (that route stays the owner drill-down). Device-signed with the
+    // frozen payload `job-status:<tenant_id>:<job_id>` (tenant_id as
+    // the ?tenant_id= query param), or x-internal-secret, or
+    // x-admin-token (sees any job). Tenant-scoped: a missing job, or
+    // a job of another tenant, is 404 job_not_found — no cross-tenant
+    // existence leak. Response carries status fields only.
+    if (path.startsWith("/api/jobs/") && path.endsWith("/status") && method === "GET") {
+      const parts = path.split("/").filter(Boolean); // api, jobs, :id, status
+      const jobId = parts[2] ?? "";
+      if (!jobId || parts.length !== 4) return json({ error: "bad_request" }, 400);
+      const adminOk = !!env.LLM_ADMIN_TOKEN && request.headers.get("x-admin-token") === env.LLM_ADMIN_TOKEN;
+      let tenantId: string | undefined;
+      if (!adminOk) {
+        const queryTenant = url.searchParams.get("tenant_id") ?? "";
+        const auth = await authorizeDocsRequest(env.DB, {
+          internalSecret: env.INTERNAL_SECRET,
+          internalHeader: request.headers.get("x-internal-secret"),
+          deviceId: request.headers.get("x-device-id") ?? "",
+          nonce: request.headers.get("x-nonce"),
+          ts: request.headers.get("x-ts") ? Number(request.headers.get("x-ts")) : null,
+          sig: request.headers.get("x-signature"),
+          payloadRaw: `job-status:${queryTenant}:${jobId}`,
+        });
+        if (!auth.ok) return json({ error: auth.error ?? "unauthorized" }, auth.error === "device_not_paired" ? 403 : 401);
+        // Device-signed calls bind the tenant in the frozen payload;
+        // the device's tenant must match it (same rule as the
+        // catalog-install route). x-internal-secret callers pass no
+        // tenant_id and are admin-equivalent.
+        if (auth.tenant_id && queryTenant && auth.tenant_id !== queryTenant) {
+          return json({ error: "forbidden" }, 403);
+        }
+        tenantId = auth.tenant_id;
+      }
+      const job = await getMainJob(env.DB, jobId);
+      if (!job || (tenantId && job.tenant_id !== tenantId)) return json({ error: "job_not_found" }, 404);
+      return json({
+        id: job.id,
+        status: job.status,
+        error: job.error,
+        error_code: job.error_code,
+        pr_url: job.pr_url,
+        pr_number: job.pr_number,
+        ci_status: job.ci_status,
+        updated_at: job.updated_at,
+      });
+    }
+
     if (path === "/api/main/run" && method === "POST") {
       // Slice 5 (hub v27): session-gated too (the /admin "Run a job"
       // form) — x-admin-token stays for machine callers, admin
       // session is the alternative, the Slice 1 back-office pattern.
       const runAuth = await isAdminAuthed(env, request);
       if (!runAuth.ok) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-admin-token or an admin session");
       }
       const body = await readJson(request);
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
@@ -1705,7 +1778,7 @@ export async function handleRequest(
 
     if (path === "/api/main/step" && method === "POST") {
       if (!env.INTERNAL_SECRET || request.headers.get("x-internal-secret") !== env.INTERNAL_SECRET) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-internal-secret");
       }
       const body = await readJson(request);
       const jobId = typeof body.job_id === "string" ? body.job_id : "";
@@ -2078,7 +2151,7 @@ export async function handleRequest(
     // not these routes. Rate limit: `browser` budget, 30/min/tenant.
     if (path === "/api/browser/task" && method === "POST") {
       if (!env.INTERNAL_SECRET || request.headers.get("x-internal-secret") !== env.INTERNAL_SECRET) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-internal-secret");
       }
       const body = await readJson(request);
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
@@ -2103,7 +2176,7 @@ export async function handleRequest(
 
     if (path === "/api/browser/assist" && method === "POST") {
       if (!env.INTERNAL_SECRET || request.headers.get("x-internal-secret") !== env.INTERNAL_SECRET) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-internal-secret");
       }
       const body = await readJson(request);
       const taskId = typeof body.task_id === "string" ? body.task_id : "";
@@ -2297,7 +2370,7 @@ export async function handleRequest(
     // send is a normal outcome with a D1 audit row, never a crash.
     if (path === "/api/fcm/send" && method === "POST") {
       if (!env.INTERNAL_SECRET || request.headers.get("x-internal-secret") !== env.INTERNAL_SECRET) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-internal-secret");
       }
       const body = await readJson(request);
       const deviceId = typeof body.device_id === "string" ? body.device_id : "";
@@ -2334,7 +2407,7 @@ export async function handleRequest(
     // token yet? (Parent-side check before attempting a live send.)
     if (path === "/api/fcm/status" && method === "GET") {
       if (!env.INTERNAL_SECRET || request.headers.get("x-internal-secret") !== env.INTERNAL_SECRET) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-internal-secret");
       }
       const deviceId = url.searchParams.get("device_id") ?? "";
       if (!deviceId) return json({ error: "bad_request" }, 400);
@@ -2440,7 +2513,7 @@ export async function handleRequest(
       // Slice 1 (hub v23): session-gated — the /admin page sends its
       // session cookie; the token gate stays for API callers.
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const body = await readJson(request);
       const skillId = typeof body.skill_id === "string" ? body.skill_id : "";
       const decision = typeof body.decision === "string" ? body.decision : "";
@@ -2681,8 +2754,18 @@ export async function handleRequest(
       const rl = await checkRateLimit(env, "skills", resolvedTenant);
       if (!rl.allowed) return rateLimited(rl);
       const approved = await listApprovedSkillsSince(env.DB, sinceMs);
+      // HUB-4: the same Free cap as /api/skills/library — Free gets
+      // exactly the first 1 approved skill overall. A bare slice(0, 1)
+      // on the since-filtered list would NOT do: a Free device whose
+      // watermark is past the first skill's creation would receive
+      // skill #2+ instead. Filter to the library's first skill id.
+      const firstFreeId =
+        tenant.plan_tier === "free"
+          ? ((await listApprovedSkills(env.DB))[0]?.id ?? null)
+          : null;
+      const capped = firstFreeId === null ? approved : approved.filter((s) => s.id === firstFreeId);
       const skills: Array<Record<string, unknown>> = [];
-      for (const s of approved) {
+      for (const s of capped) {
         let manifestObj: unknown;
         try {
           manifestObj = JSON.parse(s.manifest);
@@ -2842,6 +2925,46 @@ export async function handleRequest(
       return json({ ok: true, skill_id: skillId, deduped: res.deduped, skill: res.skill });
     }
 
+    // POST /api/skills/catalog/uninstall — undo one catalog install (HUB-5 = S5).
+    // Body { tenant_id, skill_id }; device-signed (frozen payload
+    // `catalog-uninstall:<tenant_id>:<skill_id>`) or x-internal-secret.
+    // Before this, installs were permanent: a Free user who installed
+    // the wrong skill hit `403 skills_install_cap` on every further
+    // install with no way to undo. Idempotent: uninstalling a skill
+    // that is not installed is ok:true + deduped:true. The install cap
+    // counts the installs table, so the freed slot is usable at once.
+    if (path === "/api/skills/catalog/uninstall" && method === "POST") {
+      const body = await readJson(request);
+      const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
+      const skillId = typeof body.skill_id === "string" ? body.skill_id : "";
+      if (!tenantId || !skillId) return json({ error: "bad_request" }, 400);
+      const auth = await authorizeDocsRequest(env.DB, {
+        internalSecret: env.INTERNAL_SECRET,
+        internalHeader: request.headers.get("x-internal-secret"),
+        deviceId: request.headers.get("x-device-id") ?? "",
+        nonce: request.headers.get("x-nonce"),
+        ts: request.headers.get("x-ts") ? Number(request.headers.get("x-ts")) : null,
+        sig: request.headers.get("x-signature"),
+        payloadRaw: `catalog-uninstall:${tenantId}:${skillId}`,
+      });
+      if (!auth.ok) return json({ error: auth.error ?? "unauthorized" }, auth.error === "device_not_paired" ? 403 : 401);
+      const resolvedTenant = auth.tenant_id ?? tenantId;
+      if (auth.tenant_id && tenantId && auth.tenant_id !== tenantId) {
+        return json({ error: "forbidden" }, 403);
+      }
+      const tenant = await getTenant(env.DB, resolvedTenant);
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const rl = await checkRateLimit(env, "skills", resolvedTenant);
+      if (!rl.allowed) return rateLimited(rl);
+      const res = await uninstallCatalogSkill(env.DB, {
+        tenantId: resolvedTenant,
+        skillId,
+        deviceId: auth.device_id ?? "",
+      });
+      if (!res.ok) return json({ error: "skill_not_found" }, 404); // the only error variant
+      return json({ ok: true, skill_id: skillId, removed: res.removed, deduped: res.deduped });
+    }
+
     // --- Diagnostics read endpoints (U15, hub v17) ---
     // GET /api/traces — a tenant's own traces, newest first. Device-signed
     // (or internal-secret); a device caller reads only its own tenant.
@@ -2897,7 +3020,7 @@ export async function handleRequest(
     // staleness IS the signal (the CF trigger may be down).
     if (path === "/api/cron/status" && method === "GET") {
       if (!env.LLM_ADMIN_TOKEN || request.headers.get("x-admin-token") !== env.LLM_ADMIN_TOKEN) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-admin-token (admin token)");
       }
       const nowMs = Date.now();
       const hourAgo = nowMs - 3_600_000;
@@ -2953,7 +3076,7 @@ export async function handleRequest(
     // host is shown only when configured).
     if (path === "/api/observability/status" && method === "GET") {
       if (!env.LLM_ADMIN_TOKEN || request.headers.get("x-admin-token") !== env.LLM_ADMIN_TOKEN) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-admin-token (admin token)");
       }
       const langfuseConfigured = isLangfuseConfigured(env);
       return json({
@@ -2972,7 +3095,7 @@ export async function handleRequest(
     // the trace carries only route metadata.
     if (path === "/api/observability/probe" && method === "POST") {
       if (!env.LLM_ADMIN_TOKEN || request.headers.get("x-admin-token") !== env.LLM_ADMIN_TOKEN) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-admin-token (admin token)");
       }
       const [sentryId, traceId] = await Promise.all([
         captureError(env, new Error("observability probe"), {
@@ -3248,7 +3371,7 @@ export async function handleRequest(
       // Slice 1 (hub v23): session-gated — the /admin page sends its
       // session cookie; the token gate stays for API callers.
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const body = await readJson(request);
       const paymentId = typeof body.payment_id === "string" ? body.payment_id : "";
       // Session-authed: the session email IS the actor (body.admin is
@@ -3280,7 +3403,7 @@ export async function handleRequest(
     if (path === "/api/billing/admin/reject" && method === "POST") {
       // Slice 1 (hub v23): session-gated — see approve above.
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const body = await readJson(request);
       const paymentId = typeof body.payment_id === "string" ? body.payment_id : "";
       const reason = typeof body.reason === "string" ? body.reason : "";
@@ -3476,7 +3599,7 @@ export async function handleRequest(
     }
 
     if (path === "/api/billing/refund" && method === "POST") {
-      if (!isBillingAdmin()) return json({ error: "unauthorized" }, 401);
+      if (!isBillingAdmin()) return adminUnauthorized("Requires x-admin-token (admin token)");
       const body = await readJson(request);
       const paymentId = typeof body.payment_id === "string" ? body.payment_id : "";
       const refundUtr = typeof body.refund_utr === "string" ? body.refund_utr : "";
@@ -3578,7 +3701,7 @@ export async function handleRequest(
     // --- Admin panel (API — no HTML UI; server-only scope) ---
     if (path === "/api/billing/admin/pending" && method === "GET") {
       // Slice 1 (hub v23): session-gated.
-      if (!(await isAdminAuthed(env, request)).ok) return json({ error: "unauthorized" }, 401);
+      if (!(await isAdminAuthed(env, request)).ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const rows = await env.DB
         .prepare("SELECT id, subscription_id, tenant_id, utr, amount_paise, method, status, admin_note, created_at FROM payments WHERE status = ? ORDER BY created_at ASC")
         .bind("submitted")
@@ -3602,7 +3725,7 @@ export async function handleRequest(
 
     if (path === "/api/billing/admin/telemetry" && method === "GET") {
       // Slice 1 (hub v23): session-gated.
-      if (!(await isAdminAuthed(env, request)).ok) return json({ error: "unauthorized" }, 401);
+      if (!(await isAdminAuthed(env, request)).ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const tenants = await env.DB
         .prepare("SELECT id, owner_email, plan_tier FROM tenants ORDER BY id ASC")
         .bind()
@@ -3625,7 +3748,7 @@ export async function handleRequest(
     }
 
     if (path === "/api/billing/admin/sandbox-monitor" && method === "GET") {
-      if (!isBillingAdmin()) return json({ error: "unauthorized" }, 401);
+      if (!isBillingAdmin()) return adminUnauthorized("Requires x-admin-token (admin token)");
       const margin = await aggregateMarginPaise(env.DB);
       const used = await totalE2BRunsUsed(env.DB);
       const cardOnFile = (await getAdminSetting(env.DB, "e2b_card_on_file")) === "1";
@@ -3648,19 +3771,19 @@ export async function handleRequest(
     }
 
     if (path === "/api/billing/admin/grievance" && method === "GET") {
-      if (!isBillingAdmin()) return json({ error: "unauthorized" }, 401);
+      if (!isBillingAdmin()) return adminUnauthorized("Requires x-admin-token (admin token)");
       return json({ ok: true, ...(await getGrievance(env.DB)) });
     }
 
     if (path === "/api/billing/admin/launch-gates" && method === "GET") {
       // Slice 1 (hub v23): session-gated.
-      if (!(await isAdminAuthed(env, request)).ok) return json({ error: "unauthorized" }, 401);
+      if (!(await isAdminAuthed(env, request)).ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       return json({ ok: true, gates: await getLaunchGates(env.DB), launch: "GATED" });
     }
 
     if (path === "/api/billing/admin/settings" && method === "GET") {
       // Slice 1 (hub v23): session-gated.
-      if (!(await isAdminAuthed(env, request)).ok) return json({ error: "unauthorized" }, 401);
+      if (!(await isAdminAuthed(env, request)).ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const rows = await env.DB
         .prepare("SELECT key, value FROM admin_settings ORDER BY key ASC")
         .bind()
@@ -3673,7 +3796,7 @@ export async function handleRequest(
     if (path === "/api/billing/admin/settings" && method === "POST") {
       // Slice 1 (hub v23): session-gated.
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const body = await readJson(request);
       // Audit records key NAMES only, never values (the VPA is a
       // payment address — it stays out of the audit row too).
@@ -3706,7 +3829,7 @@ export async function handleRequest(
     }
 
     if (path === "/api/billing/admin/verify-email" && method === "POST") {
-      if (!isBillingAdmin()) return json({ error: "unauthorized" }, 401);
+      if (!isBillingAdmin()) return adminUnauthorized("Requires x-admin-token (admin token)");
       const body = await readJson(request);
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
       if (!tenantId) return json({ error: "bad_request" }, 400);
@@ -3724,7 +3847,7 @@ export async function handleRequest(
     if (path === "/api/billing/admin/backup" && method === "POST") {
       // Slice 1 (hub v23): session-gated.
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const body = await readJson(request);
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
       if (!tenantId) return json({ error: "bad_request" }, 400);
@@ -3742,7 +3865,7 @@ export async function handleRequest(
     if (path === "/api/billing/admin/backup/restore-test" && method === "POST") {
       // Slice 1 (hub v23): session-gated.
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const body = await readJson(request);
       const backupId = typeof body.backup_id === "string" ? body.backup_id : "";
       if (!backupId) return json({ error: "bad_request" }, 400);
@@ -3759,7 +3882,7 @@ export async function handleRequest(
 
     if (path === "/api/billing/admin/backups" && method === "GET") {
       // Slice 1 (hub v23): session-gated.
-      if (!(await isAdminAuthed(env, request)).ok) return json({ error: "unauthorized" }, 401);
+      if (!(await isAdminAuthed(env, request)).ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const url = new URL(request.url);
       const tenantId = url.searchParams.get("tenant_id") ?? undefined;
       const rows = await listBackups(env.DB, tenantId);
@@ -3768,7 +3891,7 @@ export async function handleRequest(
 
     // --- Resend send log (admin-only, #52) — failure visibility ---
     if (path === "/api/billing/admin/email-sends" && method === "GET") {
-      if (!isBillingAdmin()) return json({ error: "unauthorized" }, 401);
+      if (!isBillingAdmin()) return adminUnauthorized("Requires x-admin-token (admin token)");
       const url = new URL(request.url);
       const tenantId = url.searchParams.get("tenant_id") ?? undefined;
       const rows = await listEmailSends(env.DB, tenantId);
@@ -3776,7 +3899,7 @@ export async function handleRequest(
     }
 
     if (path === "/api/billing/admin/god-mode" && method === "POST") {
-      if (!isBillingAdmin()) return json({ error: "unauthorized" }, 401);
+      if (!isBillingAdmin()) return adminUnauthorized("Requires x-admin-token (admin token)");
       const body = await readJson(request);
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
       const action = typeof body.action === "string" ? body.action : "";
@@ -3839,13 +3962,13 @@ export async function handleRequest(
     }
 
     if (path === "/api/billing/admin/reconcile" && method === "POST") {
-      if (!isBillingAdmin()) return json({ error: "unauthorized" }, 401);
+      if (!isBillingAdmin()) return adminUnauthorized("Requires x-admin-token (admin token)");
       const rec = await reconcileBilling(env.DB);
       return json({ ok: true, ...rec, diff_blocked: rec.diff_payments_vs_expected !== 0 });
     }
 
     if (path === "/api/billing/admin/retention" && method === "POST") {
-      if (!isBillingAdmin()) return json({ error: "unauthorized" }, 401);
+      if (!isBillingAdmin()) return adminUnauthorized("Requires x-admin-token (admin token)");
       const deleted = await purgeOldUsage(env.DB);
       return json({ ok: true, deleted });
     }
@@ -4018,7 +4141,7 @@ export async function handleRequest(
     // --- E2B runs (Phase 4) ---
     if (path === "/api/e2b/run" && method === "POST") {
       if (!env.INTERNAL_SECRET || request.headers.get("x-internal-secret") !== env.INTERNAL_SECRET) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-internal-secret");
       }
       const body = await readJson(request);
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
@@ -4044,7 +4167,7 @@ export async function handleRequest(
 
     if (path.startsWith("/api/e2b/run/") && path.endsWith("/complete") && method === "POST") {
       if (!env.INTERNAL_SECRET || request.headers.get("x-internal-secret") !== env.INTERNAL_SECRET) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-internal-secret");
       }
       const runId = path.split("/").filter(Boolean)[3] ?? "";
       const body = await readJson(request);
@@ -4059,7 +4182,7 @@ export async function handleRequest(
 
     if (path.startsWith("/api/e2b/run/") && path.endsWith("/kill") && method === "POST") {
       if (!env.INTERNAL_SECRET || request.headers.get("x-internal-secret") !== env.INTERNAL_SECRET) {
-        return json({ error: "unauthorized" }, 401);
+        return adminUnauthorized("Requires x-internal-secret");
       }
       const runId = path.split("/").filter(Boolean)[3] ?? "";
       const run = await getE2BRun(env.DB, runId);
@@ -4526,7 +4649,7 @@ export async function handleRequest(
     // skills are never listed.
     if (path === "/api/admin/skills/pending" && method === "GET") {
       const sess = await licenceWebSession();
-      if (!sess || !(await isAdminUser(env.DB, sess.email))) return json({ error: "unauthorized" }, 401);
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminUnauthorized("Requires an admin session — sign in on /admin");
       const rows = await listQuarantinedSkills(env.DB);
       const pending: Array<Record<string, unknown>> = [];
       for (const s of rows) {
@@ -4557,7 +4680,7 @@ export async function handleRequest(
     // API callers via isAdminAuthed.
     if (path === "/api/admin/skills/list" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const res = await listAdminCatalogSkills(env.DB);
       return json({ ok: true, skills: res.skills, count: res.count });
     }
@@ -4573,7 +4696,7 @@ export async function handleRequest(
       !path.endsWith("/disable")
     ) {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const skillId = decodeURIComponent(path.slice("/api/admin/skills/catalog/".length));
       if (!skillId || skillId.includes("/")) return json({ error: "bad_request" }, 400);
       const found = await getAdminCatalogSkill(env.DB, skillId);
@@ -4589,7 +4712,7 @@ export async function handleRequest(
     // Errors name the field only, never manifest content.
     if (path === "/api/admin/skills/catalog" && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const body = await readJson(request);
       const res = await createCatalogSkill(env.DB, {
         name: typeof body.name === "string" ? body.name : "",
@@ -4620,7 +4743,7 @@ export async function handleRequest(
       (path.endsWith("/enable") || path.endsWith("/disable"))
     ) {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const rest = path.slice("/api/admin/skills/catalog/".length);
       const skillId = decodeURIComponent(rest.slice(0, rest.lastIndexOf("/")));
       if (!skillId || skillId.includes("/")) return json({ error: "bad_request" }, 400);
@@ -4644,7 +4767,7 @@ export async function handleRequest(
     // (a manifest is long text).
     if (path.startsWith("/api/admin/skills/catalog/") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const skillId = decodeURIComponent(path.slice("/api/admin/skills/catalog/".length));
       if (!skillId || skillId.includes("/")) return json({ error: "bad_request" }, 400);
       const body = await readJson(request);
@@ -4674,14 +4797,14 @@ export async function handleRequest(
     // are public identifiers, not secrets.
     if (path === "/api/admin/releases/list" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const releases = await listReleases(env.DB);
       return json({ ok: true, count: releases.length, releases });
     }
 
     if (path === "/api/admin/releases/current" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const release = await getCurrentRelease(env.DB);
       return json({ ok: true, release });
     }
@@ -4692,7 +4815,7 @@ export async function handleRequest(
     // code only (identifiers, never values).
     if (path === "/api/admin/releases" && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const body = await readJson(request);
       const res = await createRelease(env.DB, {
         version: typeof body.version === "string" ? body.version : "",
@@ -4718,7 +4841,7 @@ export async function handleRequest(
     // the UI; audit-logged.
     if (path.startsWith("/api/admin/releases/") && path.endsWith("/set-current") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const releaseId = decodeURIComponent(path.slice("/api/admin/releases/".length, -"/set-current".length));
       if (!releaseId || releaseId.includes("/")) return json({ error: "bad_request" }, 400);
       const res = await setCurrentRelease(env.DB, releaseId);
@@ -4736,7 +4859,7 @@ export async function handleRequest(
     // content is never in a response (see training.ts).
     if (path === "/api/admin/training/patterns" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       // 1.34.0 (§5.2): source filter — phone vs admin vs user. Unknown
       // source fails closed (400) so a typo never silently shows all.
       const sourceParam = url.searchParams.get("source") ?? "";
@@ -4749,7 +4872,7 @@ export async function handleRequest(
 
     if (path.startsWith("/api/admin/training/patterns/") && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const patternId = decodeURIComponent(path.slice("/api/admin/training/patterns/".length));
       if (!patternId || patternId.includes("/")) return json({ error: "bad_request" }, 400);
       const pattern = await getPattern(env.DB, patternId);
@@ -4762,7 +4885,7 @@ export async function handleRequest(
     // same prefix, so a .../delete POST would otherwise land there.
     if (path.startsWith("/api/admin/training/patterns/") && path.endsWith("/delete") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const patternId = decodeURIComponent(
         path.slice("/api/admin/training/patterns/".length, -"/delete".length),
       );
@@ -4778,7 +4901,7 @@ export async function handleRequest(
     // template text.
     if (path.startsWith("/api/admin/training/patterns/") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const patternId = decodeURIComponent(path.slice("/api/admin/training/patterns/".length));
       if (!patternId || patternId.includes("/")) {
         return json({ error: "bad_request" }, 400);
@@ -4803,7 +4926,7 @@ export async function handleRequest(
 
     if (path === "/api/admin/training/memories" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const tenant = await resolveTrainingTenant(
         env.DB,
         new URL(request.url).searchParams.get("tenant_id") ?? "",
@@ -4818,7 +4941,7 @@ export async function handleRequest(
     // comes from ?tenant_id=, defaulting to the owner tenant.
     if (path.startsWith("/api/admin/training/memories/") && path.endsWith("/delete") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const memoryId = Number(
         decodeURIComponent(path.slice("/api/admin/training/memories/".length, -"/delete".length)),
       );
@@ -4841,7 +4964,7 @@ export async function handleRequest(
     // becomes searchable again. Content is never changed or returned.
     if (path.startsWith("/api/admin/training/memories/") && path.endsWith("/resync") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const memoryId = Number(
         decodeURIComponent(path.slice("/api/admin/training/memories/".length, -"/resync".length)),
       );
@@ -4878,7 +5001,7 @@ export async function handleRequest(
     // run changed (patterns_added / memories_added), newest first.
     if (path === "/api/admin/training/runs" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const tenant = await resolveTrainingTenant(
         env.DB,
         new URL(request.url).searchParams.get("tenant_id") ?? "",
@@ -4895,7 +5018,7 @@ export async function handleRequest(
     // carries the full ask + plan + transcript.
     if (path === "/api/admin/jobs/list" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const statusParam = url.searchParams.get("status") ?? "";
       if (statusParam && !(JOB_STATUSES as string[]).includes(statusParam)) {
         return json({ error: "invalid_status", detail: `unknown job status: ${statusParam}` }, 400);
@@ -4917,7 +5040,7 @@ export async function handleRequest(
     // transcript entries). Explicit drill-down only.
     if (path.startsWith("/api/admin/jobs/") && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const jobId = decodeURIComponent(path.slice("/api/admin/jobs/".length));
       if (!jobId || jobId.includes("/")) return json({ error: "bad_request" }, 400);
       const job = await getMainJob(env.DB, jobId);
@@ -4938,7 +5061,7 @@ export async function handleRequest(
       (path.endsWith("/cancel") || path.endsWith("/pause") || path.endsWith("/resume") || path.endsWith("/retry"))
     ) {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const action = path.endsWith("/cancel")
         ? "cancel"
         : path.endsWith("/pause")
@@ -4980,7 +5103,7 @@ export async function handleRequest(
     // terminal/paused/parked/partial jobs answer 409, not 200.
     if (path.startsWith("/api/admin/jobs/") && path.endsWith("/step") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const jobId = decodeURIComponent(path.slice("/api/admin/jobs/".length, -"/step".length));
       if (!jobId || jobId.includes("/")) return json({ error: "bad_request" }, 400);
       const body = await readJson(request);
@@ -5011,7 +5134,7 @@ export async function handleRequest(
     // metadata only (see jobs-admin.ts adminDiagnostics).
     if (path === "/api/admin/diagnostics" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const diagnostics = await adminDiagnostics(env.DB, env, VERSION);
       return json({ ok: true, diagnostics });
     }
@@ -5021,7 +5144,7 @@ export async function handleRequest(
     // truncated in the list (see jobs-admin.ts listAdminTraces).
     if (path === "/api/admin/traces" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       // Number("") is 0, so a missing ?limit= must not become limit 0
       // (listAdminTraces clamps 0 up to 1 — the list would show 1 row).
       const limitParam = url.searchParams.get("limit");
@@ -5039,7 +5162,7 @@ export async function handleRequest(
     // only by construction (no secret value is ever written there).
     if (path === "/api/admin/audit" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       // Number("") is 0, so a missing ?limit= must not become limit 0
       // (listAdminAudit clamps 0 up to 1 — the list would show 1 row).
       const limitParam = url.searchParams.get("limit");
@@ -5057,7 +5180,7 @@ export async function handleRequest(
     // fcm_send rate limit applies, same as the internal route.
     if (path === "/api/admin/fcm/test" && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
+      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
       const tenant = await getTenantByOwnerEmail(env.DB);
       if (!tenant) return json({ error: "tenant_not_found" }, 404);
       const deviceId = await ownerTestDevice(env.DB, tenant.id);
@@ -5096,13 +5219,13 @@ export async function handleRequest(
 
     if (path === "/api/admin/overview" && method === "GET") {
       const sess = await licenceWebSession();
-      if (!sess || !(await isAdminUser(env.DB, sess.email))) return json({ error: "unauthorized" }, 401);
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminUnauthorized("Requires an admin session — sign in on /admin");
       return json({ ok: true, ...(await adminOverview(env.DB, VERSION)) });
     }
 
     if (path === "/api/admin/keys" && method === "GET") {
       const sess = await licenceWebSession();
-      if (!sess || !(await isAdminUser(env.DB, sess.email))) return json({ error: "unauthorized" }, 401);
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminUnauthorized("Requires an admin session — sign in on /admin");
       const tenant = await getTenantByOwnerEmail(env.DB);
       return json({
         ok: true,
@@ -5116,7 +5239,7 @@ export async function handleRequest(
 
     if (path === "/api/admin/keys/gemini" && method === "POST") {
       const sess = await licenceWebSession();
-      if (!sess || !(await isAdminUser(env.DB, sess.email))) return json({ error: "unauthorized" }, 401);
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminUnauthorized("Requires an admin session — sign in on /admin");
       const body = await readJson(request);
       const key = typeof body.gemini_key === "string" ? body.gemini_key : "";
       if (!key) return json({ error: "bad_request" }, 400);
@@ -5139,7 +5262,7 @@ export async function handleRequest(
     // stored plaintext — same rule as the Gemini route.
     if (path === "/api/admin/keys/groq" && method === "POST") {
       const sess = await licenceWebSession();
-      if (!sess || !(await isAdminUser(env.DB, sess.email))) return json({ error: "unauthorized" }, 401);
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminUnauthorized("Requires an admin session — sign in on /admin");
       const body = await readJson(request);
       const key = typeof body.groq_key === "string" ? body.groq_key : "";
       if (!key) return json({ error: "bad_request" }, 400);
@@ -5239,9 +5362,13 @@ export async function handleRequest(
           .bind(1, nowMs, email)
           .run();
       } else {
-        if (user.email_verified !== 1) return json({ error: "email_not_verified" }, 403);
-        await env.DB.prepare("UPDATE licence_web_users SET last_login_at = ? WHERE email = ?")
-          .bind(nowMs, email)
+        // HUB-10: a correct login code IS proof of ownership — a user
+        // who never finished signup verification used to hit 403
+        // email_not_verified here even though the code just proved the
+        // inbox is theirs, with no way forward except redoing signup.
+        // Verify inline (same as signup) and let the login proceed.
+        await env.DB.prepare("UPDATE licence_web_users SET email_verified = ?, last_login_at = ? WHERE email = ?")
+          .bind(1, nowMs, email)
           .run();
       }
       const { token, tokenHash } = await newSessionToken();
@@ -5266,7 +5393,7 @@ export async function handleRequest(
 
     if (path === "/api/licence-web/me" && method === "GET") {
       const sess = await licenceWebSession();
-      if (!sess) return json({ error: "unauthorized" }, 401);
+      if (!sess) return adminUnauthorized("Requires a licence-web session — sign in on /licence/login");
       const user = await env.DB.prepare("SELECT email_verified FROM licence_web_users WHERE email = ?")
         .bind(sess.email)
         .first<{ email_verified: number }>();
@@ -5277,7 +5404,7 @@ export async function handleRequest(
     if (path === "/api/licence-web/generate" && method === "POST") {
       if (!licenceWebOriginOk()) return json({ error: "forbidden" }, 403);
       const sess = await licenceWebSession();
-      if (!sess) return json({ error: "unauthorized" }, 401);
+      if (!sess) return adminUnauthorized("Requires a licence-web session — sign in on /licence/login");
       const rl = await checkRateLimit(env, "licenceWebGenerate", sess.email);
       if (!rl.allowed) return rateLimited(rl);
       const user = await env.DB.prepare("SELECT email_verified FROM licence_web_users WHERE email = ?")
@@ -5312,7 +5439,7 @@ export async function handleRequest(
     if (path === "/api/licence-web/release" && method === "POST") {
       if (!licenceWebOriginOk()) return json({ error: "forbidden" }, 403);
       const sess = await licenceWebSession();
-      if (!sess) return json({ error: "unauthorized" }, 401);
+      if (!sess) return adminUnauthorized("Requires a licence-web session — sign in on /licence/login");
       if (!env.LICENCE_ADMIN_TOKEN) return json({ error: "licence_not_configured" }, 503);
       // HUB-1: read the bound device BEFORE the Worker call — the
       // Worker clears licences.device_id, so after it returns there is
@@ -5336,7 +5463,7 @@ export async function handleRequest(
     }
 
     if (path === "/api/licence-web/admin/licences" && method === "GET") {
-      if (!isBillingAdmin()) return json({ error: "unauthorized" }, 401);
+      if (!isBillingAdmin()) return adminUnauthorized("Requires x-admin-token (admin token)");
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit") ?? "20") || 20));
       const offset = Math.max(0, Number(url.searchParams.get("offset") ?? "0") || 0);
       // limit/offset are clamped integers above, interpolated (not bound)
@@ -5352,7 +5479,7 @@ export async function handleRequest(
     }
 
     if (path === "/api/licence-web/admin/revoke" && method === "POST") {
-      if (!isBillingAdmin()) return json({ error: "unauthorized" }, 401);
+      if (!isBillingAdmin()) return adminUnauthorized("Requires x-admin-token (admin token)");
       const body = await readJson(request);
       const key = typeof body.key === "string" ? body.key.trim().toUpperCase() : "";
       if (!key) return json({ error: "bad_request" }, 400);

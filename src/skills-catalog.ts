@@ -2268,6 +2268,43 @@ export async function installCatalogSkill(
 	return { ok: true, deduped: false, skill: item };
 }
 
+export type UninstallCatalogResult =
+	| { ok: true; removed: boolean; deduped: boolean }
+	| { ok: false; error: "skill_not_found" };
+
+/**
+ * Uninstall a catalog skill for a tenant (HUB-5 = S5).
+ * Before this, installs were permanent: a Free user who installed the
+ * wrong skill hit `403 skills_install_cap` on every further install
+ * with no way to undo. Order: skill exists → idempotent when not
+ * installed (ok:true + deduped:true, nothing deleted) → DELETE the
+ * install row + trace. The cap counts the installs table, so freeing
+ * the row frees the slot immediately. No tier check: uninstalling
+ * never needs the skill's tier.
+ */
+export async function uninstallCatalogSkill(
+	db: D1Like,
+	opts: {
+		tenantId: string;
+		skillId: string;
+		deviceId?: string;
+	},
+): Promise<UninstallCatalogResult> {
+	const row = await getCatalogSkill(db, opts.skillId);
+	if (!row) return { ok: false, error: "skill_not_found" };
+	if (!(await isCatalogSkillInstalled(db, opts.tenantId, opts.skillId))) {
+		return { ok: true, removed: false, deduped: true };
+	}
+	await db
+		.prepare("DELETE FROM skill_catalog_installs WHERE tenant_id = ? AND skill_id = ?")
+		.bind(opts.tenantId, opts.skillId)
+		.run();
+	await insertTrace(db, opts.tenantId, opts.deviceId ?? "", "skill_catalog_uninstall", {
+		skill_id: opts.skillId,
+	});
+	return { ok: true, removed: true, deduped: false };
+}
+
 /**
  * Validate every starter manifest against the frozen schema. Used by
  * tests (and by any future admin seed path): a catalog skill that does
