@@ -949,3 +949,54 @@ describe("D1 migration 0026 (1.33.1 history + 1.33.2 current: registry rows + 1.
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL28 = readFileSync(
+	new URL("../d1/migrations/0028_1340_release.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0028 (1.34.0 current: registry row + 1.33.2 to history)", () => {
+	it("flips 1.33.2 to history and inserts exactly one row (1.34.0 current)", () => {
+		expect(SQL28).toContain("UPDATE releases SET is_current = 0 WHERE version = '1.33.2'");
+		expect(SQL28.match(/INSERT INTO releases /g)).toHaveLength(1);
+		expect(SQL28).toContain("'rel-1.34.0', '1.34.0', '1.34.0-PRO', 79, 17156180, '16.36 MiB'");
+		expect(SQL28).toContain("'beb3eb3b031705e63054fdabad4f72a20c6ac122977df00140a5f099da51a4fd'");
+		expect(SQL28).toContain("'1bUxeABVq_9jahH41mfXTS3Wa9cgrfnDC'");
+		// Exactly one current row (1.34.0, created_at 2026-12-07 ~12:48 IST).
+		expect(SQL28.match(/, 1, 17966/g)).toHaveLength(1);
+		expect(SQL28).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0028_1340_release.sql'",
+		);
+	});
+
+	it("changelog is the APP_NOTES bullets (1.34.0: 7; no 'everything else unchanged' bullet)", () => {
+		const m = SQL28.match(/'rel-1\.34\.0'[\s\S]*?'(\[.*?\]', 1, 1796627880000)/);
+		expect(m).not.toBeNull();
+		const bullets = JSON.parse(m![1].slice(0, m![1].lastIndexOf("]") + 1)) as string[];
+		expect(bullets).toHaveLength(7);
+		for (const phrase of [
+			"Multi-tab browser",
+			"Tabs survive close, background and kill",
+			"History in the Browser tab",
+			"Unfinished work card",
+			"Up to 3 browser tasks at once",
+			"Fast model for small work, strong model for big work",
+			"Backstop fixes",
+		]) {
+			expect(bullets.join(" ")).toContain(phrase);
+		}
+		expect(bullets.join(" ")).not.toContain("Everything else unchanged");
+		// Changelog bullets 1, 3 and 5 DO contain ';' inside the string
+		// literals (0023 lesson) — this migration MUST be applied with the
+		// string-aware splitter, never the naive ';' split.
+		expect(bullets.join(" ")).toContain(";");
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL28.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});

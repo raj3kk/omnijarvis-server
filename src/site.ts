@@ -18,10 +18,10 @@ import type { ReleaseItem } from "./releases";
 /** Fallback release (pre-migration window only): the hardcoded
  * constants below. Once migration 0023 lands, /download + the home
  * chip read the current row from the releases registry instead. */
-export const APK_VERSION = "1.33.2";
-export const APK_SIZE = "16.33 MiB";
+export const APK_VERSION = "1.34.0";
+export const APK_SIZE = "16.36 MiB";
 export const APK_DOWNLOAD_URL =
-  "https://drive.google.com/uc?export=download&id=1SXgQCgcLNJ6LqV7Bw3buqhYoyXWmnpa5";
+  "https://drive.google.com/uc?export=download&id=1bUxeABVq_9jahH41mfXTS3Wa9cgrfnDC";
 
 /** HTML-escape for server-rendered user data (emails, masked keys). */
 export function esc(s: string): string {
@@ -139,7 +139,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v34</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v35</div></footer>
 </body></html>`;
 }
 
@@ -229,17 +229,18 @@ export function pricingPage(): string {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "34"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "35"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
   const fallbackBullets = [
-    "No raw JSON in chat — plain replies only, spoken as normal sentences",
-    "Greetings are instant — no busy line behind a hii",
-    "Browser search runs and answers — kro is the approval",
-    "No mic status line in chat",
-    "Questions are answered, not echoed — time batao tells the time",
-    "No permanent busy after a timeout, and no WS_UNKNOWN",
+    "Multi-tab browser — up to 5 live tabs (3 foreground + 2 background); background jobs never touch the visible page",
+    "Tabs survive close, background and kill — restored with URL, scroll and title",
+    "History in the Browser tab — newest-first, tap to open, long-press to delete, Clear all; on-device only, never synced",
+    "Unfinished work card after Force Stop or kill — Resume continues from the step where it stopped, never step 0",
+    "Up to 3 browser tasks at once (2 background + 1 foreground); the rest queue and name their turn",
+    "Fast model for small work, strong model for big work — inside the same active provider, no provider switch",
+    "Backstop fixes — no wasted tick without internet, expedited-worker backup after boot or update, a denied due-job start is retried, not lost",
   ];
   const bullets = release && release.changelog.length > 0 ? release.changelog : fallbackBullets;
   return siteShell(
