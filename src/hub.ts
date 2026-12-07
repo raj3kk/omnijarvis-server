@@ -134,7 +134,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "33"; // 33: 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "34"; // 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, deriveTenantId, issuePairingToken, registerDevice, unpairDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -239,6 +239,7 @@ import {
   setCurrentRelease,
 } from "./releases";
 import {
+  PATTERN_SOURCES,
   deletePattern,
   deleteTrainingMemory,
   getPattern,
@@ -248,6 +249,7 @@ import {
   resyncTrainingMemory,
   updatePattern,
 } from "./training";
+import { PATTERN_SYNC_MAX_PATTERNS, syncPhonePatterns } from "./pattern-sync";
 import {
   JOB_STATUSES,
   adminDiagnostics,
@@ -2701,6 +2703,66 @@ export async function handleRequest(
       return json({ ok: true, plan_tier: tenant.plan_tier, since: sinceMs, skills, count: skills.length });
     }
 
+    // 1.34.0 (§5.2 + §6 part 8): phone -> hub learned-pattern sync.
+    // POST /api/skills/patterns/sync — the phone uploads NEW patterns
+    // since its last sync watermark. Body: {tenant_id, since?,
+    // patterns: [{template, use_count?}]}. Uploaded rows land with
+    // source='phone', approved=0 (the owner approves them in /admin ->
+    // Training -> learned patterns; only APPROVED patterns flow back,
+    // on the existing /api/memory/list pull — no new phone sync path).
+    // Auth: device-signed (frozen payload
+    // `patterns-sync:<tenant_id>:<since>`) or x-internal-secret, same
+    // as /api/skills/sync. Bad items are skipped + counted, never
+    // stored and never failing the batch (see pattern-sync.ts).
+    // Every batch writes counts-only audit rows (traces kind
+    // 'pattern-sync' + admin_audit 'training_pattern_sync').
+    if (path === "/api/skills/patterns/sync" && method === "POST") {
+      const body = await readJson(request);
+      const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
+      if (!tenantId) return json({ error: "bad_request" }, 400);
+      const sinceRaw = Number(body.since ?? 0);
+      const since = Number.isFinite(sinceRaw) && sinceRaw > 0 ? Math.floor(sinceRaw) : 0;
+      const auth = await authorizeDocsRequest(env.DB, {
+        internalSecret: env.INTERNAL_SECRET,
+        internalHeader: request.headers.get("x-internal-secret"),
+        deviceId: request.headers.get("x-device-id") ?? (typeof body.device_id === "string" ? body.device_id : ""),
+        nonce: request.headers.get("x-nonce"),
+        ts: request.headers.get("x-ts") ? Number(request.headers.get("x-ts")) : null,
+        sig: request.headers.get("x-signature"),
+        payloadRaw: `patterns-sync:${tenantId}:${since}`,
+      });
+      if (!auth.ok) return json({ error: auth.error ?? "unauthorized" }, auth.error === "device_not_paired" ? 403 : 401);
+      const resolvedTenant = auth.tenant_id ?? tenantId;
+      if (auth.tenant_id && tenantId && auth.tenant_id !== tenantId) {
+        return json({ error: "forbidden" }, 403);
+      }
+      const tenant = await getTenant(env.DB, resolvedTenant);
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const rl = await checkRateLimit(env, "skills", resolvedTenant);
+      if (!rl.allowed) return rateLimited(rl);
+      if (!Array.isArray(body.patterns)) return json({ error: "bad_request" }, 400);
+      if (body.patterns.length > PATTERN_SYNC_MAX_PATTERNS) {
+        return json({ error: "too_many_patterns" }, 400);
+      }
+      const res = await syncPhonePatterns(env.DB, {
+        tenantId: resolvedTenant,
+        deviceId: auth.device_id ?? "",
+        patterns: body.patterns,
+      });
+      if (!res.ok) return json({ error: res.error }, 400);
+      return json({
+        ok: true,
+        tenant_id: resolvedTenant,
+        since,
+        server_time: res.result.server_time,
+        received: res.result.patterns_received,
+        added: res.result.patterns_added,
+        updated: res.result.patterns_updated,
+        skipped: res.result.patterns_skipped,
+        pattern_ids: res.result.pattern_ids,
+      });
+    }
+
     // --- Skills library catalog (GAP-FILL, migration 0018) ---
     // GET /api/skills/catalog — tier-filtered starter-skills catalog.
     // Device-signed (authorizeDocsRequest, frozen payload
@@ -4675,7 +4737,13 @@ export async function handleRequest(
     if (path === "/api/admin/training/patterns" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
       if (!adminAuth.ok) return json({ error: "unauthorized" }, 401);
-      const patterns = await listPatterns(env.DB);
+      // 1.34.0 (§5.2): source filter — phone vs admin vs user. Unknown
+      // source fails closed (400) so a typo never silently shows all.
+      const sourceParam = url.searchParams.get("source") ?? "";
+      if (sourceParam && !(PATTERN_SOURCES as readonly string[]).includes(sourceParam)) {
+        return json({ error: "invalid_source" }, 400);
+      }
+      const patterns = await listPatterns(env.DB, sourceParam || undefined);
       return json({ ok: true, count: patterns.length, patterns });
     }
 

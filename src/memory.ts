@@ -263,6 +263,10 @@ export interface ApprovedPattern {
  * admin rows first, then highest use_count. Cap 20. Admin training
  * (source='admin', approved=1 at insert) outranks user-learned rows;
  * on a conflict the admin row wins and the Talker says so.
+ * 1.34.0 (§5.2): approved PHONE-synced rows (source='phone',
+ * approved=1 after the owner approves them in /admin) ride the same
+ * pull — before this fix they were silently excluded, so an approved
+ * phone pattern could never flow back to any phone.
  */
 export async function loadApprovedPatterns(db: D1Like, limit: number): Promise<ApprovedPattern[]> {
   const out: ApprovedPattern[] = [];
@@ -277,9 +281,9 @@ export async function loadApprovedPatterns(db: D1Like, limit: number): Promise<A
   if (out.length < cap) {
     const user = await db
       .prepare(
-        "SELECT id, template, source, use_count FROM learned_patterns WHERE approved = 1 AND source = ? ORDER BY use_count DESC LIMIT ?",
+        "SELECT id, template, source, use_count FROM learned_patterns WHERE approved = 1 AND source IN (?, ?) ORDER BY use_count DESC LIMIT ?",
       )
-      .bind("user", cap - out.length)
+      .bind("user", "phone", cap - out.length)
       .all<ApprovedPattern>();
     out.push(...(user.results ?? []));
   }

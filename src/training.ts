@@ -44,6 +44,9 @@ export const TRAINING_LIST_LIMIT = 100;
 export const TRAINING_RUNS_LIMIT = 20;
 /** Max template length on edit (same cap as the train route). */
 export const PATTERN_TEMPLATE_MAX_CHARS = 2000;
+/** Valid `source` values for learned_patterns (admin console filter). */
+export const PATTERN_SOURCES = ["admin", "phone", "user"] as const;
+export type PatternSource = (typeof PATTERN_SOURCES)[number];
 
 // ---------------------------------------------------------------- patterns
 
@@ -113,8 +116,19 @@ function toPatternFull(row: PatternRow): TrainingPatternFull {
   };
 }
 
-/** All learned patterns, most recently seen first. */
-export async function listPatterns(db: D1Like): Promise<TrainingPatternItem[]> {
+/** All learned patterns, most recently seen first. `source` filters
+ * to one source (1.34.0 admin filter: phone vs admin vs user); omit
+ * for all. Callers validate the value against PATTERN_SOURCES. */
+export async function listPatterns(db: D1Like, source?: string): Promise<TrainingPatternItem[]> {
+  if (source) {
+    const res = await db
+      .prepare(
+        `SELECT ${PATTERN_COLUMNS} FROM learned_patterns WHERE source = ? ORDER BY last_seen DESC LIMIT ?`,
+      )
+      .bind(source, TRAINING_LIST_LIMIT)
+      .all<PatternRow>();
+    return (res.results ?? []).map(toPatternItem);
+  }
   const res = await db
     .prepare(
       `SELECT ${PATTERN_COLUMNS} FROM learned_patterns ORDER BY last_seen DESC LIMIT ?`,
@@ -317,15 +331,22 @@ export async function resyncTrainingMemory(
 
 // ---------------------------------------------------------------- runs
 
-/** One train run, from the traces kind 'admin_train' the train route writes. */
+/** One train/sync run, from the traces kinds the training flows write. */
 export interface TrainingRunItem {
   id: number;
+  kind: "admin_train" | "pattern-sync";
   created_at: number;
   memories_added: number;
   patterns_added: number;
 }
 
-/** Per-run training report, newest first (corrupt detail -> zeros, never throws). */
+/**
+ * Per-run training report, newest first (corrupt detail -> zeros, never throws).
+ * Covers both the admin train console (kind 'admin_train') and phone pattern
+ * sync batches (kind 'pattern-sync', 1.34.0) — a pattern-sync row carries
+ * patterns_added (+ received/updated/skipped in its detail, counts only)
+ * and zero memories_added.
+ */
 export async function listTrainingRuns(
   db: D1Like,
   tenantId: string,
@@ -333,10 +354,10 @@ export async function listTrainingRuns(
 ): Promise<TrainingRunItem[]> {
   const res = await db
     .prepare(
-      "SELECT id, detail, created_at FROM traces WHERE tenant_id = ? AND kind = ? ORDER BY created_at DESC LIMIT ?",
+      "SELECT id, kind, detail, created_at FROM traces WHERE tenant_id = ? AND kind IN (?, ?) ORDER BY created_at DESC LIMIT ?",
     )
-    .bind(tenantId, "admin_train", Math.max(1, Math.floor(limit)))
-    .all<{ id: number; detail: string; created_at: number }>();
+    .bind(tenantId, "admin_train", "pattern-sync", Math.max(1, Math.floor(limit)))
+    .all<{ id: number; kind: string; detail: string; created_at: number }>();
   return (res.results ?? []).map((r) => {
     let memoriesAdded = 0;
     let patternsAdded = 0;
@@ -348,6 +369,12 @@ export async function listTrainingRuns(
       memoriesAdded = 0;
       patternsAdded = 0;
     }
-    return { id: r.id, created_at: r.created_at, memories_added: memoriesAdded, patterns_added: patternsAdded };
+    return {
+      id: r.id,
+      kind: r.kind === "pattern-sync" ? "pattern-sync" : "admin_train",
+      created_at: r.created_at,
+      memories_added: memoriesAdded,
+      patterns_added: patternsAdded,
+    };
   });
 }

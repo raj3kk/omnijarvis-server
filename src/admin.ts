@@ -189,7 +189,10 @@ export function adminDashboardPage(email: string): string {
 <p style="font-size:14px">Jarvis ko train karo — ek instruction per line (max 50). Admin instructions jeet-ti hain (source=admin).</p>
 <textarea id="trainText" rows="4" placeholder="Hamesha Hinglish me jawab do&#10;Har subah 8 baje Purnea ka mausam batao"></textarea>
 <button id="trainBtn">Train Jarvis</button><span id="trainOut"></span>
-<h2 id="sec-patterns">Training — learned patterns</h2><div id="trainPatterns"><div class="skel"></div></div>
+<h2 id="sec-patterns">Training — learned patterns</h2>
+<p style="font-size:14px">Phone se sync hue patterns (source=phone) tabhi phone par wapas jayenge jab yahan approve ho jayein — bina approve ke kuch bhi wapas nahi jata. Admin patterns pehle se approved hote hain.</p>
+<label>Source filter <select id="patSourceFilter"><option value="">All sources</option><option value="phone">phone</option><option value="admin">admin</option><option value="user">user</option></select></label>
+<div id="trainPatterns"><div class="skel"></div></div>
 <h3>Edit pattern</h3>
 <p style="font-size:14px">Pattern edit karne ke liye list me Edit dabao — poora template yahin dikhega. Save karte hi naya template hash ban jata hai; jo pattern pehle se hai usi text par save karoge to 409 aayega.</p>
 <input type="hidden" id="patEditId">
@@ -365,12 +368,21 @@ else show("Error: "+(r.body.error||r.status),false);
 };});
 }
 async function loadTrainPatterns(){
-const p=await get("/api/admin/training/patterns");
+const srcEl=$("patSourceFilter");const src=srcEl?srcEl.value:"";
+const p=await get("/api/admin/training/patterns"+(src?"?source="+encodeURIComponent(src):""));
 if(p.status!==200){$("trainPatterns").textContent="Patterns load nahi hua: "+(p.body.error||p.status);return;}
 const rows=p.body.patterns||[];
-$("trainPatterns").innerHTML=rows.length?("<table><tr><th>Pattern</th><th>Source</th><th>Uses</th><th>Last seen</th><th>Approved</th><th></th></tr>"+rows.map(r=>"<tr><td>"+esc(r.template_preview)+"</td><td>"+esc(r.source)+"</td><td>"+r.use_count+"</td><td>"+esc(fmtDate(r.last_seen))+"</td><td>"+(r.approved?"yes":"no")+"</td><td><button data-act='edit' data-id='"+escAttr(r.id)+"'>Edit</button> <button data-act='delete' data-id='"+escAttr(r.id)+"'>Delete</button></td></tr>").join("")+"</table>"):"<p>No learned patterns yet.</p>";
+$("trainPatterns").innerHTML=rows.length?("<table><tr><th>Pattern</th><th>Source</th><th>Uses</th><th>Last seen</th><th>Approved</th><th></th></tr>"+rows.map(r=>"<tr><td>"+esc(r.template_preview)+"</td><td>"+esc(r.source)+"</td><td>"+r.use_count+"</td><td>"+esc(fmtDate(r.last_seen))+"</td><td>"+(r.approved?"yes":"no")+"</td><td>"+(r.source==="phone"?"<button data-act='"+(r.approved?"unapprove":"approve")+"' data-id='"+escAttr(r.id)+"'>"+(r.approved?"Unapprove":"Approve")+"</button> ":"")+"<button data-act='edit' data-id='"+escAttr(r.id)+"'>Edit</button> <button data-act='delete' data-id='"+escAttr(r.id)+"'>Delete</button></td></tr>").join("")+"</table>"):"<p>No learned patterns yet.</p>";
 $("trainPatterns").querySelectorAll("button[data-act]").forEach(b=>{b.onclick=async()=>{
 const id=b.getAttribute("data-id");const act=b.getAttribute("data-act");
+if(act==="approve"||act==="unapprove"){
+const on=act==="approve";
+if(!confirm((on?"Approve":"Unapprove")+" pattern "+id+(on?"? Ye phone par wapas jayega (approved patterns pull me).":"? Ye phone ke approved pull se hat jayega.")))return;
+const r=await post("/api/admin/training/patterns/"+encodeURIComponent(id),{approved:on});
+if(r.status===200){show("Pattern "+(on?"approved — ab phone par wapas jayega.":"unapproved."),true);loadTrainPatterns();}
+else show("Error: "+(r.body.error||r.status),false);
+return;
+}
 if(act==="edit"){
 const g=await get("/api/admin/training/patterns/"+encodeURIComponent(id));
 if(g.status!==200)return show("Pattern load nahi hua: "+(g.body.error||g.status),false);
@@ -410,7 +422,7 @@ async function loadTrainRuns(){
 const r=await get("/api/admin/training/runs");
 if(r.status!==200){$("trainRuns").textContent="Training runs load nahi hua: "+(r.body.error||r.status);return;}
 const rows=r.body.runs||[];
-$("trainRuns").innerHTML=rows.length?("<table><tr><th>Date</th><th>Memories added</th><th>Patterns added</th></tr>"+rows.map(x=>"<tr><td>"+esc(fmtDate(x.created_at))+"</td><td>"+x.memories_added+"</td><td>"+x.patterns_added+"</td></tr>").join("")+"</table>"):"<p>No training runs yet.</p>";
+$("trainRuns").innerHTML=rows.length?("<table><tr><th>Date</th><th>Kind</th><th>Memories added</th><th>Patterns added</th></tr>"+rows.map(x=>"<tr><td>"+esc(fmtDate(x.created_at))+"</td><td>"+esc(x.kind||"admin_train")+"</td><td>"+x.memories_added+"</td><td>"+x.patterns_added+"</td></tr>").join("")+"</table>"):"<p>No training runs yet.</p>";
 }
 async function loadGates(){
 const g=await get("/api/billing/admin/launch-gates");
@@ -535,6 +547,7 @@ const rows=a.body.audit||[];
 $("auditLog").innerHTML=rows.length?("<table><tr><th>When</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr>"+rows.map(r=>"<tr><td>"+esc(fmtDate(r.created_at))+"</td><td>"+esc(r.actor)+"</td><td><code>"+esc(r.action)+"</code></td><td>"+esc(r.target||"—")+"</td><td>"+esc(r.detail?JSON.stringify(r.detail):"—")+"</td></tr>").join("")+"</table>"):"<p>No admin actions yet.</p>";
 }
 loadPayments();loadSkillsQueue();loadCatalog();loadReleases();loadTrainPatterns();loadTrainDocs();loadTrainRuns();loadGates();loadBackups();loadBillingSettings();loadTelemetry();loadJobs();loadDiagnostics();loadTraces();loadAudit();
+$("patSourceFilter").onchange=()=>{loadTrainPatterns();};
 $("catSaveBtn").onclick=async()=>{
 const editId=$("catEditId").value.trim();
 const name=$("catName").value.trim();const desc=$("catDesc").value.trim();const cat=$("catCategory").value.trim();const tier=$("catTier").value;
