@@ -154,12 +154,12 @@ describe("Slice 2 session gating — 401 without auth, 401 for non-admin session
       headers: { "x-admin-token": "test-admin" },
     });
     expect(res.status).toBe(200);
-    expect(res.body.count).toBe(42);
+    expect(res.body.count).toBe(48);
   });
 });
 
 describe("Slice 2 admin list — all rows, disabled included, installs counted", () => {
-  it("owner session sees 42 seeds (enabled, source seed) + installs counts", async () => {
+  it("owner session sees 48 seeds (enabled, source seed) + installs counts", async () => {
     const db = new FakeD1();
     await seedTenant(db, "t-pro");
     await seedTenant(db, "t-free");
@@ -172,7 +172,7 @@ describe("Slice 2 admin list — all rows, disabled included, installs counted",
     const cookie = await ownerCookie(db);
     const res = await callHub(db, "GET", "/api/admin/skills/list", null, { cookie });
     expect(res.status).toBe(200);
-    expect(res.body.count).toBe(42);
+    expect(res.body.count).toBe(48);
     const skills = res.body.skills as Array<Record<string, unknown>>;
     expect(skills[0].id).toBe("cat-email-management");
     expect(skills.every((s) => s.enabled === true)).toBe(true);
@@ -197,7 +197,7 @@ describe("Slice 2 admin list — all rows, disabled included, installs counted",
     );
     expect(off.status).toBe(200);
     const res = await callHub(db, "GET", "/api/admin/skills/list", null, { cookie });
-    expect(res.body.count).toBe(42);
+    expect(res.body.count).toBe(48);
     const skills = res.body.skills as Array<Record<string, unknown>>;
     expect(skills.find((s) => s.id === "cat-scheduling")?.enabled).toBe(false);
   });
@@ -226,9 +226,9 @@ describe("Slice 2 create — valid + audit, duplicates + validation errors", () 
     const detail = JSON.parse(String(rows[0].detail)) as Record<string, unknown>;
     expect(detail.name).toBe("test-skill");
     expect(detail.tier).toBe("pro");
-    // The new skill shows up in the admin list (43 rows now).
+    // The new skill shows up in the admin list (49 rows now).
     const list = await callHub(db, "GET", "/api/admin/skills/list", null, { cookie });
-    expect(list.body.count).toBe(43);
+    expect(list.body.count).toBe(49);
   });
 
   it("create via x-admin-token works, audit actor is 'admin'", async () => {
@@ -465,7 +465,7 @@ describe("Slice 2 disable/enable — phone catalog + install follow the flag", (
       fakeEnv(db),
     );
     const listBody = (await list.json()) as Record<string, unknown>;
-    expect(listBody.count).toBe(41);
+    expect(listBody.count).toBe(47);
     expect((listBody.skills as Array<Record<string, unknown>>).map((s) => s.id)).not.toContain("cat-scheduling");
 
     const install = await handleRequest(
@@ -489,7 +489,7 @@ describe("Slice 2 disable/enable — phone catalog + install follow the flag", (
       }),
       fakeEnv(db),
     );
-    expect(((await list2.json()) as Record<string, unknown>).count).toBe(42);
+    expect(((await list2.json()) as Record<string, unknown>).count).toBe(48);
     expect(await auditRows(db)).toHaveLength(2);
   });
 

@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["list","open","delete","clear"],"description":"List history, reopen a page, delete one entry, or clear all"},"url":{"type":"string","description":"Page URL, for open or delete"}},"required":["action"]}

@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["start","status","list","stop"],"description":"Start a background job, check one, list them, or stop one"},"task":{"type":"string","description":"What to do, in the user's words, for starting a job"},"url":{"type":"string","description":"Page URL, for starting a job"}},"required":["action"]}

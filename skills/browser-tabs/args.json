@@ -1,0 +1,1 @@
+{"type":"object","properties":{"action":{"type":"string","enum":["list","open","switch","close","restore"],"description":"Which tab action to run"},"url":{"type":"string","description":"Page URL, for opening a new tab"},"tab":{"type":"string","description":"Tab title or URL, for switch, close, or restore"}},"required":["action"]}

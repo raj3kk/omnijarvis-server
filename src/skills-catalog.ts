@@ -88,9 +88,11 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 42 starter skills (Muse's most-used skills, mapped to Jarvis,
- * plus 4 Wave 1 skills (migration 0019) and 26 full-inventory skills
- * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps).
+ * The 48 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
+ * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
+ * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
+ * history, background).
  * Every manifest is a REAL Anthropic-normal-form v1 manifest: name,
  * description, version, trigger, steps (single follow-skill-instructions
  * pointer), allowed_tools, instructions (the playbook body), args (the
@@ -103,7 +105,7 @@ export function seedCreatedAt(index: number): number {
  * Tier split: Free sees 14 (the daily drivers — email, scheduling,
  * web research, reminders, morning briefing, FormMitra, health, tutor,
  * routines, trained memory, voice control, phone health, task control,
- * hub setup) and may install 1 of them; the other 28 are Pro, i.e.
+ * hub setup) and may install 1 of them; the other 34 are Pro, i.e.
  * the library is the Pro selling point per the locked pricing.
  */
 export const STARTER_SKILLS: StarterSkill[] = [
@@ -1719,6 +1721,237 @@ export const STARTER_SKILLS: StarterSkill[] = [
 			origin: "catalog",
 		} as SkillManifest,
 	},
+	{
+		id: "cat-browser-clipboard",
+		name: "browser-clipboard",
+		description:
+			"Read the clipboard and paste it where Jarvis needs it: open a copied link, or fill a form with copied text. Use when the user says \"jo copy kiya hai\" or wants copied text used.",
+		category: "research",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "browser-clipboard",
+			description:
+			"Read the clipboard and paste it where Jarvis needs it: open a copied link, or fill a form with copied text. Use when the user says \"jo copy kiya hai\" or wants copied text used.",
+			version: "1.0.0",
+			trigger: "browser-clipboard",
+			steps: [{ action: "follow-skill-instructions" }],
+			allowed_tools: ["clipboard-read", "clipboard-paste"],
+			instructions:
+			"# Browser Clipboard (Read + Paste)\n\nUse this skill when the user asks Jarvis to use something he copied: \"jo link copy kiya hai use kholo\", \"clipboard wala text is form me bharo\", or any step that needs the clipboard's content.\n\n## Steps\n\n1. Read the clipboard on the phone. If it is empty, say so and stop; never guess what the user meant to copy.\n2. If the clipboard holds a link and the user asked to open it, open exactly that link in Jarvis's own browser and confirm the page loaded.\n3. If the clipboard holds text and the user asked to fill a form, show the text and the field first, then paste it only after the user confirms.\n4. After pasting, read the field back and report what landed there. If the paste did not work, say so instead of claiming it did.\n5. Report what was done: the link opened, or the text pasted and where.\n\n## Limits\n\n- Clipboard reads work only while the app is in the foreground. Android 12+ blocks silent background clipboard reads, and Android 13+ shows the system \"pasted from clipboard\" notice. A background browser job cannot read the clipboard; it must ask the user to paste in the foreground.\n- Never paste a password, OTP, or one-time code anywhere except the exact place the user named. The clipboard may hold something the user copied hours ago — always confirm before using it in a form or a message.\n- Never send clipboard content anywhere. It is read on the phone and used on the phone only.\n- Clipboard read and paste from the agent arrive with the browser full-control work. Until that lands, the skill says plainly when a step needs the missing piece instead of pretending it worked.",
+			args: {
+			type: "object",
+			properties: {
+			action: {
+			type: "string",
+			enum: ["read", "open_link", "paste"],
+			description: "Read the clipboard, open a copied link, or paste copied text",
+		},
+			destination: {
+			type: "string",
+			description: "Where to paste, for example a form field name or a site, for a paste",
+		},
+		},
+			required: ["action"],
+		},
+			gate: "confirm",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-browser-find",
+		name: "browser-find",
+		description:
+			"Find text inside the page Jarvis has open: search, count matches, and jump to the next one. Use when the user says \"is page par X dhoondo\".",
+		category: "research",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "browser-find",
+			description:
+			"Find text inside the page Jarvis has open: search, count matches, and jump to the next one. Use when the user says \"is page par X dhoondo\".",
+			version: "1.0.0",
+			trigger: "browser-find",
+			steps: [{ action: "follow-skill-instructions" }],
+			allowed_tools: ["find-in-page"],
+			instructions:
+			"# Find in Page\n\nUse this skill when the user asks Jarvis to find something on the page that is already open: \"is page par price dhoondo\", \"ye word kitni baar aaya?\", or \"agle match par jao\".\n\n## Steps\n\n1. Work out the exact search text from the user's words. If it is unclear, ask once instead of guessing.\n2. Search the current page and report how many matches there are. If there are none, say so plainly and stop.\n3. Jump to the first match and show the text around it so the user can see the context.\n4. Move to the next or previous match when the user asks, and report which match number it is out of the total.\n5. If the page loads more content as it scrolls, scroll first and search again, and say that the count changed.\n\n## Limits\n\n- Find searches the page Jarvis has open (the active tab, or the background tab of the running job). It searches the loaded page text, not the whole website and not other tabs.\n- A page that lazy-loads content may need a scroll before all matches appear. The count is for what has loaded so far, and the skill says so.\n- Find never changes the page. It only moves the view to a match.\n- Find-in-page arrives with the browser full-control work. Until that lands, the skill says plainly when a step needs the missing piece instead of pretending it worked.",
+			args: {
+			type: "object",
+			properties: {
+			action: {
+			type: "string",
+			enum: ["find", "next", "previous"],
+			description: "Find, or move to the next or previous match",
+		},
+			query: {
+			type: "string",
+			description: "Text to find on the page",
+		},
+		},
+			required: ["query"],
+		},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-browser-downloads",
+		name: "browser-downloads",
+		description:
+			"List the files Jarvis downloaded, check their progress, and open one. Use when the user asks \"downloads dikhao\" or wants a downloaded file opened.",
+		category: "research",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "browser-downloads",
+			description:
+			"List the files Jarvis downloaded, check their progress, and open one. Use when the user asks \"downloads dikhao\" or wants a downloaded file opened.",
+			version: "1.0.0",
+			trigger: "browser-downloads",
+			steps: [{ action: "follow-skill-instructions" }],
+			allowed_tools: ["downloads-list", "downloads-open"],
+			instructions:
+			"# Browser Downloads\n\nUse this skill when the user asks about files Jarvis downloaded: \"downloads dikhao\", \"jo video download ki thi use kholo\", \"download kitna hua?\", or wants a downloaded file opened or removed.\n\n## Steps\n\n1. List Jarvis's downloads (Downloads/Jarvis) newest-first, with each file's name, size, and status (done, in progress, or failed).\n2. For a download in progress, report its progress and say it is still running instead of claiming it is done.\n3. Open the file the user names, in the app that handles its type, and confirm it opened.\n4. Delete a download only after the user confirms it by name. A deleted download is gone; say so before confirming.\n5. If a download failed, report the exact failure and the site it came from instead of listing it as done.\n\n## Limits\n\n- Only Jarvis's own downloads are listed (the app's DownloadManager entries). Files the user downloaded in another app are not listed.\n- Upload progress is not available for a page's own form submit: the WebView exposes no upload-progress callback. This skill reports downloads only.\n- A download is started by the browser-driving skill from a site the user named. This skill never starts a download by itself and never downloads from a site the user did not name.\n- Downloads list and progress arrive with the browser full-control work. Until that lands, the skill says plainly when a step needs the missing piece instead of pretending it worked.",
+			args: {
+			type: "object",
+			properties: {
+			action: {
+			type: "string",
+			enum: ["list", "open", "delete"],
+			description: "List downloads, open one, or delete one",
+		},
+			file: {
+			type: "string",
+			description: "File name, for open or delete",
+		},
+		},
+			required: ["action"],
+		},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-browser-tabs",
+		name: "browser-tabs",
+		description:
+			"Manage Jarvis's browser tabs: list them, open a new one, switch, close, and restore a closed tab. Use when the user says \"naya tab kholo\", \"tabs dikhao\", or \"band tab wapas kholo\".",
+		category: "research",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "browser-tabs",
+			description:
+			"Manage Jarvis's browser tabs: list them, open a new one, switch, close, and restore a closed tab. Use when the user says \"naya tab kholo\", \"tabs dikhao\", or \"band tab wapas kholo\".",
+			version: "1.0.0",
+			trigger: "browser-tabs",
+			steps: [{ action: "follow-skill-instructions" }],
+			allowed_tools: ["tabs-list", "tabs-open", "tabs-close", "tabs-switch", "tabs-restore"],
+			instructions:
+			"# Browser Tabs\n\nUse this skill when the user asks Jarvis to manage browser tabs: \"naya tab kholo\", \"tabs dikhao\", \"is tab par jao\", \"ye tab band karo\", or \"band kiya hua tab wapas kholo\".\n\n## Steps\n\n1. List the open tabs with each tab's title and URL, newest or most recent first. Say how many are live and how many are saved.\n2. Open a new tab only for the URL the user named. If the URL is unclear, ask once instead of guessing.\n3. Switch to the tab the user named and confirm the page it shows.\n4. Close only the tab the user named, after confirming. A closed tab goes to the recently-closed list so it can be restored.\n5. Restore a closed tab from the recently-closed list when the user asks, and confirm the page it shows.\n6. Never close a background tab whose task is still running. If the user asks, say the task is using it and offer to stop the task first.\n\n## Limits\n\n- At most 5 tabs are live at once (3 user tabs + 2 background tabs). Beyond that, tabs are saved records, not live pages: opening a saved tab loads it into a live slot, and the least-recently-used background tab is saved first. Nothing is lost when a tab is saved.\n- Closing a tab is final for its live page. Its record stays in recently-closed so it can be re-opened by tap.\n- A tab's page state (in-page values, unsaved form inputs, media position) does not survive an app kill. After a restart the tab restores its URL and scroll position, not its in-page state. Login sessions usually survive through cookies.\n- Agent-side tab actions ride the 1.34.0 multi-tab engine (TabManager). Until that release lands, the skill lists and switches the tabs the app already has, and says plainly when an action needs the new engine instead of pretending it worked.",
+			args: {
+			type: "object",
+			properties: {
+			action: {
+			type: "string",
+			enum: ["list", "open", "switch", "close", "restore"],
+			description: "Which tab action to run",
+		},
+			url: {
+			type: "string",
+			description: "Page URL, for opening a new tab",
+		},
+			tab: {
+			type: "string",
+			description: "Tab title or URL, for switch, close, or restore",
+		},
+		},
+			required: ["action"],
+		},
+			gate: "confirm",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-browser-history",
+		name: "browser-history",
+		description:
+			"Show Jarvis's browser history, reopen a page from it, or clear it. Use when the user says \"history dikhao\", \"kal wala page phir kholo\", or \"history saaf karo\".",
+		category: "research",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "browser-history",
+			description:
+			"Show Jarvis's browser history, reopen a page from it, or clear it. Use when the user says \"history dikhao\", \"kal wala page phir kholo\", or \"history saaf karo\".",
+			version: "1.0.0",
+			trigger: "browser-history",
+			steps: [{ action: "follow-skill-instructions" }],
+			allowed_tools: ["history-list", "history-open", "history-delete", "history-clear"],
+			instructions:
+			"# Browser History\n\nUse this skill when the user asks about pages Jarvis visited: \"history dikhao\", \"kal wala page phir kholo\", \"is site ko history se hatao\", or \"history saaf karo\".\n\n## Steps\n\n1. List recent pages newest-first, with each page's title, URL, and visit time. Say how many entries there are.\n2. Reopen the page the user names, in the active tab or a new tab as he asks, and confirm the page loaded.\n3. Delete one entry only when the user names it. A deleted entry is gone from history; say so.\n4. Clear all history only after the user confirms it. Clearing is permanent and cannot be undone.\n5. If history is empty, say so plainly instead of listing anything.\n\n## Limits\n\n- History is on-device only. It is never synced to the hub, never uploaded in any training payload, and never included in diagnostics. History records URL, title, and visit time only — never page content, form data, or cookies.\n- History keeps the last 500 entries. Older entries drop off silently; the skill never claims to have a page older than what is stored.\n- Clearing history is permanent. Confirm the exact action before doing it.\n- Browser history arrives with the 1.34.0 browser work. Until that lands, the skill reports what the app has and says plainly when an entry is missing instead of pretending it worked.",
+			args: {
+			type: "object",
+			properties: {
+			action: {
+			type: "string",
+			enum: ["list", "open", "delete", "clear"],
+			description: "List history, reopen a page, delete one entry, or clear all",
+		},
+			url: {
+			type: "string",
+			description: "Page URL, for open or delete",
+		},
+		},
+			required: ["action"],
+		},
+			gate: "confirm",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-browser-background",
+		name: "browser-background",
+		description:
+			"Run a browser job in the background: start it, check where it stands, and get the result when it finishes. Use when the user says \"background me ye karo\" or asks where a background job stands.",
+		category: "research",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "browser-background",
+			description:
+			"Run a browser job in the background: start it, check where it stands, and get the result when it finishes. Use when the user says \"background me ye karo\" or asks where a background job stands.",
+			version: "1.0.0",
+			trigger: "browser-background",
+			steps: [{ action: "follow-skill-instructions" }],
+			allowed_tools: ["BROWSER_JOB", "browser-jobs-list", "browser-jobs-status"],
+			instructions:
+			"# Background Browser Jobs\n\nUse this skill when the user asks Jarvis to do browser work in the background: \"background me is site par ye karo\", \"kaam khatm hote hi batao\", or \"background wala kaam kahan tak pahuncha?\".\n\n## Steps\n\n1. Start the job in its own background tab. The page the user is reading never changes; background work never navigates the visible tab away.\n2. Tell the user the job's place: at most 3 browser jobs run at once (2 background + 1 foreground). A 4th job queues with a named position and starts when a slot frees.\n3. Report progress by task name, with the last completed step and what is happening now. Never mix two tasks' progress into one line.\n4. When the job finishes, report the result with evidence: the page reached, the data extracted, or the file saved. If a step failed, report the exact failure.\n5. If the job parks (a captcha, an approval, or a missing file), say exactly what it is waiting for and wait for the user. Never guess a destructive step.\n\n## Limits\n\n- Background tabs need the app alive. After the app is killed, a background job resumes within about 15 minutes from its last saved step, never instantly. After a Force-Stop, nothing resumes until the user opens the app.\n- A background job never drives the tab the user is watching. Uploads from a background tab need a file the user already named; a headless tab cannot open a file picker.\n- A captcha parks the job for human help. It never auto-solves and never retries in a loop.\n- Background browser jobs ride the 1.34.0 multi-tab engine (TabManager + TaskRegistry). Until that release lands, the skill starts the job in the foreground and says so instead of pretending it ran in the background.",
+			args: {
+			type: "object",
+			properties: {
+			action: {
+			type: "string",
+			enum: ["start", "status", "list", "stop"],
+			description: "Start a background job, check one, list them, or stop one",
+		},
+			task: {
+			type: "string",
+			description: "What to do, in the user's words, for starting a job",
+		},
+			url: {
+			type: "string",
+			description: "Page URL, for starting a job",
+		},
+		},
+			required: ["action"],
+		},
+			gate: "confirm",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+
 ];
 
 // --- D1 helpers (skill_catalog is 0018; installs track per-tenant use) ---
