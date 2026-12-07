@@ -44,15 +44,20 @@ async function seedTenant(db: FakeD1, id = "t-1", ownerEmail = `${id}@example.co
 
 async function seedAdminSession(db: FakeD1, email: string, isAdmin: number): Promise<string> {
   const { token, tokenHash } = await newSessionToken();
+  // Time-bomb fix (2026-12-07): the session expiry used the file's
+  // fixed NOW (2026-12-07 12:00 UTC) + 1h, so isAdminSession started
+  // rejecting it after 13:00 UTC and the 3 tests in this describe
+  // 401'd. admin-slice4's helper uses Date.now() — mirror it.
+  const now = Date.now();
   await db
     .prepare("INSERT INTO licence_web_users (email, is_admin, last_seen_at, created_at) VALUES (?, ?, ?, ?)")
-    .bind(email, isAdmin, NOW, NOW)
+    .bind(email, isAdmin, now, now)
     .run();
   await db
     .prepare(
       "INSERT INTO licence_web_sessions (token_hash, email, expires_at, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)",
     )
-    .bind(tokenHash, email, NOW + 3600000, NOW, NOW)
+    .bind(tokenHash, email, now + 3600000, now, now)
     .run();
   return token;
 }

@@ -59,6 +59,10 @@ export const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = 
 export interface RateLimitResult {
   allowed: boolean;
   fallback: boolean;
+  /** The limiter key that refused (HUB-14): the shared 429 helper
+   * names it in a human-readable detail so a caller can tell a
+   * pairing refusal from any other route's refusal. */
+  route: keyof typeof RATE_LIMITS;
   /** Seconds a client should wait before retrying (RFC 9110 Retry-After).
    * The limiter exposes no per-key remaining window (Upstash INCR +
    * PEXPIRE-NX gives no TTL read, the fallback keeps no expiry), so
@@ -194,7 +198,7 @@ export async function checkRateLimit(
   const url = (env as unknown as Record<string, string | undefined>).UPSTASH_REDIS_REST_URL;
   const token = (env as unknown as Record<string, string | undefined>).UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) {
-    return { allowed: fallbackCheck(key, budget.limit, budget.windowMs, Date.now()), fallback: true, retryAfterSec };
+    return { allowed: fallbackCheck(key, budget.limit, budget.windowMs, Date.now()), fallback: true, route, retryAfterSec };
   }
   try {
     const res = await fetch(`${url}/pipeline`, {
@@ -208,8 +212,8 @@ export async function checkRateLimit(
     if (!res.ok) throw new Error(`upstash:${res.status}`);
     const data = (await res.json()) as { result?: unknown[] }[];
     const count = Number(data?.[0]?.result ?? 0);
-    return { allowed: count <= budget.limit, fallback: false, retryAfterSec };
+    return { allowed: count <= budget.limit, fallback: false, route, retryAfterSec };
   } catch {
-    return { allowed: fallbackCheck(key, budget.limit, budget.windowMs, Date.now()), fallback: true, retryAfterSec };
+    return { allowed: fallbackCheck(key, budget.limit, budget.windowMs, Date.now()), fallback: true, route, retryAfterSec };
   }
 }
