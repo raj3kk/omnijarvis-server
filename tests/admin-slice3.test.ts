@@ -352,7 +352,7 @@ describe("Slice 3 set-current — exactly one current release", () => {
 });
 
 describe("Slice 3 /download + home chip read the registry (fallback = constants)", () => {
-  it("seeded registry -> /download shows 1.31.0 + its bullets + Hub v36", async () => {
+  it("seeded registry -> /download shows 1.31.0 + its bullets + Hub v37", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     await seedReleases(db);
@@ -363,21 +363,21 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).toContain("1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy");
     expect(page.text).toContain("Browser camera");
     expect(page.text).toContain("What changed in v1.31.0");
-    expect(page.text).toContain("Hub v36");
-    expect(page.text).toContain("The current hub version is v36.");
+    expect(page.text).toContain("Hub v37");
+    expect(page.text).toContain("The current hub version is v37.");
     expect(page.text).not.toContain("16.22 MiB");
   });
 
-  it("empty registry -> /download falls back to the 1.36.1 constants", async () => {
+  it("empty registry -> /download falls back to the 1.36.2 constants", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     const page = await callHubText(db, "GET", "/download");
     expect(page.status).toBe(200);
-    expect(page.text).toContain("1.36.1");
+    expect(page.text).toContain("1.36.2");
     expect(page.text).toContain("16.74 MiB");
-    expect(page.text).toContain("1htzbKgNTMxo1QlNV5a04nkM4z1SSeWEo");
+    expect(page.text).toContain("1kGd8e3XHRoBxpX1FHnRSvQCKT9_gqS_2");
     expect(page.text).toContain("Multi-tab browser");
-    expect(page.text).toContain("The current hub version is v36.");
+    expect(page.text).toContain("The current hub version is v37.");
   });
 
   it("set-current flips /download: after publishing 1.32.0 the page shows it", async () => {
@@ -394,7 +394,7 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).not.toContain("1.31.0");
   });
 
-  it("home chip follows the registry too (1.31.0 seeded, 1.36.1 fallback)", async () => {
+  it("home chip follows the registry too (1.31.0 seeded, 1.36.2 fallback)", async () => {
     const seeded = new FakeD1();
     await seedTenant(seeded);
     await seedReleases(seeded);
@@ -404,7 +404,7 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     const empty = new FakeD1();
     await seedTenant(empty);
     const noRows = await callHubText(empty, "GET", "/");
-    expect(noRows.text).toContain("App v1.36.1 · 16.74 MiB");
+    expect(noRows.text).toContain("App v1.36.2 · 16.74 MiB");
   });
 });
 
