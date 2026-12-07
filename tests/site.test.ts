@@ -50,10 +50,10 @@ describe("public site pages (site.ts)", () => {
 
   it("download: APK version + size + install-over rule", () => {
     const html = downloadPage();
-    expect(html).toContain("1.33.2");
-    expect(html).toContain("16.33 MiB");
-    expect(html).toContain("1SXgQCgcLNJ6LqV7Bw3buqhYoyXWmnpa5");
-    expect(html).toContain("No raw JSON in chat");
+    expect(html).toContain("1.34.0");
+    expect(html).toContain("16.36 MiB");
+    expect(html).toContain("1bUxeABVq_9jahH41mfXTS3Wa9cgrfnDC");
+    expect(html).toContain("Multi-tab browser");
     expect(html).toContain("Never uninstall");
     expect(html).toContain("drive.google.com");
   });
@@ -134,11 +134,11 @@ describe("download + landing read the releases registry (Slice 3)", () => {
     expect(landingPage(release)).toContain("App v1.31.0 · 16.30 MiB");
   });
 
-  it("downloadPage() with no release still falls back to the 1.33.2 constants", () => {
+  it("downloadPage() with no release still falls back to the 1.34.0 constants", () => {
     const html = downloadPage();
-    expect(html).toContain("1.33.2");
-    expect(html).toContain("16.33 MiB");
-    expect(html).toContain("The current hub version is v34.");
-    expect(landingPage()).toContain("App v1.33.2 · 16.33 MiB");
+    expect(html).toContain("1.34.0");
+    expect(html).toContain("16.36 MiB");
+    expect(html).toContain("The current hub version is v35.");
+    expect(landingPage()).toContain("App v1.34.0 · 16.36 MiB");
   });
 });
