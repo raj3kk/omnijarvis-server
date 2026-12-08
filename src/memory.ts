@@ -7,13 +7,16 @@
  * — one place, no route changes.
  *
  * Qdrant (completeness #30, Track A): the account EXISTS (keys in
- * `.secrets/signups.env`) and the real REST client lives below —
- * create-collection-if-missing, upsert, search — env-gated
- * (`QDRANT_URL` + `QDRANT_API_KEY` both set = configured). Unset env
- * -> honest `qdrant_not_configured`; any live failure ->
- * `qdrant_error` (never a fake success). D1 REMAINS the default
- * store: memory routes use the D1 store and do not call Qdrant;
- * Qdrant is the upgrade path through the same function seam.
+ * `.secrets/signups.env`, Worker secrets `QDRANT_URL` + `QDRANT_API_KEY`
+ * set) and the real REST client lives below — create-collection-if-
+ * missing, upsert, search, delete-by-tenant — env-gated (`QDRANT_URL` +
+ * `QDRANT_API_KEY` both set = configured). Unset env -> honest
+ * `qdrant_not_configured`; any live failure -> `qdrant_error` (never a
+ * fake success). D1 REMAINS the store of record: every write mirrors to
+ * Qdrant best-effort (`mirrorMemoryToQdrant`, never fails the write),
+ * and search/recall go Qdrant-first with a D1 fallback
+ * (`searchMemoriesSemantic`) — Qdrant never fails a chat, a write, or
+ * a job.
  *
  * Mem0 extraction (Render worker `/mem/extract` -> hub `/api/llm/route`)
  * is NOT built in 3d: the Render deploy is pending (U-2) and Render-side
@@ -508,4 +511,126 @@ export async function qdrantQuery(
   } catch {
     return { ok: false, error: "qdrant_error" };
   }
+}
+
+// --- Qdrant mirror + semantic search (memory/search actually uses Qdrant) ---
+
+/**
+ * Mirror one D1 memory into Qdrant. Best-effort by design: D1 is the
+ * source of truth, so a mirror failure NEVER throws and NEVER fails the
+ * caller's write — it returns { mirrored: false } and the caller traces
+ * it. Not-configured is a silent skip (error undefined); a live failure
+ * returns error "qdrant_error" so the caller can trace it honestly.
+ */
+export async function mirrorMemoryToQdrant(
+  env: QdrantEnv,
+  tenantId: string,
+  memoryId: number,
+  embedding: number[],
+  meta: { content?: string; kind?: string; created_at?: number } = {},
+  opts: QdrantOpts = {},
+): Promise<{ mirrored: boolean; error?: string }> {
+  if (!qdrantStatus(env).configured) return { mirrored: false };
+  try {
+    const res = await qdrantUpsert(env, tenantId, memoryId, embedding, {
+      content: meta.content ?? "",
+      kind: meta.kind ?? "fact",
+      created_at: meta.created_at ?? Date.now(),
+    }, opts);
+    if (res.ok) return { mirrored: true };
+    return { mirrored: false, error: res.error ?? "qdrant_error" };
+  } catch {
+    return { mirrored: false, error: "qdrant_error" };
+  }
+}
+
+/**
+ * Delete ALL of a tenant's Qdrant points (DPDP wipe). Unset env ->
+ * qdrant_not_configured (no-op, honest); any live failure ->
+ * qdrant_error. `wait: true` so the delete is acknowledged before the
+ * caller reports it.
+ */
+export async function qdrantDeleteByTenant(
+  env: QdrantEnv,
+  tenantId: string,
+  opts: QdrantOpts = {},
+): Promise<QdrantResult & { deleted?: boolean }> {
+  if (!qdrantStatus(env).configured) return { ok: false, error: "qdrant_not_configured" };
+  const fetchFn = opts.fetchFn ?? fetch;
+  const base = qdrantBase(env);
+  try {
+    const res = await fetchFn(`${base}/collections/${QDRANT_COLLECTION}/points/delete`, {
+      method: "POST",
+      headers: qdrantHeaders(env),
+      body: JSON.stringify({
+        filter: { must: [{ key: "tenant_id", match: { value: tenantId } }] },
+        wait: true,
+      }),
+    });
+    if (!res.ok) return { ok: false, error: "qdrant_error" };
+    return { ok: true, deleted: true };
+  } catch {
+    return { ok: false, error: "qdrant_error" };
+  }
+}
+
+/**
+ * Qdrant-first semantic search with D1 fallback. Never throws: when
+ * Qdrant is unconfigured or fails, D1 cosine search serves the query
+ * and `source` says so honestly ("qdrant" | "d1").
+ */
+export async function searchMemoriesSemantic(
+  db: D1Like,
+  tenantId: string,
+  queryEmbedding: number[],
+  topK: number,
+  deps: { qdrantEnv: QdrantEnv; fetchFn?: typeof fetch },
+): Promise<{ hits: MemoryHit[]; source: "qdrant" | "d1" }> {
+  if (qdrantStatus(deps.qdrantEnv).configured) {
+    const res = await qdrantQuery(deps.qdrantEnv, tenantId, queryEmbedding, topK, { fetchFn: deps.fetchFn });
+    if (res.ok && res.hits) return { hits: res.hits, source: "qdrant" };
+  }
+  const hits = await searchMemories(db, tenantId, queryEmbedding, topK);
+  return { hits, source: "d1" };
+}
+
+export interface BackfillRow {
+  id: number;
+  content: string;
+  embedding: number[];
+  kind: string;
+  created_at: number;
+}
+
+/**
+ * Page a tenant's D1 memories that already have a stored embedding,
+ * for backfill into Qdrant. Rows with a missing/unparseable embedding
+ * are skipped (never crash). Ordered by id ASC; `afterId` is the
+ * cursor (exclusive). Returns at most `limit` rows.
+ */
+export async function listMemoriesForBackfill(
+  db: D1Like,
+  tenantId: string,
+  afterId: number,
+  limit: number,
+): Promise<BackfillRow[]> {
+  const res = await db
+    .prepare(
+      "SELECT id, content, embedding, kind, created_at FROM memories WHERE tenant_id = ? AND id > ? AND embedding IS NOT NULL ORDER BY id ASC LIMIT ?",
+    )
+    .bind(tenantId, Math.max(0, Math.floor(afterId)), Math.max(1, Math.floor(limit)))
+    .all<MemoryRow>();
+  const rows: BackfillRow[] = [];
+  for (const r of res.results ?? []) {
+    let emb: number[] | null = null;
+    try {
+      const parsed: unknown = JSON.parse(r.embedding ?? "null");
+      if (Array.isArray(parsed) && parsed.every((v) => typeof v === "number")) emb = parsed as number[];
+    } catch {
+      emb = null;
+    }
+    if (!emb || emb.length === 0) continue;
+    rows.push({ id: r.id, content: r.content, embedding: emb, kind: r.kind, created_at: r.created_at });
+  }
+  return rows;
 }

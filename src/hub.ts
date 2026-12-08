@@ -271,10 +271,13 @@ import {
   MAX_MEMORY_CONTENT_CHARS,
   embedText,
   listMemoriesByKind,
+  listMemoriesForBackfill,
   loadApprovedPatterns,
+  mirrorMemoryToQdrant,
   parseDocExtractionFacts,
+  qdrantDeleteByTenant,
   qdrantStatus,
-  searchMemories,
+  searchMemoriesSemantic,
   storeMemory,
   wipeMemories,
 } from "./memory";
@@ -1073,7 +1076,21 @@ export async function handleRequest(
             emb.error_code === "byok_required" ? 402 : emb.error_code === "tenant_not_found" ? 404 : 502;
           return json({ error: emb.error_code, detail: emb.error }, status);
         }
-        memoryIds.push(await storeMemory(env.DB, tenantId, chunks[i], "admin_training", emb.embedding));
+        const storedId = await storeMemory(env.DB, tenantId, chunks[i], "admin_training", emb.embedding);
+        memoryIds.push(storedId);
+        // Qdrant mirror (best-effort): D1 already holds the row, so a
+        // mirror failure never fails this request — it is traced.
+        const mirrored = await mirrorMemoryToQdrant(env, tenantId, storedId, emb.embedding, {
+          content: chunks[i],
+          kind: "admin_training",
+        });
+        if (!mirrored.mirrored && mirrored.error) {
+          await insertTrace(env.DB, tenantId, "", "memory_qdrant_mirror_failed", {
+            memory_id: storedId,
+            kind: "admin_training",
+            reason: mirrored.error,
+          });
+        }
       }
       // Instructions -> learned_patterns (insert or bump, admin wins).
       const patternIds: string[] = [];
@@ -1431,7 +1448,7 @@ export async function handleRequest(
         masterKeyB64: env.KEY_ENC_SECRET,
         founderKey: env.FOUNDER_GEMINI_KEY,
         config: embedConfig,
-      });
+      }, env);
       return json(result, result.ok ? 200 : 403);
     }
 
@@ -1525,7 +1542,19 @@ export async function handleRequest(
                 memoryId,
               );
               if (!emb.ok) throw new Error(emb.error);
-              await storeMemory(env.DB, tenantId, fact, "fact", emb.embedding);
+              const storedId = await storeMemory(env.DB, tenantId, fact, "fact", emb.embedding);
+              // Qdrant mirror (best-effort): the D1 row is already stored.
+              const mirrored = await mirrorMemoryToQdrant(env, tenantId, storedId, emb.embedding, {
+                content: fact,
+                kind: "fact",
+              });
+              if (!mirrored.mirrored && mirrored.error) {
+                await insertTrace(env.DB, tenantId, "", "memory_qdrant_mirror_failed", {
+                  memory_id: storedId,
+                  kind: "fact",
+                  reason: mirrored.error,
+                });
+              }
               await insertTrace(env.DB, tenantId, "", "memory_store", { memory_id: memoryId, kind: "fact" });
             } catch (e) {
               await insertTrace(env.DB, tenantId, "", "memory_persist_failed", {
@@ -3233,6 +3262,15 @@ export async function handleRequest(
         memory_id: memoryId,
         kind,
       });
+      // Qdrant mirror (best-effort): D1 already holds the row.
+      const mirrored = await mirrorMemoryToQdrant(env, tenantId, memoryId, emb.embedding, { content, kind });
+      if (!mirrored.mirrored && mirrored.error) {
+        await insertTrace(env.DB, tenantId, auth.device_id ?? "", "memory_qdrant_mirror_failed", {
+          memory_id: memoryId,
+          kind,
+          reason: mirrored.error,
+        });
+      }
       return json({ ok: true, memory_id: memoryId, kind });
     }
 
@@ -3280,8 +3318,12 @@ export async function handleRequest(
               : 502;
         return json({ error: emb.error_code, detail: emb.error }, status);
       }
-      const results = await searchMemories(env.DB, tenantId, emb.embedding, topK);
-      return json({ ok: true, results });
+      // Qdrant-first semantic search; D1 cosine is the fallback when
+      // Qdrant is unconfigured or fails — the chat never fails on it.
+      const { hits: results, source } = await searchMemoriesSemantic(env.DB, tenantId, emb.embedding, topK, {
+        qdrantEnv: env,
+      });
+      return json({ ok: true, results, source });
     }
 
     if (path === "/api/memory/wipe" && method === "POST") {
@@ -3304,7 +3346,64 @@ export async function handleRequest(
       if (!rl.allowed) return rateLimited(rl);
       const deleted = await wipeMemories(env.DB, tenantId);
       const q = qdrantStatus(env);
-      return json({ ok: true, deleted, qdrant: q.configured ? "configured" : "not_configured" });
+      // DPDP: Qdrant copies go too (best-effort — D1 is already wiped).
+      const qdel = await qdrantDeleteByTenant(env, tenantId);
+      if (!qdel.ok && qdel.error && qdel.error !== "qdrant_not_configured") {
+        await insertTrace(env.DB, tenantId, auth.device_id ?? "", "memory_qdrant_wipe_failed", {
+          reason: qdel.error,
+        });
+      }
+      return json({
+        ok: true,
+        deleted,
+        qdrant: q.configured ? "configured" : "not_configured",
+        qdrant_deleted: qdel.ok ? true : qdel.error === "qdrant_not_configured" ? "not_configured" : false,
+      });
+    }
+
+    // Backfill D1 memories into Qdrant (admin/device-signed, same auth
+    // as the other /api/memory/* routes). Pages by id cursor, upserts
+    // in batches of at most 50/call; idempotent (upsert by D1 id).
+    // Prod has a handful of rows, so one call finishes it — the cursor
+    // exists for any future re-embed/migration.
+    if (path === "/api/memory/backfill" && method === "POST") {
+      const body = await readJson(request);
+      const auth = await authorizeDocsRequest(env.DB, {
+        internalSecret: env.INTERNAL_SECRET,
+        internalHeader: request.headers.get("x-internal-secret"),
+        deviceId: request.headers.get("x-device-id") ?? (typeof body.device_id === "string" ? body.device_id : ""),
+        nonce: request.headers.get("x-nonce"),
+        ts: request.headers.get("x-ts") ? Number(request.headers.get("x-ts")) : null,
+        sig: request.headers.get("x-signature"),
+        payloadRaw: sortedJson(body),
+      });
+      if (!auth.ok) return json({ error: auth.error ?? "unauthorized" }, auth.error === "device_not_paired" ? 403 : 401);
+      const tenantId = auth.tenant_id ?? (typeof body.tenant_id === "string" ? body.tenant_id : "");
+      if (!tenantId) return json({ error: "bad_request" }, 400);
+      const tenant = await getTenant(env.DB, tenantId);
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const rl = await checkRateLimit(env, "memory", tenantId);
+      if (!rl.allowed) return rateLimited(rl);
+      if (!qdrantStatus(env).configured) return json({ error: "qdrant_not_configured" }, 503);
+      const cursorRaw = typeof body.cursor === "number" ? body.cursor : 0;
+      const cursor = Number.isFinite(cursorRaw) && cursorRaw > 0 ? Math.floor(cursorRaw) : 0;
+      const limitRaw = typeof body.limit === "number" ? body.limit : 50;
+      const limit = Number.isFinite(limitRaw) ? Math.min(50, Math.max(1, Math.floor(limitRaw))) : 50;
+      const rows = await listMemoriesForBackfill(env.DB, tenantId, cursor, limit);
+      let upserted = 0;
+      let failed = 0;
+      let nextCursor = cursor;
+      for (const row of rows) {
+        const m = await mirrorMemoryToQdrant(env, tenantId, row.id, row.embedding, {
+          content: row.content,
+          kind: row.kind,
+          created_at: row.created_at,
+        });
+        if (m.mirrored) upserted++;
+        else failed++;
+        nextCursor = row.id;
+      }
+      return json({ ok: true, upserted, failed, next_cursor: rows.length === limit ? nextCursor : 0 });
     }
 
     // R2.4 U20: pull endpoint for the phone — memories (newest first,

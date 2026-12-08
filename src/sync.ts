@@ -16,7 +16,7 @@
 
 import { isTimestampFresh, verifySignature } from "./crypto";
 import { getDevice, insertTrace, type D1Like } from "./db";
-import { embedText, storeMemory, type EmbedDeps } from "./memory";
+import { embedText, mirrorMemoryToQdrant, storeMemory, type EmbedDeps, type QdrantEnv } from "./memory";
 
 export interface SyncRequest {
   device_id: string;
@@ -43,6 +43,7 @@ export async function handleSync(
   req: SyncRequest,
   rawRowsJson: string,
   embedDeps?: EmbedDeps,
+  qdrantEnv?: QdrantEnv,
 ): Promise<SyncResult> {
   const device = await getDevice(db, req.device_id);
   if (!device || device.enabled === 0) {
@@ -97,7 +98,19 @@ export async function handleSync(
       embeddings.push(emb.embedding);
     }
     for (let i = 0; i < clean.length; i++) {
-      await storeMemory(db, device.tenant_id, clean[i].content, clean[i].kind, embeddings[i]);
+      const storedId = await storeMemory(db, device.tenant_id, clean[i].content, clean[i].kind, embeddings[i]);
+      // Qdrant mirror (best-effort): the D1 row is already stored.
+      const mirrored = await mirrorMemoryToQdrant(qdrantEnv ?? {}, device.tenant_id, storedId, embeddings[i], {
+        content: clean[i].content,
+        kind: clean[i].kind,
+      });
+      if (!mirrored.mirrored && mirrored.error) {
+        await insertTrace(db, device.tenant_id, req.device_id, "memory_qdrant_mirror_failed", {
+          memory_id: storedId,
+          kind: clean[i].kind,
+          reason: mirrored.error,
+        });
+      }
       accepted++;
     }
   } else if (req.table === "events") {
