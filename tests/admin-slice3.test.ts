@@ -376,7 +376,7 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).toContain("1.36.2");
     expect(page.text).toContain("16.74 MiB");
     expect(page.text).toContain("1kGd8e3XHRoBxpX1FHnRSvQCKT9_gqS_2");
-    expect(page.text).toContain("Multi-tab browser");
+    expect(page.text).toContain("Cookies permanent");
     expect(page.text).toContain("The current hub version is v38.");
   });
 
