@@ -139,7 +139,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v37</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v38</div></footer>
 </body></html>`;
 }
 
@@ -203,18 +203,84 @@ export function pricingPage(): string {
 <p class="lead">Start free. Upgrade only when you need more. Annual = 11× monthly — you pay for 11 months, the 12th is on us.</p>
 <div class="grid">
 <div class="card"><h3>Free</h3><p class="price">₹0</p><p class="per">forever</p><ul class="check"><li>100 AI replies / month</li><li>1 device · 1 skill</li><li>Device-only — no server runs</li><li>On-device memory</li><li class="no">No cron jobs</li><li class="no">No document extraction</li></ul><a class="btn ghost" href="/licence">Start free</a></div>
-<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · skill library</li><li>5 cron jobs</li><li>30 server runs / month (E2B)</li><li>Document extraction + certificates</li></ul><a class="btn amber" href="/download">Get Pro</a></div>
-<div class="card"><h3>Business</h3><p class="price">₹2,999</p><p class="per">per month · ₹32,989 / year</p><ul class="check"><li>7,500 AI replies / month</li><li>10 devices · 3 team seats</li><li>20 cron jobs</li><li>100 server runs / month (E2B)</li><li>Priority support</li></ul><a class="btn ghost" href="/download">Get Business</a></div>
+<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · skill library</li><li>5 cron jobs</li><li>30 server runs / month (E2B)</li><li>Document extraction + certificates</li></ul><label for="pro-period">Billing period</label><select id="pro-period"><option value="monthly">Monthly — ₹999</option><option value="annual">Annual — ₹10,989 (12th month free)</option></select><button class="btn amber" onclick="buyPlan('pro')">Buy Pro</button></div>
+<div class="card"><h3>Business</h3><p class="price">₹2,999</p><p class="per">per month · ₹32,989 / year</p><ul class="check"><li>7,500 AI replies / month</li><li>10 devices · 3 team seats</li><li>20 cron jobs</li><li>100 server runs / month (E2B)</li><li>Priority support</li></ul><label for="business-period">Billing period</label><select id="business-period"><option value="monthly">Monthly — ₹2,999</option><option value="annual">Annual — ₹32,989 (12th month free)</option></select><button class="btn ghost" onclick="buyPlan('business')">Buy Business</button></div>
 </div>
+
+<section class="section" id="buy-box" style="display:none"><h2 id="buy-title">Buy</h2><div id="buy-body"></div><div id="buy-utr" style="display:none"><label for="buy-utr-input">12-digit UTR from your UPI app</label><input id="buy-utr-input" inputmode="numeric" maxlength="12" placeholder="e.g. 123456789012" autocomplete="off"><button id="buy-utr-btn" onclick="submitBuyUtr()">Submit UTR</button></div><div id="buy-msg" class="msg"></div></section>
 
 <section class="section"><h2>How payment works (UPI-only)</h2>
 <div class="steps">
-<div class="step"><div class="n">1</div><h3>Choose a plan</h3><p>Pick Pro or Business, monthly or annual, in the app or by contacting the admin.</p></div>
-<div class="step"><div class="n">2</div><h3>Pay by UPI</h3><p>Pay the exact plan amount to the admin UPI ID shown to you. Keep the 12-digit UTR from your UPI app.</p></div>
-<div class="step"><div class="n">3</div><h3>Submit the UTR</h3><p>Submit the UTR in the app. The admin verifies it and approves — your plan activates. No card details are ever collected, and there is no auto-charge or auto-renewal.</p></div>
+<div class="step"><div class="n">1</div><h3>Choose a plan</h3><p>Pick Pro or Business above, choose monthly or annual, and tap Buy. You need to be signed in — if not, the page asks you to sign in first.</p></div>
+<div class="step"><div class="n">2</div><h3>Pay by UPI</h3><p>Tap the UPI button to open your UPI app and pay the exact plan amount. Keep the 12-digit UTR from your UPI app.</p></div>
+<div class="step"><div class="n">3</div><h3>Submit the UTR</h3><p>Submit the UTR in the form above (or in the app). The admin verifies it and approves — your plan activates. No card details are ever collected, and there is no auto-charge or auto-renewal.</p></div>
 </div>
 <div class="callout"><strong>Refunds:</strong> if a payment is approved by mistake or a plan is cancelled, refunds are sent manually by UPI and recorded in the ledger. Full refund ends the subscription; a partial refund keeps it active. See the <a href="/refund">Refund Policy</a>.</div>
-<p class="note">Caps are hard-enforced: when your monthly replies run out, Jarvis tells you plainly and stops — it never silently charges or overspends. Unused replies do not carry over.</p></section>`,
+<p class="note">Caps are hard-enforced: when your monthly replies run out, Jarvis tells you plainly and stops — it never silently charges or overspends. Unused replies do not carry over.</p></section>
+<script>
+var buySubId = null;
+function buyMsg(txt, kind) {
+  var m = document.getElementById('buy-msg');
+  m.textContent = txt;
+  m.className = 'msg' + (kind ? ' ' + kind : '');
+  m.style.display = txt ? 'block' : 'none';
+}
+function showBuyBox(title, html) {
+  document.getElementById('buy-box').style.display = 'block';
+  document.getElementById('buy-title').textContent = title;
+  document.getElementById('buy-body').innerHTML = html;
+  document.getElementById('buy-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function buyPlan(tier) {
+  var period = document.getElementById(tier + '-period').value;
+  var label = tier === 'pro' ? 'Pro' : 'Business';
+  showBuyBox('Buy ' + label, '<p class="muted">Checking sign-in…</p>');
+  document.getElementById('buy-utr').style.display = 'none';
+  buyMsg('', '');
+  var me = await fetch('/api/licence-web/me');
+  if (me.status === 401) {
+    showBuyBox('Buy ' + label, '<p>Sign in first, then come back here to buy.</p><p><a class="btn amber" href="/licence/login">Sign in</a></p>');
+    return;
+  }
+  var res = await fetch('/api/billing/web/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan_tier: tier, billing_period: period }) });
+  var data = await res.json().catch(function () { return {}; });
+  if (res.status === 200 && data.ok) {
+    buySubId = data.subscription_id;
+    showBuyBox('Buy ' + label, '<p><strong>' + label + ' · ' + period + '</strong> — ₹' + (data.amount_paise / 100) + '</p><p><a class="btn amber" href="' + String(data.upi_link).replace(/&/g, '&amp;') + '">Pay ₹' + (data.amount_paise / 100) + ' by UPI</a></p><p class="muted">Tap the button to open your UPI app and pay the exact amount. Keep the 12-digit UTR — submit it below within 24 hours.</p>');
+    document.getElementById('buy-utr').style.display = 'block';
+    return;
+  }
+  if (res.status === 409 && data.error === 'subscription_exists') {
+    buySubId = data.subscription_id;
+    showBuyBox('Buy ' + label, '<p>You already have a pending ' + data.plan_tier + ' (' + data.billing_period + ') subscription — ₹' + (data.amount_paise / 100) + '. Submit the UTR below to complete it.</p>');
+    document.getElementById('buy-utr').style.display = 'block';
+    return;
+  }
+  if (res.status === 503 && data.error === 'upi_vpa_not_configured') {
+    showBuyBox('Buy ' + label, '<p>Payments are not set up yet: ' + (data.detail || 'the owner UPI VPA is not set') + '.</p>');
+    return;
+  }
+  showBuyBox('Buy ' + label, '<p>Could not start the purchase (' + (data.error || ('HTTP ' + res.status)) + '). Try again.</p>');
+}
+async function submitBuyUtr() {
+  var utr = document.getElementById('buy-utr-input').value.trim();
+  if (!/^\\d{12}$/.test(utr)) { buyMsg('UTR must be exactly 12 digits.', 'err'); return; }
+  if (!buySubId) { buyMsg('No pending subscription — buy a plan first.', 'err'); return; }
+  buyMsg('Submitting…', '');
+  var res = await fetch('/api/billing/web/utr', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription_id: buySubId, utr: utr }) });
+  var data = await res.json().catch(function () { return {}; });
+  if (res.status === 200 && data.ok) {
+    buyMsg('UTR submitted. The admin will verify it and approve — your plan activates on approval.', 'ok');
+    document.getElementById('buy-utr').style.display = 'none';
+  } else if (data.error === 'utr_duplicate') {
+    buyMsg('This UTR was already submitted. Check your UPI app for the correct 12-digit UTR.', 'err');
+  } else if (data.error === 'invalid_utr') {
+    buyMsg('UTR must be exactly 12 digits.', 'err');
+  } else {
+    buyMsg('Could not submit the UTR (' + (data.error || ('HTTP ' + res.status)) + ').', 'err');
+  }
+}
+</script>`,
     { active: "pricing", description: "OmniJarvis pricing — Free ₹0, Pro ₹999/month, Business ₹2,999/month. UPI-only, no card." },
   );
 }
@@ -229,7 +295,7 @@ export function pricingPage(): string {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "37"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "38"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;

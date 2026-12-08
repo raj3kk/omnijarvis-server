@@ -134,7 +134,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "37"; // 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "38"; // 38: hub v38 admin/licence/buy fixes (R1 Cache-Control: no-store on every session-gated page + the /licence/dashboard 302, redirect-if-authed on /licence/login; R3 web buy flow POST /api/billing/web/subscribe + POST /api/billing/web/utr, pricing-page buy buttons with UPI link + UTR form); 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, issuePairingToken, registerDevice, resolveTenantIdForLicence, unpairDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -185,7 +185,7 @@ import {
 } from "./site";
 import { maybeSendCapWarning } from "./cap-warning";
 import { checkRateLimit, checkUpstashLive, probeUpstashCounter, upstashStatus, type RateLimitResult } from "./ratelimit";
-import { bindLicenceDevice, checkLicenceKey, d1Batch, getDevice, getTenant, insertAdminAudit, insertKeyAudit, insertTrace, type D1Like, type TenantRow } from "./db";
+import { bindLicenceDevice, checkLicenceKey, d1Batch, getDevice, getTenant, getTenantByEmail, insertAdminAudit, insertKeyAudit, insertTrace, type D1Like, type TenantRow } from "./db";
 import {
   buildCaptchaAssistEvent,
   executeBrowserTask,
@@ -307,6 +307,7 @@ import {
   submitUtr,
   subscriptionAmountPaise,
   upiLink,
+  UTR_SUBMIT_WINDOW_MS,
   wipeTenant,
   type BillingPeriod,
   type PaymentRow,
@@ -407,6 +408,25 @@ function json(body: unknown, status = 200, extraHeaders: Record<string, string> 
   return new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json", ...extraHeaders },
+  });
+}
+
+/**
+ * Hub v38 (R1): authenticated pages must NEVER be cached. The hub sent
+ * NO Cache-Control on any HTML page, so browsers heuristically cached
+ * the /licence/dashboard 302 and the /admin login page — after signing
+ * in, the user kept seeing the cached login page / cached redirect
+ * even though a valid session existed in D1 (proven live 2026-12-08:
+ * sessions created + used 10:55–10:57 IST, loop reported 11:00 IST).
+ * Every session-gated HTML response and the dashboard 302 carry
+ * `Cache-Control: no-store` so the browser always re-requests.
+ */
+const NO_STORE_HEADERS: Record<string, string> = { "Cache-Control": "no-store", Pragma: "no-cache" };
+
+function htmlPage(body: string, status = 200): Response {
+  return new Response(body, {
+    status,
+    headers: { "Content-Type": "text/html; charset=utf-8", ...NO_STORE_HEADERS },
   });
 }
 
@@ -4657,22 +4677,24 @@ export async function handleRequest(
     };
 
     if (path === "/licence" && method === "GET") {
-      return new Response(licenceLandingPage(), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+      return htmlPage(licenceLandingPage());
     }
     if (path === "/licence/login" && method === "GET") {
-      return new Response(licenceLoginPage(), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+      // Hub v38 (R1): a signed-in visitor never sees the login form
+      // again — go straight to the dashboard instead of asking for
+      // another code.
+      const sess = await licenceWebSession();
+      if (sess) return new Response(null, { status: 302, headers: { Location: "/licence/dashboard", ...NO_STORE_HEADERS } });
+      return htmlPage(licenceLoginPage());
     }
     if (path === "/licence/dashboard" && method === "GET") {
       const sess = await licenceWebSession();
-      if (!sess) return new Response(null, { status: 302, headers: { Location: "/licence/login" } });
+      if (!sess) return new Response(null, { status: 302, headers: { Location: "/licence/login", ...NO_STORE_HEADERS } });
       const lic = await licenceWebLicenceFor(sess.email);
-      return new Response(licenceDashboardPage(sess.email, lic), {
-        status: 200,
-        headers: { "Content-Type": "text/html; charset=utf-8" },
-      });
+      return htmlPage(licenceDashboardPage(sess.email, lic));
     }
     if (path === "/licence/admin" && method === "GET") {
-      return new Response(licenceAdminPage(), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+      return htmlPage(licenceAdminPage());
     }
 
     // --- R4.5: admin website v1 (hub-served, M-I-19) ---
@@ -4685,12 +4707,12 @@ export async function handleRequest(
     // API outside) — the page shows status + the owner-side step.
     if (path === "/admin" && method === "GET") {
       const sess = await licenceWebSession();
-      if (!sess) return new Response(adminLoginPage(), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+      if (!sess) return htmlPage(adminLoginPage());
       await ensureOwnerAdmin(env.DB, sess.email);
       if (!(await isAdminUser(env.DB, sess.email))) {
-        return new Response(adminLoginPage(), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+        return htmlPage(adminLoginPage());
       }
-      return new Response(adminDashboardPage(sess.email), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+      return htmlPage(adminDashboardPage(sess.email));
     }
 
     // Slice 1 (hub v23): admin review queue — quarantined user-submitted
@@ -5449,7 +5471,7 @@ export async function handleRequest(
         .bind(sess.email)
         .first<{ email_verified: number }>();
       const lic = await licenceWebLicenceFor(sess.email);
-      return json({ ok: true, email: sess.email, verified: user?.email_verified === 1, licence: lic });
+      return json({ ok: true, email: sess.email, verified: user?.email_verified === 1, licence: lic }, 200, NO_STORE_HEADERS);
     }
 
     if (path === "/api/licence-web/generate" && method === "POST") {
@@ -5511,6 +5533,92 @@ export async function handleRequest(
       }
       await insertTrace(env.DB, sess.email, "", "licence_web_release", { device_freed: deviceFreed });
       return json({ ok: true, released: true, device_freed: deviceFreed });
+    }
+
+    // --- Web buy flow (hub v38, R3) ---
+    // The pricing page had NO buy action at all ("Get Pro"/"Get
+    // Business" linked to /download) and the only subscribe API is
+    // device-authenticated (Ed25519) — a web visitor could not buy.
+    // These two routes are the web path, session-authenticated by the
+    // licence-web cookie (the same session as /licence/dashboard and
+    // /admin). The tenant is resolved from the session email via
+    // getTenantByEmail (tenants.owner_email is UNIQUE). Ledger work is
+    // the same billing.ts helpers the device routes use — no new ledger
+    // logic. UTR window: 24 h (UTR_SUBMIT_WINDOW_MS, billing.ts).
+    if (path === "/api/billing/web/subscribe" && method === "POST") {
+      if (!licenceWebOriginOk()) return json({ error: "forbidden" }, 403);
+      const sess = await licenceWebSession();
+      if (!sess) return adminUnauthorized("Requires a licence-web session — sign in on /licence/login");
+      const tenant = await getTenantByEmail(env.DB, sess.email);
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const rl = await checkRateLimit(env, "billing", tenant.id);
+      if (!rl.allowed) return rateLimited(rl);
+      if (tenant.email_verified !== 1) return json({ error: "email_not_verified" }, 403);
+      const body = await readJson(request);
+      const planTier = typeof body.plan_tier === "string" ? body.plan_tier : "";
+      const period = typeof body.billing_period === "string" ? body.billing_period : "";
+      if ((planTier !== "pro" && planTier !== "business") || (period !== "monthly" && period !== "annual")) {
+        return json({ error: "bad_request" }, 400);
+      }
+      const open = await getOpenSubscription(env.DB, tenant.id);
+      if (open) {
+        return json(
+          { error: "subscription_exists", subscription_id: open.id, status: open.status, plan_tier: open.plan_tier, billing_period: open.billing_period, amount_paise: open.amount_paise },
+          409,
+        );
+      }
+      const vpa = await getAdminSetting(env.DB, "upi_vpa");
+      if (!vpa) {
+        return json(
+          { error: "upi_vpa_not_configured", detail: "Owner UPI VPA is not set — set it in /admin → Billing settings before anyone can buy" },
+          503,
+        );
+      }
+      const amount = subscriptionAmountPaise(planTier, period);
+      const sub = await createSubscription(env.DB, {
+        tenant_id: tenant.id,
+        plan_tier: planTier,
+        billing_period: period,
+        amount_paise: amount,
+      });
+      return json({
+        ok: true,
+        subscription_id: sub.id,
+        plan_tier: planTier,
+        billing_period: period,
+        amount_paise: amount,
+        upi_link: upiLink(vpa, amount, planTier, period),
+        status: "pending_payment",
+        utr_expires_at: new Date(Date.parse(sub.created_at) + UTR_SUBMIT_WINDOW_MS).toISOString(),
+      });
+    }
+
+    if (path === "/api/billing/web/utr" && method === "POST") {
+      if (!licenceWebOriginOk()) return json({ error: "forbidden" }, 403);
+      const sess = await licenceWebSession();
+      if (!sess) return adminUnauthorized("Requires a licence-web session — sign in on /licence/login");
+      const tenant = await getTenantByEmail(env.DB, sess.email);
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const body = await readJson(request);
+      const subscriptionId = typeof body.subscription_id === "string" ? body.subscription_id : "";
+      const utr = typeof body.utr === "string" ? body.utr : "";
+      if (!subscriptionId || !utr) return json({ error: "bad_request" }, 400);
+      const sub = await getSubscription(env.DB, subscriptionId);
+      if (!sub) return json({ error: "subscription_not_found" }, 404);
+      if (sub.tenant_id !== tenant.id) return json({ error: "forbidden" }, 403);
+      const rl = await checkRateLimit(env, "billing", tenant.id);
+      if (!rl.allowed) return rateLimited(rl);
+      const res = await submitUtr(env.DB, {
+        subscription: sub,
+        utr,
+        note: typeof body.note === "string" ? body.note : null,
+        payment_date: typeof body.payment_date === "string" ? body.payment_date : null,
+      });
+      if (!res.ok) {
+        const status = res.error === "invalid_utr" ? 400 : 409;
+        return json({ error: res.error }, status);
+      }
+      return json({ ok: true, payment_id: res.payment_id, status: "utr_submitted" });
     }
 
     if (path === "/api/licence-web/admin/licences" && method === "GET") {
