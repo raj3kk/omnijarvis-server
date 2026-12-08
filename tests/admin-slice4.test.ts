@@ -162,7 +162,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Slice 4 session gating — 401 without auth, 401 for non-admin session", () => {
+describe("Slice 4 session gating — 404 not_found without auth, 404 for non-admin session (hub v43)", () => {
   const routes: Array<[string, string, unknown]> = [
     ["GET", "/api/admin/training/patterns", null],
     ["GET", "/api/admin/training/patterns/pat-1", null],
@@ -173,21 +173,22 @@ describe("Slice 4 session gating — 401 without auth, 401 for non-admin session
     ["POST", "/api/admin/training/memories/1/resync", {}],
     ["GET", "/api/admin/training/runs", null],
   ];
-  it.each(routes)("unauthenticated %s %s -> 401", async (method, path, body) => {
+  it.each(routes)("unauthenticated %s %s -> 404", async (method, path, body) => {
     const db = new FakeD1();
     await seedTenant(db);
     const res = await callHub(db, method, path, body);
-    expect(res.status).toBe(401);
-    expect(res.body.error).toBe("unauthorized");
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("not_found");
   });
-  it("non-admin session -> 401 on the patterns list", async () => {
+  it("non-admin session -> 404 on the patterns list", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     const token = await seedAdminSession(db, "someone-else@example.com", 0);
     const res = await callHub(db, "GET", "/api/admin/training/patterns", null, {
       cookie: `lic_session=${token}`,
     });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("not_found");
   });
   it("x-admin-token still works on the patterns list", async () => {
     const db = new FakeD1();

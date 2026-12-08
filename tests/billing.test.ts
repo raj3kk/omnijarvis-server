@@ -379,10 +379,10 @@ describe("UTR submit + approve/reject (T-U1–T-U5)", () => {
     expect(trace?.kind).toBe("billing_approve_noop");
   });
 
-  it("approve/reject need admin token (401); unknown payment → 404", async () => {
+  it("approve/reject need admin auth (404 not_found hub v43); unknown payment → 404", async () => {
     const db = new FakeD1();
     await seedTenant(db, "t-1", "free", 1);
-    expect((await call(db, "POST", "/api/billing/admin/approve", { payment_id: "pay-x" })).status).toBe(401);
+    expect((await call(db, "POST", "/api/billing/admin/approve", { payment_id: "pay-x" })).status).toBe(404);
     expect((await callAdmin(db, "POST", "/api/billing/admin/approve", { payment_id: "pay-x" })).status).toBe(404);
     expect((await callAdmin(db, "POST", "/api/billing/admin/reject", { payment_id: "pay-x", reason: "r" })).status).toBe(404);
   });
@@ -620,7 +620,7 @@ describe("status + warnings + isolation (T-C12, T-I1/I2/I5)", () => {
     expect(first.utr).toBe("400000000031");
     expect(first.owner_email).toBe("t-1@example.com");
     expect(first.amount_paise).toBe(99900);
-    expect((await call(db, "GET", "/api/billing/admin/pending")).status).toBe(401);
+    expect((await call(db, "GET", "/api/billing/admin/pending")).status).toBe(404);
   });
 });
 

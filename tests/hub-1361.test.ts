@@ -327,18 +327,22 @@ describe("HUB-13: admin 401s carry a detail naming the required auth", () => {
     expect(probe.body.error).toBe("unauthorized");
     expect(probe.body.detail).toBe("Requires x-admin-token (admin token)");
 
+    // Hub v43: panel APIs no longer 401 with a detail naming the admin
+    // session — a caller without the owner session gets a bare 404
+    // {"error":"not_found"}, the same shape as an unknown route, so
+    // nothing about the admin console leaks.
     const overview = await callHub(db, "GET", "/api/admin/overview");
-    expect(overview.status).toBe(401);
-    expect(overview.body.error).toBe("unauthorized");
-    expect(overview.body.detail).toBe("Requires an admin session — sign in on /admin");
+    expect(overview.status).toBe(404);
+    expect(overview.body.error).toBe("not_found");
+    expect(overview.body.detail).toBeUndefined();
 
     const keys = await callHub(db, "GET", "/api/admin/keys");
-    expect(keys.status).toBe(401);
-    expect(keys.body.detail).toBe("Requires an admin session — sign in on /admin");
+    expect(keys.status).toBe(404);
+    expect(keys.body.error).toBe("not_found");
 
     const keysGemini = await callHub(db, "POST", "/api/admin/keys/gemini", { gemini_key: "x" });
-    expect(keysGemini.status).toBe(401);
-    expect(keysGemini.body.detail).toBe("Requires an admin session — sign in on /admin");
+    expect(keysGemini.status).toBe(404);
+    expect(keysGemini.body.error).toBe("not_found");
 
     const fcm = await callHub(db, "POST", "/api/fcm/send", { tenant_id: "t-1", title: "x", body: "y" });
     expect(fcm.status).toBe(401);

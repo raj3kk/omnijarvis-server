@@ -113,15 +113,17 @@ function stubValidationFetch(ok: boolean): void {
 }
 
 describe("admin slice 6 — Groq key set endpoint", () => {
-  it("401 without auth; 401 for a non-admin session; 401 for x-admin-token alone (session-only)", async () => {
+  it("404 without auth; 404 for a non-admin session; 404 for x-admin-token alone (session-only) (hub v43)", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     const cookie = await ownerCookie(db);
     const noAuth = await callHub(db, "POST", "/api/admin/keys/groq", { groq_key: "gsk_x" });
-    expect(noAuth.status).toBe(401);
+    expect(noAuth.status).toBe(404);
+    expect(noAuth.body.error).toBe("not_found");
     const otherToken = await seedAdminSession(db, "someone@example.com", 0);
     const nonAdmin = await callHub(db, "POST", "/api/admin/keys/groq", { groq_key: "gsk_x" }, { cookie: `lic_session=${otherToken}` });
-    expect(nonAdmin.status).toBe(401);
+    expect(nonAdmin.status).toBe(404);
+    expect(nonAdmin.body.error).toBe("not_found");
     const tokenOnly = await callHub(
       db,
       "POST",
@@ -129,7 +131,8 @@ describe("admin slice 6 — Groq key set endpoint", () => {
       { groq_key: "gsk_x" },
       { headers: { "x-admin-token": "test-admin-token" } },
     );
-    expect(tokenOnly.status).toBe(401);
+    expect(tokenOnly.status).toBe(404);
+    expect(tokenOnly.body.error).toBe("not_found");
     expect(cookie).toContain("lic_session=");
   });
 
@@ -275,10 +278,10 @@ describe("admin slice 6 — version 29 (bumped by hub pairing-path fixes)", () =
     await seedTenant(db);
     const health = await callHub(db, "GET", "/health");
     expect(health.status).toBe(200);
-    expect(health.body.version).toBe("42");
+    expect(health.body.version).toBe("43");
     const cookie = await ownerCookie(db);
     const ov = await callHub(db, "GET", "/api/admin/overview", null, { cookie });
     expect(ov.status).toBe(200);
-    expect(ov.body.version).toBe("42");
+    expect(ov.body.version).toBe("43");
   });
 });

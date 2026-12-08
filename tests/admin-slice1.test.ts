@@ -147,7 +147,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Slice 1 session gating — 401 without auth, 401 for non-admin session", () => {
+describe("Slice 1 session gating — 404 not_found without auth, 404 for non-admin session (hub v43)", () => {
   it("every Slice 1 route rejects an unauthenticated caller", async () => {
     const db = new FakeD1();
     await seedTenant(db);
@@ -160,7 +160,7 @@ describe("Slice 1 session gating — 401 without auth, 401 for non-admin session
       "/api/admin/skills/pending",
     ];
     for (const p of gets) {
-      expect((await callHub(db, "GET", p)).status).toBe(401);
+      const r = await callHub(db, "GET", p); expect(r.status).toBe(404); expect(r.body.error).toBe("not_found");
     }
     const posts = [
       ["/api/billing/admin/approve", { payment_id: "pay-1" }],
@@ -171,22 +171,24 @@ describe("Slice 1 session gating — 401 without auth, 401 for non-admin session
       ["/api/skills/review", { skill_id: "s-1", decision: "rejected", reason: "x" }],
     ] as const;
     for (const [p, b] of posts) {
-      expect((await callHub(db, "POST", p, b)).status).toBe(401);
+      const r = await callHub(db, "POST", p, b); expect(r.status).toBe(404); expect(r.body.error).toBe("not_found");
     }
   });
 
-  it("a valid session for a non-admin email is still 401", async () => {
+  it("a valid session for a non-admin email is still 404", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     const token = await seedAdminSession(db, "someone@example.com", 0);
     const res = await callHub(db, "GET", "/api/billing/admin/pending", null, {
       cookie: `lic_session=${token}`,
     });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("not_found");
     const q = await callHub(db, "GET", "/api/admin/skills/pending", null, {
       cookie: `lic_session=${token}`,
     });
-    expect(q.status).toBe(401);
+    expect(q.status).toBe(404);
+    expect(q.body.error).toBe("not_found");
   });
 });
 

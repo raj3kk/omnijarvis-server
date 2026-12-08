@@ -118,28 +118,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Slice 3 session gating — 401 without auth, 401 for non-admin session", () => {
+describe("Slice 3 session gating — 404 not_found without auth, 404 for non-admin session (hub v43)", () => {
   const routes: Array<[string, string, unknown]> = [
     ["GET", "/api/admin/releases/list", null],
     ["GET", "/api/admin/releases/current", null],
     ["POST", "/api/admin/releases", createBody()],
     ["POST", "/api/admin/releases/rel-1.31.0/set-current", {}],
   ];
-  it.each(routes)("unauthenticated %s %s -> 401", async (method, path, body) => {
+  it.each(routes)("unauthenticated %s %s -> 404", async (method, path, body) => {
     const db = new FakeD1();
     await seedTenant(db);
     const res = await callHub(db, method, path, body);
-    expect(res.status).toBe(401);
-    expect(res.body.error).toBe("unauthorized");
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("not_found");
   });
-  it("non-admin session -> 401 on the list", async () => {
+  it("non-admin session -> 404 on the list", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     const token = await seedAdminSession(db, "someone-else@example.com", 0);
     const res = await callHub(db, "GET", "/api/admin/releases/list", null, {
       cookie: `lic_session=${token}`,
     });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("not_found");
   });
   it("x-admin-token still works on the list (machine callers)", async () => {
     const db = new FakeD1();
@@ -352,7 +353,7 @@ describe("Slice 3 set-current — exactly one current release", () => {
 });
 
 describe("Slice 3 /download + home chip read the registry (fallback = constants)", () => {
-  it("seeded registry -> /download shows 1.31.0 + its bullets + Hub v42", async () => {
+  it("seeded registry -> /download shows 1.31.0 + its bullets + Hub v43", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     await seedReleases(db);
@@ -363,8 +364,8 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).toContain("1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy");
     expect(page.text).toContain("Browser camera");
     expect(page.text).toContain("What changed in v1.31.0");
-    expect(page.text).toContain("Hub v42");
-    expect(page.text).toContain("The current hub version is v42.");
+    expect(page.text).toContain("Hub v43");
+    expect(page.text).toContain("The current hub version is v43.");
     expect(page.text).not.toContain("16.22 MiB");
   });
 
@@ -377,7 +378,7 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).toContain("17.14 MiB");
     expect(page.text).toContain("1g9Wlj11_QhGHYH4xRvRrnvhYYBJzvzsK");
     expect(page.text).toContain("Jarvis now does website login");
-    expect(page.text).toContain("The current hub version is v42.");
+    expect(page.text).toContain("The current hub version is v43.");
   });
 
   it("set-current flips /download: after publishing 1.32.0 the page shows it", async () => {

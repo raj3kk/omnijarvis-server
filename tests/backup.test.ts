@@ -404,11 +404,11 @@ describe("restoreTestBackup (dry-run)", () => {
 });
 
 describe("hub admin backup routes", () => {
-  it("backup without admin token -> 401; with admin token but no B2 env -> 503 b2_not_configured", async () => {
+  it("backup without admin token -> 404 not_found (hub v43); with admin token but no B2 env -> 503 b2_not_configured", async () => {
     const db = new FakeD1();
     await seedTenant(db, "t-1");
     const denied = await call(db, "POST", "/api/billing/admin/backup", { tenant_id: "t-1" }, { "x-internal-secret": "test-internal" });
-    expect(denied.status).toBe(401);
+    expect(denied.status).toBe(404);
     const res = await call(db, "POST", "/api/billing/admin/backup", { tenant_id: "t-1" });
     expect(res.status).toBe(503);
     expect(res.body.error).toBe("b2_not_configured");

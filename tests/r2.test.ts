@@ -142,14 +142,14 @@ async function signedListHeaders(key: DeviceKey, deviceId: string, payloadRaw: s
 // --- R2.3: /api/admin/train ---
 
 describe("R2.3 POST /api/admin/train", () => {
-  it("no admin token -> 401; unknown tenant -> 404; empty body -> 400", async () => {
+  it("no admin token -> 404 not_found (hub v43); unknown tenant -> 404; empty body -> 400", async () => {
     const db = new FakeD1();
     const master = await makeMasterKeyB64();
     await seedTenantWithKey(db, "t-1", master);
     stubFetch();
     const env = fakeEnv(db, { KEY_ENC_SECRET: master });
     const noAuth = await postJson(env, "/api/admin/train", { tenant_id: "t-1", instructions: [{ text: "x" }] }, {});
-    expect(noAuth.status).toBe(401);
+    expect(noAuth.status).toBe(404);
     const noTenant = await postJson(env, "/api/admin/train", { tenant_id: "ghost", instructions: [{ text: "x" }] }, ADMIN);
     expect(noTenant.status).toBe(404);
     const empty = await postJson(env, "/api/admin/train", { tenant_id: "t-1" }, ADMIN);

@@ -403,6 +403,35 @@ def main():
         print(f"Secret {name}: {'OK' if ok else 'FAILED: ' + json.dumps(r)[:300]}")
         if not ok:
             return 1
+    # 4a. Hub v43: Firebase service account (FCM test push). The JSON
+    # lives in .secrets/firebase-service-account.json — it is read here
+    # and set as a Worker secret. If the file is absent, WARN and skip:
+    # FCM stays not_configured, but the deploy must never block on it.
+    firebase_file = os.path.expanduser(
+        "~/workspace/omnijarvis-implementation/.secrets/firebase-service-account.json"
+    )
+    if os.path.exists(firebase_file):
+        with open(firebase_file, encoding="utf-8") as fh:
+            firebase_json = fh.read()
+        # Validate it parses + looks like a service account before sending.
+        try:
+            _fb = json.loads(firebase_json)
+            assert _fb.get("type") == "service_account" and _fb.get("private_key")
+        except Exception as e:
+            print(f"WARNING: {firebase_file} is not a valid service-account JSON ({e}) — FCM secret NOT set, deploy continues")
+            firebase_json = ""
+        if firebase_json:
+            r = cf_request(
+                "PUT",
+                f"/accounts/{CF_ACCOUNT_ID}/workers/scripts/{SCRIPT_NAME}/secrets",
+                data={"name": "FIREBASE_SERVICE_ACCOUNT_JSON", "text": firebase_json, "type": "secret_text"},
+            )
+            ok = bool(r.get("success"))
+            print(f"Secret FIREBASE_SERVICE_ACCOUNT_JSON: {'OK' if ok else 'FAILED: ' + json.dumps(r)[:300]}")
+            if not ok:
+                return 1
+    else:
+        print(f"WARNING: {firebase_file} not found — FIREBASE_SERVICE_ACCOUNT_JSON NOT set; FCM test push will report not_configured until it is added. Deploy continues.")
     # 4b. Delete stale Supabase secrets (D1 migration cleanup; 404 = gone).
     for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"):
         try:
