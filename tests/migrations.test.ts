@@ -1110,3 +1110,53 @@ describe("D1 migration 0030 (1.36.2 current: registry row + every older release 
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL32 = readFileSync(
+	new URL("../d1/migrations/0032_13615_release.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0032 (1.36.15 current: registry row + every older release to history)", () => {
+	it("flips every current row to history and inserts exactly one row (1.36.15 current)", () => {
+		// Like 0029/0030/0031, 0032 flips ALL current rows — 1.36.10 and
+		// any other history row that was ever marked current — so
+		// exactly one row stays current.
+		expect(SQL32).toContain("UPDATE releases SET is_current = 0 WHERE is_current = 1");
+		expect(SQL32.match(/INSERT INTO releases /g)).toHaveLength(1);
+		expect(SQL32).toContain("'rel-1.36.15', '1.36.15', '1.36.15-PRO', 97, 17976298, '17.14 MiB'");
+		expect(SQL32).toContain("'0b0d24f499ae0f673ea6d404298f569bd10a2a0676d96cbfc1a301896be6d9ec'");
+		expect(SQL32).toContain("'1g9Wlj11_QhGHYH4xRvRrnvhYYBJzvzsK'");
+		// Exactly one current row (1.36.15, created_at 2026-12-08 ~16:46 UTC).
+		expect(SQL32.match(/, 1, 17967/g)).toHaveLength(1);
+		expect(SQL32).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0032_13615_release.sql'",
+		);
+	});
+
+	it("changelog is the 1.36.11-1.36.15 APP_NOTES bullets (7)", () => {
+		const m = SQL32.match(/'rel-1\.36\.15'[\s\S]*?'(\[.*?\]', 1, 1796748402000)/);
+		expect(m).not.toBeNull();
+		const bullets = JSON.parse(m![1].slice(0, m![1].lastIndexOf("]") + 1)) as string[];
+		expect(bullets).toHaveLength(7);
+		for (const phrase of [
+			"Page-Data unified",
+			"Jarvis now does website login",
+			"No more task lock",
+			"SEE its own browser",
+			"speaks only the result",
+			"Skill use is shown",
+			"Usage access and Modify system settings fixed",
+		]) {
+			expect(bullets.join(" ")).toContain(phrase);
+		}
+		expect(bullets.join(" ")).not.toContain("Everything else unchanged");
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL32.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});
