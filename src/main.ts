@@ -47,7 +47,7 @@
  *   30 transcript entries, so the reviewer sees what the loop did.
  */
 import { getTenant, insertTrace, type D1Like } from "./db";
-import { listMemoriesByKind, loadApprovedPatterns } from "./memory";
+import { embedText, listMemoriesByKind, loadApprovedPatterns, searchMemoriesSemantic, type EmbedDeps, type QdrantEnv } from "./memory";
 import { loadRouterConfig, routeLlm } from "./router";
 import {
   createBranch,
@@ -93,6 +93,8 @@ export interface MainEnv extends GitHubEnv, RenderEnv {
   FOUNDER_GEMINI_KEY?: string;
   FOUNDER_GROQ_KEY?: string;
   ROUTER_CONFIG?: string;
+  QDRANT_URL?: string;
+  QDRANT_API_KEY?: string;
   FIREBASE_SERVICE_ACCOUNT_JSON?: string;
   nowMs?: () => number;
   idFn?: () => string;
@@ -673,19 +675,52 @@ const TOKEN_UNBLOCK_INSTRUCTIONS =
  * Admin rows outrank user rows; on a conflict the admin row wins and
  * the architect is told to say so. Content goes ONLY into the LLM
  * prompt — the transcript records counts, never content.
+ *
+ * Qdrant semantic recall (additive): when the caller passes `ask` +
+ * `embedDeps`, the job ask is embedded and searched Qdrant-first (D1
+ * fallback) across ALL kinds, top 5, deduped against the admin_training
+ * list. Without those opts the recall is exactly the old behaviour.
+ * Any semantic failure degrades to the base recall — never throws.
  */
 export interface MainRecall {
   patterns: Array<{ template: string; source: string }>;
   memories: Array<{ content: string; kind: string }>;
+  semantic: Array<{ content: string; kind: string }>;
+  semanticSource?: "qdrant" | "d1";
 }
 
-export async function loadMainRecall(db: D1Like, tenantId: string): Promise<MainRecall> {
+export interface MainRecallOpts {
+  ask?: string;
+  embedDeps?: EmbedDeps;
+  qdrantEnv?: QdrantEnv;
+  fetchFn?: typeof fetch;
+}
+
+export async function loadMainRecall(db: D1Like, tenantId: string, opts?: MainRecallOpts): Promise<MainRecall> {
   const patterns = await loadApprovedPatterns(db, 20);
   const memories = await listMemoriesByKind(db, tenantId, "admin_training", 10);
-  return {
+  const base: MainRecall = {
     patterns: patterns.map((p) => ({ template: p.template, source: p.source })),
     memories: memories.map((m) => ({ content: m.content, kind: m.kind })),
+    semantic: [],
   };
+  if (opts?.ask?.trim() && opts.embedDeps) {
+    try {
+      const emb = await embedText(opts.embedDeps, tenantId, opts.ask.trim(), `main-recall-${Date.now()}`);
+      if (emb.ok) {
+        const { hits, source } = await searchMemoriesSemantic(db, tenantId, emb.embedding, 5, {
+          qdrantEnv: opts.qdrantEnv ?? {},
+          fetchFn: opts.fetchFn,
+        });
+        const seen = new Set(memories.map((m) => m.id));
+        base.semantic = hits.filter((h) => !seen.has(h.id)).map((h) => ({ content: h.content, kind: h.kind }));
+        base.semanticSource = source;
+      }
+    } catch {
+      // Degrade to the base recall — a semantic failure never blocks the job.
+    }
+  }
+  return base;
 }
 
 export function formatMainRecall(recall: MainRecall): string {
@@ -699,6 +734,12 @@ export function formatMainRecall(recall: MainRecall): string {
   if (recall.memories.length > 0) {
     lines.push("Admin training memories:");
     for (const m of recall.memories) {
+      lines.push(`- ${m.content}`);
+    }
+  }
+  if (recall.semantic.length > 0) {
+    lines.push(`Relevant memories (semantic match, via ${recall.semanticSource ?? "d1"}):`);
+    for (const m of recall.semantic) {
       lines.push(`- ${m.content}`);
     }
   }
@@ -753,11 +794,20 @@ async function stepLocalize(env: MainEnv, job: MainJob): Promise<StepOutcome> {
   // failure never blocks the job (empty recall = plan without it).
   let recallBlock = "";
   try {
-    const recall = await loadMainRecall(env.DB, job.tenant_id);
+    const recall = await loadMainRecall(env.DB, job.tenant_id, {
+      ask: job.ask,
+      embedDeps: {
+        db: env.DB,
+        masterKeyB64: env.KEY_ENC_SECRET,
+        founderKey: env.FOUNDER_GEMINI_KEY,
+        config: loadRouterConfig(env),
+      },
+      qdrantEnv: env,
+    });
     const adminPatterns = recall.patterns.filter((p) => p.source === "admin").length;
     await appendTranscript(env.DB, job, {
       phase: "recall",
-      note: `recall loaded: ${recall.patterns.length} patterns (${adminPatterns} admin) + ${recall.memories.length} admin memories`,
+      note: `recall loaded: ${recall.patterns.length} patterns (${adminPatterns} admin) + ${recall.memories.length} admin memories + ${recall.semantic.length} semantic (${recall.semanticSource ?? "none"})`,
     });
     recallBlock = formatMainRecall(recall);
   } catch {
