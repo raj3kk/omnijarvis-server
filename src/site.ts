@@ -18,10 +18,10 @@ import type { ReleaseItem } from "./releases";
 /** Fallback release (pre-migration window only): the hardcoded
  * constants below. Once migration 0023 lands, /download + the home
  * chip read the current row from the releases registry instead. */
-export const APK_VERSION = "1.36.10";
-export const APK_SIZE = "17.13 MiB";
+export const APK_VERSION = "1.36.15";
+export const APK_SIZE = "17.14 MiB";
 export const APK_DOWNLOAD_URL =
-  "https://drive.google.com/uc?export=download&id=1BF0k2vUAbDQhzt-veEoaJvOilHe15mZa";
+  "https://drive.google.com/uc?export=download&id=1g9Wlj11_QhGHYH4xRvRrnvhYYBJzvzsK";
 
 /** HTML-escape for server-rendered user data (emails, masked keys). */
 export function esc(s: string): string {
@@ -139,7 +139,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v41</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v42</div></footer>
 </body></html>`;
 }
 
@@ -297,22 +297,18 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "41"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "42"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
   const fallbackBullets = [
-    "Self-talk loop fixed at the root — Jarvis no longer hears its own voice: the mic is suspended while Jarvis speaks, with a 500 ms tail gate (barge-in by voice is gone, tap the mic or STOP to interrupt)",
-    "Google sign-in now happens inside the app (native Google Sign-In SDK) — no Chrome redirect. Gmail inside the WebView still opens Custom Tabs per Google policy",
-    "Browser Data button — every page full structured JSON (links, forms, tables, text) in a readable tree. Shown only, never spoken",
-    "Startup crash fixed — the backstop worker no longer promotes itself to a foreground service (Android 14 blocks type-none)",
-    "New Work tab — active work with live status and done work with full remarks. Resume, restart, and instructions. Planner RESUME_TASK",
-    "Autonomous browser agent — sense, plan, act on any site in the background, silent about links. Only results, questions, or blockers are spoken",
-    "Skill install fixed — the stale tenant id that made every install fail with 403 is self-healed. Installed and Not-installed sections, filters, full skill detail",
-    "Health Connect and UPI helper executors — ask about sleep, steps, workouts. Spending from bank SMS. UPI pay opens your UPI app (Jarvis never pays, never asks for a PIN)",
-    "Chat export as an agent skill — say chat export karo PDF me and the file lands in the export card",
-    "Browser camera fix — photo upload now offers Camera or Files, even when the site does not ask for the camera",
-    "Two new skills (browser-cookies, chat-export) and the task-control manifest corrected — tasks survive app kill and can be resumed",
+    "Browser Page-Data unified — the Data dialog and the browser agent now read the same page shape, and the inspector Search results section works again. Chat export to Markdown lands as a real .md file",
+    "Jarvis now does website login, setup and forms itself in its own browser — it asks only for a password, OTP or a choice, once, then continues in the same tab. kro works like karo now",
+    "No more task lock — a new message gets an answer even while work runs in the background, and the restart previous work loop is capped. HUD stop really stops everything and says rok diya",
+    "Jarvis can now SEE its own browser without Accessibility — a screenshot on every step, with tap, swipe, copy and paste from the background. Vision is Gemini-only",
+    "Jarvis speaks only the result — no more soch raha hoon on every turn, the thinking shows on the card instead. A promised check speaks its result when it finishes, by itself",
+    "Skill use is shown — every progress line names its skill (Skill: <name>), and unfinished browser tasks resume by themselves after a Force Stop",
+    "Usage access and Modify system settings fixed — the app now declares both permissions, so the Shizuku grant lands. Permissions are 28 now, with no new runtime prompt",
   ];
   const bullets = release && release.changelog.length > 0 ? release.changelog : fallbackBullets;
   return siteShell(

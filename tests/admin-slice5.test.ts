@@ -455,7 +455,7 @@ describe("GET /api/admin/diagnostics", () => {
     const res = await callHub(db, "GET", "/api/admin/diagnostics", null, { cookie });
     expect(res.status).toBe(200);
     const d = res.body.diagnostics as Record<string, Record<string, unknown>>;
-    expect(d.version).toBe("41");
+    expect(d.version).toBe("42");
     expect(d.cron.last_tick_source).toBe("cf-cron");
     expect(d.cron.cadence_s).toBe(300);
     expect(d.cron.ticks_last_hour).toBe(2);
