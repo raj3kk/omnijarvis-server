@@ -192,9 +192,10 @@ describe("R4.1 pairing auto-flow", () => {
     expect(row).toBeNull();
   });
 
-  it("valid licence -> paired, device row, tenant derived; re-pair idempotent", async () => {
+  it("valid licence -> paired, device row, licence's REAL tenant; re-pair idempotent", async () => {
     const db = new FakeD1();
     await seedLicence(db, "JARVIS-AAAA-BBBB-CCCC-DDDD", "owner@example.com");
+    await seedTenant(db, "lic-test-r4-free", "free", "owner@example.com");
     const key = await genDeviceKey();
     const res = await callHub(db, "POST", "/api/pairing/auto", {
       licence_key: "JARVIS-AAAA-BBBB-CCCC-DDDD",
@@ -205,8 +206,7 @@ describe("R4.1 pairing auto-flow", () => {
     expect(res.body.ok).toBe(true);
     expect(res.body.paired).toBe(true);
     expect(res.body.device_id).toBe("dev-auto-1");
-    expect(typeof res.body.tenant_id).toBe("string");
-    expect(res.body.tenant_id.startsWith("lic-")).toBe(true);
+    expect(res.body.tenant_id).toBe("lic-test-r4-free");
     const row = await db
       .prepare("SELECT device_id, tenant_id FROM devices WHERE device_id = ?")
       .bind("dev-auto-1")
@@ -222,9 +222,10 @@ describe("R4.1 pairing auto-flow", () => {
     expect(again.body.paired).toBe(true);
   });
 
-  it("free derived tenant: second device, same licence -> 409 device_mismatch (HUB-9: licence is bound to device 1; release first)", async () => {
+  it("free real tenant: second device, same licence -> 409 device_mismatch (HUB-9: licence is bound to device 1; release first)", async () => {
     const db = new FakeD1();
     await seedLicence(db, "JARVIS-AAAA-BBBB-CCCC-DDDD", "owner@example.com");
+    await seedTenant(db, "lic-test-r4-free", "free", "owner@example.com");
     const k1 = await genDeviceKey();
     const k2 = await genDeviceKey();
     const r1 = await callHub(db, "POST", "/api/pairing/auto", {

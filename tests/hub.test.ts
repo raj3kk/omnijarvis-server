@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import hubWorker, { handleRequest, observe, route, type Env } from "../src/hub";
 import { FakeD1 } from "./fake-d1";
-import { deriveSixDigit, deriveTenantId } from "../src/pairing";
+import { deriveSixDigit } from "../src/pairing";
 import { genHubKey } from "./helpers";
 
 function fakeEnv(db: FakeD1, overrides: Partial<Env> = {}): Env {
@@ -24,6 +24,15 @@ async function seedLicence(db: FakeD1, key: string, status = "active") {
   await db
     .prepare("INSERT INTO licences (key, user_id, device_id, status, created_at) VALUES (?, ?, NULL, ?, ?)")
     .bind(key, "owner@example.com", status, Date.now())
+    .run();
+}
+
+async function seedTenant(db: FakeD1, id: string, ownerEmail = "owner@example.com", plan = "pro") {
+  await db
+    .prepare(
+      "INSERT INTO tenants (id, owner_email, plan_tier, billing_mode, gemini_key_enc, pii_consent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(id, ownerEmail, plan, "byok", null, 0, Date.now())
     .run();
 }
 
@@ -52,6 +61,7 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
   it("pairing init: active licence -> 200 token+code", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1");
+    await seedTenant(db, "t-1");
     const res = await handleRequest(
       new Request("https://hub/api/pairing/init", {
         method: "POST",
@@ -67,9 +77,10 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
     expect(body.code).toBe(await deriveSixDigit(String(body.token)));
   });
 
-  it("pairing init: no tenant_id -> 200, derived lic- tenant (2b-1)", async () => {
+  it("pairing init: no tenant_id -> 200, licence's REAL tenant (never a derived label)", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1");
+    await seedTenant(db, "tenant-real");
     const res = await handleRequest(
       new Request("https://hub/api/pairing/init", {
         method: "POST",
@@ -84,13 +95,29 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
       .prepare("SELECT tenant_id FROM pairing_tokens WHERE token = ?")
       .bind(String(body.token))
       .first<{ tenant_id: string }>();
-    expect(row?.tenant_id).toBe(await deriveTenantId("L-1"));
-    expect(row?.tenant_id.startsWith("lic-")).toBe(true);
+    expect(row?.tenant_id).toBe("tenant-real");
   });
 
-  it("pairing init: supplied tenant_id is kept (2b-1)", async () => {
+  it("pairing init: no tenant row for the licence owner -> 404 tenant_not_found", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1");
+    const res = await handleRequest(
+      new Request("https://hub/api/pairing/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device_id: "dev-1", licence_key: "L-1" }),
+      }),
+      fakeEnv(db),
+    );
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.error).toBe("tenant_not_found");
+  });
+
+  it("pairing init: supplied EXISTING tenant_id is kept", async () => {
+    const db = new FakeD1();
+    await seedLicence(db, "L-1");
+    await seedTenant(db, "t-9");
     const res = await handleRequest(
       new Request("https://hub/api/pairing/init", {
         method: "POST",
@@ -106,6 +133,23 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
       .bind(String(body.token))
       .first<{ tenant_id: string }>();
     expect(row?.tenant_id).toBe("t-9");
+  });
+
+  it("pairing init: supplied bogus tenant_id -> 404 tenant_not_found", async () => {
+    const db = new FakeD1();
+    await seedLicence(db, "L-1");
+    await seedTenant(db, "tenant-real");
+    const res = await handleRequest(
+      new Request("https://hub/api/pairing/init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device_id: "dev-1", tenant_id: "lic-nope", licence_key: "L-1" }),
+      }),
+      fakeEnv(db),
+    );
+    expect(res.status).toBe(404);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.error).toBe("tenant_not_found");
   });
 
   it("pairing init: revoked licence -> 403 licence_revoked (HUB-8, distinct from unknown)", async () => {
@@ -140,6 +184,7 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
   it("pairing register: token one-time (second use 403)", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1");
+    await seedTenant(db, "t-1");
     const env = fakeEnv(db);
     const init = await handleRequest(
       new Request("https://hub/api/pairing/init", {
@@ -175,6 +220,7 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
   it("pairing register: returns hub_public_key + key_id (M-4 §4.5)", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1");
+    await seedTenant(db, "t-1");
     const hubKey = await genHubKey();
     const env = fakeEnv(db, { HUB_SIGN_SECRET: hubKey.privateKeyB64 });
     const init = await handleRequest(
@@ -205,6 +251,7 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
   it("pairing register: no HUB_SIGN_SECRET -> key fields omitted, still 200", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1");
+    await seedTenant(db, "t-1");
     const env = fakeEnv(db);
     const init = await handleRequest(
       new Request("https://hub/api/pairing/init", {

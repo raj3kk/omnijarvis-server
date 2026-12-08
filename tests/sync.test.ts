@@ -3,7 +3,7 @@ import { FakeD1 } from "./fake-d1";
 import { handleSync, type SyncRequest } from "../src/sync";
 import { registerDevice } from "../src/pairing";
 import { canonicalString } from "../src/crypto";
-import { genDeviceKey } from "./helpers";
+import { genDeviceKey, seedTenant } from "./helpers";
 
 async function signedSyncReq(
   key: Awaited<ReturnType<typeof genDeviceKey>>,
@@ -31,6 +31,7 @@ describe("sync proxy", () => {
   it("bad signature -> bad_signature", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "tenant-1", "tenant-1@example.com");
     await registerDevice(db, "dev-1", "tenant-1", key.publicKeyB64);
     const req = await signedSyncReq(key, "dev-1", "traces", [{ kind: "x", detail: {} }]);
     req.rows = [{ kind: "tampered", detail: {} }]; // rows changed after signing
@@ -42,6 +43,7 @@ describe("sync proxy", () => {
   it("stale timestamp -> stale_timestamp", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "tenant-1", "tenant-1@example.com");
     await registerDevice(db, "dev-1", "tenant-1", key.publicKeyB64);
     const req = await signedSyncReq(key, "dev-1", "traces", [{ kind: "x", detail: {} }]);
     req.ts = Date.now() - 10 * 60_000;
@@ -53,6 +55,7 @@ describe("sync proxy", () => {
   it("valid traces sync -> accepted + rows in D1", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "tenant-1", "tenant-1@example.com");
     await registerDevice(db, "dev-1", "tenant-1", key.publicKeyB64);
     const rows = [
       { kind: "step_result", detail: { ok: true } },
@@ -69,6 +72,7 @@ describe("sync proxy", () => {
   it("counters sync -> usage_counters increment across syncs", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "tenant-1", "tenant-1@example.com");
     await registerDevice(db, "dev-1", "tenant-1", key.publicKeyB64);
     const rows = [{ replies: 5, e2b_runs: 2 }];
     const req1 = await signedSyncReq(key, "dev-1", "counters", rows);

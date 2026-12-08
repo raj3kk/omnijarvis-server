@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handleRequest, type Env } from "../src/hub";
 import { FakeD1 } from "./fake-d1";
 import { bindLicenceDevice, checkLicenceKey, getDevice } from "../src/db";
-import { deriveTenantId } from "../src/pairing";
 import { canonicalString } from "../src/crypto";
 import { sortedJson } from "../src/docs";
 import { resetRateLimitFallback } from "../src/ratelimit";
@@ -51,11 +50,22 @@ async function callHub(
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
-async function seedLicence(db: FakeD1, key: string, status = "active", deviceId: string | null = null) {
+async function seedLicence(db: FakeD1, key: string, status = "active", deviceId: string | null = null, userId = "owner@example.com") {
   await db
     .prepare("INSERT INTO licences (key, user_id, device_id, status, created_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(key, "owner@example.com", deviceId, status, Date.now())
+    .bind(key, userId, deviceId, status, Date.now())
     .run();
+}
+
+/** Real tenant row for the licence owner (owner@example.com). */
+async function seedTenant(db: FakeD1, id = "tenant-owner", plan = "pro"): Promise<string> {
+  await db
+    .prepare(
+      "INSERT INTO tenants (id, owner_email, plan_tier, billing_mode, gemini_key_enc, pii_consent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(id, "owner@example.com", plan, "byok", null, 0, Date.now())
+    .run();
+  return id;
 }
 
 async function seedDevice(db: FakeD1, deviceId: string, tenantId: string, publicKey: string, enabled = 1) {
@@ -107,6 +117,7 @@ describe("pairing init (HUB-8/HUB-9)", () => {
   it("first-bind: unbound licence -> 200 and licences.device_id is now this device", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1", "active", null);
+    await seedTenant(db);
     const res = await callHub(db, "POST", "/api/pairing/init", { device_id: "dev-1", licence_key: "L-1" });
     expect(res.status).toBe(200);
     const lic = await db.prepare("SELECT device_id FROM licences WHERE key = ?").bind("L-1").first<{ device_id: string | null }>();
@@ -116,7 +127,7 @@ describe("pairing init (HUB-8/HUB-9)", () => {
   it("cap pre-check: Free cap full -> 403 device_limit at INIT (before the user types the code), licence stays unbound", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1", "active", null);
-    const tenant = await deriveTenantId("L-1");
+    const tenant = await seedTenant(db, "tenant-owner", "free");
     await seedDevice(db, "dev-other", tenant, "key-other", 1);
     const res = await callHub(db, "POST", "/api/pairing/init", { device_id: "dev-2", licence_key: "L-1" });
     expect(res.status).toBe(403);
@@ -128,11 +139,33 @@ describe("pairing init (HUB-8/HUB-9)", () => {
   it("already-paired device skips the cap check even when the cap is full", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1", "active", "dev-1");
-    const tenant = await deriveTenantId("L-1");
+    const tenant = await seedTenant(db, "tenant-owner", "free");
     await seedDevice(db, "dev-1", tenant, "key-1", 1);
     await seedDevice(db, "dev-other", tenant, "key-other", 1);
     const res = await callHub(db, "POST", "/api/pairing/init", { device_id: "dev-1", licence_key: "L-1" });
     expect(res.status).toBe(200);
+  });
+
+  it("licence with no tenant row -> 404 tenant_not_found at INIT (never a derived label)", async () => {
+    const db = new FakeD1();
+    await seedLicence(db, "L-1", "active", null, "ghost@example.com");
+    const res = await callHub(db, "POST", "/api/pairing/init", { device_id: "dev-1", licence_key: "L-1" });
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("tenant_not_found");
+    expect(await getDevice(db, "dev-1")).toBeNull();
+  });
+
+  it("supplied bogus tenant_id -> 404 tenant_not_found at INIT", async () => {
+    const db = new FakeD1();
+    await seedLicence(db, "L-1", "active", null);
+    await seedTenant(db);
+    const res = await callHub(db, "POST", "/api/pairing/init", {
+      device_id: "dev-1",
+      tenant_id: "lic-nonexistent",
+      licence_key: "L-1",
+    });
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("tenant_not_found");
   });
 
   it("revoked licence -> 403 licence_revoked (auto route too)", async () => {
@@ -188,7 +221,7 @@ describe("pairing register (HUB-2/HUB-7)", () => {
   it("re-pair of a disabled device -> 200 and the device is enabled again (HUB-2) + device_reenabled trace", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1", "active", "dev-1");
-    const tenant = await deriveTenantId("L-1");
+    const tenant = await seedTenant(db);
     await seedDevice(db, "dev-1", tenant, "key-v1", 0);
     const init = await callHub(db, "POST", "/api/pairing/init", { device_id: "dev-1", licence_key: "L-1" });
     expect(init.status).toBe(200);
@@ -201,6 +234,7 @@ describe("pairing register (HUB-2/HUB-7)", () => {
     const device = await getDevice(db, "dev-1");
     expect(device?.enabled).toBe(1);
     expect(device?.public_key).toBe("key-v2");
+    expect(device?.tenant_id).toBe(tenant);
     const trace = await db
       .prepare("SELECT kind FROM traces WHERE device_id = ? AND kind = ?")
       .bind("dev-1", "device_reenabled")
@@ -214,7 +248,7 @@ describe("pairing unpair (HUB-1)", () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1", "active", "dev-1");
     const key = await genDeviceKey();
-    const tenant = await deriveTenantId("L-1");
+    const tenant = await seedTenant(db);
     await seedDevice(db, "dev-1", tenant, key.publicKeyB64, 1);
     const body = { device_id: "dev-1" };
     const headers = await signedUnpairHeaders(key, "dev-1", body);
@@ -242,7 +276,7 @@ describe("pairing unpair (HUB-1)", () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1", "active", "dev-1");
     const key1 = await genDeviceKey();
-    const tenant = await deriveTenantId("L-1");
+    const tenant = await seedTenant(db);
     await seedDevice(db, "dev-1", tenant, key1.publicKeyB64, 1);
     const body = { device_id: "dev-1" };
     const headers = await signedUnpairHeaders(key1, "dev-1", body);

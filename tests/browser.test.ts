@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { handleRequest, type Env } from "../src/hub";
 import { FakeD1 } from "./fake-d1";
 import { registerDevice } from "../src/pairing";
-import { genDeviceKey } from "./helpers";
+import { genDeviceKey, seedTenant } from "./helpers";
 import {
   BANNED_AUTO_SOLVE_TYPES,
   CAPTCHA_ASSIST_TIMEOUT_MS,
@@ -43,6 +43,7 @@ function fakeEnv(db: FakeD1, overrides: Partial<Env> = {}): Env {
 
 async function seedDevice(db: FakeD1, deviceId = "dev-1", tenantId = "t-1") {
   const key = await genDeviceKey();
+  await seedTenant(db, tenantId, `${tenantId}@example.com`);
   await registerDevice(db, deviceId, tenantId, key.publicKeyB64);
 }
 

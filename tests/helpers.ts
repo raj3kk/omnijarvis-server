@@ -1,5 +1,16 @@
 /** Test helpers: real Ed25519 keypair (WebCrypto) + signing. */
 import { base64ToBytes, bytesToBase64 } from "../src/crypto";
+import type { FakeD1 } from "./fake-d1";
+
+/** Seed a real tenants row so registerDevice / pairing routes accept the tenant. */
+export async function seedTenant(db: FakeD1, id: string, ownerEmail: string, plan = "pro"): Promise<void> {
+  await db
+    .prepare(
+      "INSERT INTO tenants (id, owner_email, plan_tier, billing_mode, gemini_key_enc, pii_consent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(id, ownerEmail, plan, "byok", null, 0, Date.now())
+    .run();
+}
 
 export interface DeviceKey {
   publicKeyB64: string;
