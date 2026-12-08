@@ -526,6 +526,7 @@ describe("JarvisHub DO — R2.4 memory_push", () => {
   it("MEMORY_PUSH live socket -> raw event sent, NOT an EXECUTE_STEP, no content inside", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const { fakeWs } = await connectAndHello(hub, state, key);
@@ -551,6 +552,7 @@ describe("JarvisHub DO — R2.4 memory_push", () => {
   it("MEMORY_PUSH offline -> queued as __memory_push__ row, flushed RAW on HELLO", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const res = await dispatchMemoryPush(hub, "dev-1", pushEvent);

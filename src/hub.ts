@@ -136,7 +136,7 @@ export interface Env {
 const SERVICE = "omnijarvis-hub";
 const VERSION = "37"; // 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
-import { consumePairingToken, deriveSixDigit, deriveTenantId, issuePairingToken, registerDevice, unpairDevice } from "./pairing";
+import { consumePairingToken, deriveSixDigit, issuePairingToken, registerDevice, resolveTenantIdForLicence, unpairDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
 import { handleSync, type SyncRequest } from "./sync";
 import { constantTimeEqual, handleTick, nextCronRun, type DispatchStep } from "./cron";
@@ -1124,9 +1124,28 @@ export async function handleRequest(
           409,
         );
       }
-      // 2b-1: tenant_id is OPTIONAL — the app cannot know it (licences
-      // has no tenant_id). Derive a stable D1-local label when absent.
-      const resolvedTenantId = tenantId || (await deriveTenantId(licenceKey));
+      // Tenant resolution: the device must bind to the licence's REAL
+      // tenant — never a derived label (pairing.ts resolveTenantIdForLicence).
+      // An app-supplied tenant_id is used only when it exists in `tenants`;
+      // otherwise resolve via the licence's owner. No tenant row -> 404
+      // (fail loudly; a "paired" device with no tenant can never sync skills).
+      let resolvedTenantId: string;
+      if (tenantId) {
+        const supplied = await getTenant(env.DB, tenantId);
+        if (!supplied) {
+          return json({ error: "tenant_not_found", detail: "Tenant nahi mila — pairing check karo" }, 404);
+        }
+        resolvedTenantId = tenantId;
+      } else {
+        const resolved = await resolveTenantIdForLicence(env.DB, licenceKey);
+        if (!resolved) {
+          return json(
+            { error: "tenant_not_found", detail: "Is licence ke liye tenant nahi mila — pehle tenant banao" },
+            404,
+          );
+        }
+        resolvedTenantId = resolved;
+      }
       // HUB-9: cap pre-check at init — the user should not type the
       // 6-digit code only to hit device_limit at register. Mirrors the
       // register route's condition: an already-paired device (same
@@ -1184,9 +1203,17 @@ export async function handleRequest(
       if (consumed.row.device_id !== deviceId) {
         return json({ error: "token_invalid" }, 403);
       }
+      // The token's tenant must exist — a token issued before the
+      // real-tenant resolver (or with a stale tenant_id) must not register
+      // a device against a non-existent tenant.
+      const tokenTenant = await getTenant(env.DB, consumed.row.tenant_id);
+      if (!tokenTenant) {
+        return json({ error: "tenant_not_found", detail: "Tenant nahi mila — pairing check karo" }, 404);
+      }
       // Phase 4 — devices cap (T-C8/C9) + device-change velocity flag (T-A3).
-      // Derived `lic-` tenants have no tenants row — plan defaults to free.
-      // Re-register of an already-paired device never counts against the cap.
+      // The token tenant is verified to exist above, so the plan comes from
+      // the real tenant row. Re-register of an already-paired device never
+      // counts against the cap.
       const existingDevice = await getDevice(env.DB, deviceId);
       if (!existingDevice || existingDevice.tenant_id !== consumed.row.tenant_id) {
         const tenantRow = await getTenant(env.DB, consumed.row.tenant_id);
@@ -1213,7 +1240,10 @@ export async function handleRequest(
           });
         }
       }
-      await registerDevice(env.DB, deviceId, consumed.row.tenant_id, publicKey);
+      const registered = await registerDevice(env.DB, deviceId, consumed.row.tenant_id, publicKey);
+      if (!registered.ok) {
+        return json({ error: "tenant_not_found", detail: "Tenant nahi mila — pairing check karo" }, 404);
+      }
       // HUB-2: re-pair re-enables a disabled device (registerDevice
       // upsert) — trace it so an admin can see the re-enable.
       if (existingDevice && existingDevice.enabled === 0) {
@@ -1258,7 +1288,25 @@ export async function handleRequest(
           409,
         );
       }
-      const resolvedTenantId = tenantId || (await deriveTenantId(licenceKey));
+      // Tenant resolution: same as /api/pairing/init — the licence's REAL
+      // tenant, never a derived label; no tenant row -> 404.
+      let resolvedTenantId: string;
+      if (tenantId) {
+        const supplied = await getTenant(env.DB, tenantId);
+        if (!supplied) {
+          return json({ error: "tenant_not_found", detail: "Tenant nahi mila — pairing check karo" }, 404);
+        }
+        resolvedTenantId = tenantId;
+      } else {
+        const resolved = await resolveTenantIdForLicence(env.DB, licenceKey);
+        if (!resolved) {
+          return json(
+            { error: "tenant_not_found", detail: "Is licence ke liye tenant nahi mila — pehle tenant banao" },
+            404,
+          );
+        }
+        resolvedTenantId = resolved;
+      }
       const existingDevice = await getDevice(env.DB, deviceId);
       if (!existingDevice || existingDevice.tenant_id !== resolvedTenantId) {
         const tenantRow = await getTenant(env.DB, resolvedTenantId);
@@ -1283,7 +1331,10 @@ export async function handleRequest(
         }
         if (bound === "failed") return json({ error: "licence_bind_failed" }, 500);
       }
-      await registerDevice(env.DB, deviceId, resolvedTenantId, publicKey);
+      const registered = await registerDevice(env.DB, deviceId, resolvedTenantId, publicKey);
+      if (!registered.ok) {
+        return json({ error: "tenant_not_found", detail: "Tenant nahi mila — pairing check karo" }, 404);
+      }
       // HUB-2: re-pair re-enables a disabled device — trace it.
       if (existingDevice && existingDevice.enabled === 0) {
         await insertTrace(env.DB, resolvedTenantId, deviceId, "device_reenabled", { via: "auto" });

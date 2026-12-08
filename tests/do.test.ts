@@ -9,7 +9,7 @@ import { FakeDOState, FakeWebSocket } from "./fake-do";
 // are stubbed in tests/setup.ts (must run BEFORE this module's imports).
 import { registerDevice } from "../src/pairing";
 import { canonicalString, verifySignature } from "../src/crypto";
-import { genDeviceKey, genHubKey } from "./helpers";
+import { genDeviceKey, genHubKey, seedTenant } from "./helpers";
 
 function makeHub(db: FakeD1, hubSecret?: string) {
   const state = new FakeDOState(db);
@@ -101,6 +101,7 @@ describe("JarvisHub DO", () => {
   it("HELLO valid -> HELLO_ACK + session row", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     await hub.fetch(
@@ -124,6 +125,7 @@ describe("JarvisHub DO", () => {
   it("HELLO wrong device_id (routing guard) -> close 4401", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     await hub.fetch(
@@ -143,6 +145,7 @@ describe("JarvisHub DO", () => {
   it("HELLO replay (same nonce twice) -> second close 4401", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     await hub.fetch(
@@ -162,6 +165,7 @@ describe("JarvisHub DO", () => {
   it("HUB-3: re-pair with a new keypair on the SAME DO instance -> HELLO with the new key gets HELLO_ACK (old key 4401 bad_signature)", async () => {
     const db = new FakeD1();
     const key1 = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key1.publicKeyB64);
     const { hub, state } = makeHub(db);
     const { fakeWs } = await connectAndHello(hub, state, key1);
@@ -204,6 +208,7 @@ describe("JarvisHub DO", () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
     const otherKey = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     await hub.fetch(
@@ -223,6 +228,7 @@ describe("JarvisHub DO", () => {
   it("HUB-15: stale timestamp -> close 4401 'stale_timestamp'", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     await hub.fetch(
@@ -249,6 +255,7 @@ describe("JarvisHub DO", () => {
   it("HUB-15: disabled device (fresh DO, never cached) -> close 4401 'device_disabled'", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     await db.prepare("UPDATE devices SET enabled = ? WHERE device_id = ?").bind(0, "dev-1").run();
     const { hub, state } = makeHub(db);
@@ -269,6 +276,7 @@ describe("JarvisHub DO", () => {
   it("HUB-15: unknown device -> close 4401 'device_not_found'; wrong device_id -> 'device_mismatch'", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     // Unknown device: the fetch expects dev-ghost, so the routing guard
@@ -303,6 +311,7 @@ describe("JarvisHub DO", () => {
   it("STEP_RESULT valid -> ACK + trace row in D1", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     await hub.fetch(
@@ -336,6 +345,7 @@ describe("JarvisHub DO", () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
     const hubKey = await genHubKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db, hubKey.privateKeyB64);
     const { fakeWs } = await connectAndHello(hub, state, key);
@@ -374,6 +384,7 @@ describe("JarvisHub DO", () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
     const hubKey = await genHubKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db, hubKey.privateKeyB64);
     const { fakeWs } = await connectAndHello(hub, state, key);
@@ -400,6 +411,7 @@ describe("JarvisHub DO", () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
     const hubKey = await genHubKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db, hubKey.privateKeyB64);
     const res = await dispatchStep(hub, { kind: "OPEN_APP", target: "youtube" });
@@ -429,6 +441,7 @@ describe("JarvisHub DO", () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
     const hubKey = await genHubKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db, hubKey.privateKeyB64);
     const { fakeWs } = await connectAndHello(hub, state, key);
@@ -442,6 +455,7 @@ describe("JarvisHub DO", () => {
   it("HELLO_ACK without HUB_SIGN_SECRET -> key fields omitted (not faked)", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db); // no hub secret
     const { fakeWs } = await connectAndHello(hub, state, key);
@@ -455,6 +469,7 @@ describe("JarvisHub DO", () => {
   it("HUB_SIGN_SECRET missing -> live dispatch sends NOTHING + step_sign_failed trace", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db); // no hub secret
     const { fakeWs } = await connectAndHello(hub, state, key);
@@ -471,6 +486,7 @@ describe("JarvisHub DO", () => {
   it("HUB_SIGN_SECRET missing -> flush sends NOTHING, queued row stays", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db); // no hub secret
     await dispatchStep(hub, { kind: "OPEN_APP", target: "youtube" });
@@ -483,6 +499,7 @@ describe("JarvisHub DO", () => {
   it("STEP_RESULT 'Hub signature verify fail' -> step_rejected_bad_sig trace (job_id = step_id)", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db, (await genHubKey()).privateKeyB64);
     const { ws } = await connectAndHello(hub, state, key);
@@ -504,6 +521,7 @@ describe("JarvisHub DO", () => {
   it("STEP_RESULT normal ok -> no step_rejected_bad_sig trace", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db, (await genHubKey()).privateKeyB64);
     const { ws } = await connectAndHello(hub, state, key);
@@ -597,6 +615,7 @@ describe("JarvisHub DO — 3c captcha assist (D3 human-assist-first)", () => {
   it("CAPTCHA_ASSIST live socket -> raw event sent, NOT an EXECUTE_STEP", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const { fakeWs } = await connectAndHello(hub, state, key);
@@ -621,6 +640,7 @@ describe("JarvisHub DO — 3c captcha assist (D3 human-assist-first)", () => {
   it("CAPTCHA_ASSIST offline -> queued as marked row, flushed RAW on HELLO (C-T9)", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const res = await dispatchCaptchaAssist(hub, "dev-1", assistEvent);
@@ -655,6 +675,7 @@ describe("JarvisHub DO — 3c captcha assist (D3 human-assist-first)", () => {
   it("CAPTCHA_DETECTED signed -> task row awaiting_user + captcha_assist trace", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const { ws, fakeWs } = await connectAndHello(hub, state, key);
@@ -688,6 +709,7 @@ describe("JarvisHub DO — 3c captcha assist (D3 human-assist-first)", () => {
   it("CAPTCHA_DETECTED 4th time -> cap, task paused (C-T5, device path)", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const { ws } = await connectAndHello(hub, state, key);
@@ -719,6 +741,7 @@ describe("JarvisHub DO — 3c captcha assist (D3 human-assist-first)", () => {
   it("CAPTCHA_RESOLVED solved -> task running + trace solved:true (C-T3)", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const { ws } = await connectAndHello(hub, state, key);
@@ -753,6 +776,7 @@ describe("JarvisHub DO — 3c captcha assist (D3 human-assist-first)", () => {
   it("CAPTCHA_RESOLVED with a solution field -> solution NEVER traced/stored (C-T8)", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const { ws } = await connectAndHello(hub, state, key);
@@ -794,6 +818,7 @@ describe("JarvisHub DO — 3c captcha assist (D3 human-assist-first)", () => {
   it("CAPTCHA_RESOLVED timeout -> task paused, never failed (C-T2)", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const { ws } = await connectAndHello(hub, state, key);
@@ -823,6 +848,7 @@ describe("JarvisHub DO — 3c captcha assist (D3 human-assist-first)", () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
     const otherKey = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const { ws, fakeWs } = await connectAndHello(hub, state, key);

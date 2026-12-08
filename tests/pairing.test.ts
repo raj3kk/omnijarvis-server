@@ -5,9 +5,26 @@ import {
   deriveSixDigit,
   issuePairingToken,
   registerDevice,
+  resolveTenantIdForLicence,
   unpairDevice,
 } from "../src/pairing";
 import { getDevice } from "../src/db";
+
+async function seedTenant(db: FakeD1, id: string, ownerEmail: string, plan = "pro"): Promise<void> {
+  await db
+    .prepare(
+      "INSERT INTO tenants (id, owner_email, plan_tier, billing_mode, gemini_key_enc, pii_consent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(id, ownerEmail, plan, "byok", null, 0, Date.now())
+    .run();
+}
+
+async function seedLicence(db: FakeD1, key: string, userId: string): Promise<void> {
+  await db
+    .prepare("INSERT INTO licences (key, user_id, device_id, status, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(key, userId, null, "active", Date.now())
+    .run();
+}
 
 describe("pairing", () => {
   it("deriveSixDigit: deterministic, 6 digits", async () => {
@@ -42,10 +59,30 @@ describe("pairing", () => {
     expect(await consumePairingToken(db, "nope")).toEqual({ ok: false, reason: "missing" });
   });
 
+  it("resolveTenantIdForLicence: licence owner -> real tenant; no tenant -> null; unknown licence -> null", async () => {
+    const db = new FakeD1();
+    await seedTenant(db, "tenant-real", "owner@example.com", "pro");
+    await seedLicence(db, "L-1", "owner@example.com");
+    await seedLicence(db, "L-2", "ghost@example.com");
+    expect(await resolveTenantIdForLicence(db, "L-1")).toBe("tenant-real");
+    expect(await resolveTenantIdForLicence(db, "L-2")).toBeNull();
+    expect(await resolveTenantIdForLicence(db, "L-NOPE")).toBeNull();
+  });
+
+  it("registerDevice guard: bogus tenant -> tenant_not_found, no row inserted", async () => {
+    const db = new FakeD1();
+    expect(await registerDevice(db, "dev-1", "lic-nonexistent", "key-v1")).toEqual({
+      ok: false,
+      reason: "tenant_not_found",
+    });
+    expect(await getDevice(db, "dev-1")).toBeNull();
+  });
+
   it("registerDevice: upsert updates public key, single row", async () => {
     const db = new FakeD1();
-    await registerDevice(db, "dev-1", "tenant-1", "key-v1");
-    await registerDevice(db, "dev-1", "tenant-1", "key-v2");
+    await seedTenant(db, "tenant-1", "owner@example.com");
+    expect(await registerDevice(db, "dev-1", "tenant-1", "key-v1")).toEqual({ ok: true });
+    expect(await registerDevice(db, "dev-1", "tenant-1", "key-v2")).toEqual({ ok: true });
     const device = await getDevice(db, "dev-1");
     expect(device?.public_key).toBe("key-v2");
     expect(device?.tenant_id).toBe("tenant-1");
@@ -53,9 +90,20 @@ describe("pairing", () => {
     expect(all.results.length).toBe(1);
   });
 
+  it("registerDevice: re-pair updates tenant_id (heals a stale binding)", async () => {
+    const db = new FakeD1();
+    await seedTenant(db, "tenant-old", "old@example.com");
+    await seedTenant(db, "tenant-new", "new@example.com");
+    expect(await registerDevice(db, "dev-1", "tenant-old", "key-v1")).toEqual({ ok: true });
+    expect((await getDevice(db, "dev-1"))?.tenant_id).toBe("tenant-old");
+    expect(await registerDevice(db, "dev-1", "tenant-new", "key-v2")).toEqual({ ok: true });
+    expect((await getDevice(db, "dev-1"))?.tenant_id).toBe("tenant-new");
+  });
+
   it("registerDevice: re-pair re-enables a disabled device (HUB-2)", async () => {
     const db = new FakeD1();
-    await registerDevice(db, "dev-1", "tenant-1", "key-v1");
+    await seedTenant(db, "tenant-1", "owner@example.com");
+    expect(await registerDevice(db, "dev-1", "tenant-1", "key-v1")).toEqual({ ok: true });
     await db.prepare("UPDATE devices SET enabled = ? WHERE device_id = ?").bind(0, "dev-1").run();
     expect((await getDevice(db, "dev-1"))?.enabled).toBe(0);
     await registerDevice(db, "dev-1", "tenant-1", "key-v2");
@@ -72,7 +120,8 @@ describe("pairing", () => {
       .prepare("INSERT INTO licences (key, user_id, device_id, status, created_at) VALUES (?, ?, ?, ?, ?)")
       .bind("L-1", "owner@example.com", "dev-1", "active", Date.now())
       .run();
-    await registerDevice(db, "dev-1", "tenant-1", "key-v1");
+    await seedTenant(db, "tenant-1", "owner@example.com");
+    expect(await registerDevice(db, "dev-1", "tenant-1", "key-v1")).toEqual({ ok: true });
     const freed = await unpairDevice(db, "dev-1");
     expect(freed).toEqual({ deviceDisabled: true, licenceUnbound: true });
     expect((await getDevice(db, "dev-1"))?.enabled).toBe(0);

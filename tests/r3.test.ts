@@ -17,7 +17,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { FakeD1 } from "./fake-d1";
 import { FakeDOState, type FakeWebSocket } from "./fake-do";
 import { JarvisHub } from "../src/do/JarvisHub";
-import { genDeviceKey, type DeviceKey } from "./helpers";
+import { genDeviceKey, seedTenant, type DeviceKey } from "./helpers";
 import { handleRequest, type Env } from "../src/hub";
 import { canonicalString, bytesToBase64 } from "../src/crypto";
 import { sortedJson } from "../src/docs";
@@ -133,6 +133,7 @@ describe("JarvisHub DO — R3.1 live_screen dispatch", () => {
   it("LIVE_SCREEN live socket -> raw event sent, NOT an EXECUTE_STEP, no pixels inside", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const { fakeWs } = await connectAndHello(hub, state, key);
@@ -150,6 +151,7 @@ describe("JarvisHub DO — R3.1 live_screen dispatch", () => {
   it("LIVE_SCREEN wrong secret -> 401; bad event type -> 400; device_mismatch -> 400", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const wrong = await dispatchLiveScreen(hub, "dev-1", liveEvent, "wrong");
@@ -164,6 +166,7 @@ describe("JarvisHub DO — R3.1 live_screen dispatch", () => {
   it("LIVE_SCREEN offline -> queued as __live_screen__ row, flushed RAW on HELLO", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const res = await dispatchLiveScreen(hub, "dev-1", liveEvent);
@@ -186,6 +189,7 @@ describe("JarvisHub DO — R3.1 LIVE_SCREEN WS forward", () => {
   it("signed LIVE_SCREEN from the phone reaches the OTHER socket, never echoes to the sender", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const phone = await connectAndHello(hub, state, key);
@@ -209,6 +213,7 @@ describe("JarvisHub DO — R3.1 LIVE_SCREEN WS forward", () => {
   it("sensitive screen kind (banking) is dropped at the DO — viewer gets nothing", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const phone = await connectAndHello(hub, state, key);
@@ -223,6 +228,7 @@ describe("JarvisHub DO — R3.1 LIVE_SCREEN WS forward", () => {
   it("LIVE_SCREEN with no text is dropped silently; session stays open", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const phone = await connectAndHello(hub, state, key);
@@ -236,6 +242,7 @@ describe("JarvisHub DO — R3.1 LIVE_SCREEN WS forward", () => {
   it("unknown WS type still closes the socket (regression guard for the LIVE_SCREEN allow-list)", async () => {
     const db = new FakeD1();
     const key = await genDeviceKey();
+    await seedTenant(db, "t-1", "t-1@example.com");
     await registerDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const { hub, state } = makeHub(db);
     const { ws, fakeWs } = await connectAndHello(hub, state, key);
