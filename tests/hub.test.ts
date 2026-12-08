@@ -276,11 +276,11 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
     expect(body.key_id).toBeUndefined();
   });
 
-  it("GET /health -> version 29 (hub pairing-path fixes: HUB-1/2/3/7/8/9/15)", async () => {
+  it("GET /health -> version 38 (hub v38 admin/licence/buy fixes)", async () => {
     // The version contract moved to /health when / became the landing
     // page (professional site) — /health stays the JSON status endpoint.
     const body = (await route("/health").json()) as Record<string, unknown>;
-    expect(body.version).toBe("37");
+    expect(body.version).toBe("38");
   });
 
   it("GET / -> landing HTML (professional site)", async () => {

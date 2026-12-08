@@ -215,6 +215,20 @@ export async function getTenant(db: D1Like, tenantId: string): Promise<TenantRow
   return row;
 }
 
+/** Tenant lookup by owner email (hub v38, web buy flow): the licence-web
+ * session carries only the email, and tenants.owner_email is UNIQUE, so
+ * the web subscribe/UTR routes resolve the tenant through it instead of
+ * the device-authenticated path. */
+export async function getTenantByEmail(db: D1Like, email: string): Promise<TenantRow | null> {
+  const row = await db
+    .prepare(
+      "SELECT id, owner_email, plan_tier, billing_mode, gemini_key_enc, groq_key_enc, pii_consent, email_verified, pending_downgrade_tier FROM tenants WHERE owner_email = ?",
+    )
+    .bind(email.trim().toLowerCase())
+    .first<TenantRow>();
+  return row;
+}
+
 export interface DueJob {
   id: string;
   tenant_id: string;
