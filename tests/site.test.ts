@@ -156,7 +156,7 @@ describe("download + landing read the releases registry (Slice 3)", () => {
     const html = downloadPage();
     expect(html).toContain("1.36.10");
     expect(html).toContain("17.13 MiB");
-    expect(html).toContain("The current hub version is v40.");
+    expect(html).toContain("The current hub version is v41.");
     expect(landingPage()).toContain("App v1.36.10 · 17.13 MiB");
   });
 });
