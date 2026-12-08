@@ -1,0 +1,1 @@
+{"properties":{"format":{"description":"Export format","enum":["pdf","text","json"],"type":"string"},"scope":{"description":"Current section only, or the whole chat","enum":["current","all"],"type":"string"}},"required":["format"],"type":"object"}

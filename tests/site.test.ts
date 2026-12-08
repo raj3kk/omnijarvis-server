@@ -50,10 +50,10 @@ describe("public site pages (site.ts)", () => {
 
   it("download: APK version + size + install-over rule", () => {
     const html = downloadPage();
-    expect(html).toContain("1.36.2");
-    expect(html).toContain("16.74 MiB");
-    expect(html).toContain("1kGd8e3XHRoBxpX1FHnRSvQCKT9_gqS_2");
-    expect(html).toContain("Cookies permanent");
+    expect(html).toContain("1.36.10");
+    expect(html).toContain("17.13 MiB");
+    expect(html).toContain("1BF0k2vUAbDQhzt-veEoaJvOilHe15mZa");
+    expect(html).toContain("Self-talk loop fixed");
     expect(html).toContain("Never uninstall");
     expect(html).toContain("drive.google.com");
   });
@@ -61,29 +61,29 @@ describe("public site pages (site.ts)", () => {
   it("landing: skills library + chat sections on the home page", () => {
     const html = landingPage();
     expect(html).toContain("Skills library");
-    expect(html).toContain("48 skills");
+    expect(html).toContain("50 skills");
     expect(html).toContain("Chat sections");
     expect(html).toContain("5 live tabs");
-    expect(html).toContain("full skill library (48 skills)");
+    expect(html).toContain("full skill library (50 skills)");
   });
 
   it("docs: skills + chat sections + browser tabs/cookies + troubleshooting", () => {
     const html = docsPage();
     expect(html).toContain("Skills");
-    expect(html).toContain("48 skills");
+    expect(html).toContain("50 skills");
     expect(html).toContain("Chat sections");
     expect(html).toContain("5 live tabs");
     expect(html).toContain("Cookies button");
     expect(html).toContain("Skills don’t show");
     expect(html).toContain("replies to its own voice");
-    expect(html).toContain("about 16.7 MB");
+    expect(html).toContain("about 17.1 MB");
   });
 
   it("pricing: buy buttons + full skill library on the Pro card", () => {
     const html = pricingPage();
     expect(html).toContain("Buy Pro");
     expect(html).toContain("Buy Business");
-    expect(html).toContain("full skill library (48 skills)");
+    expect(html).toContain("full skill library (50 skills)");
   });
 
   it("legal: privacy (DPDP wipe + grievance placeholder) / terms / refund (UPI)", () => {
@@ -152,11 +152,11 @@ describe("download + landing read the releases registry (Slice 3)", () => {
     expect(landingPage(release)).toContain("App v1.31.0 · 16.30 MiB");
   });
 
-  it("downloadPage() with no release still falls back to the 1.36.2 constants", () => {
+  it("downloadPage() with no release still falls back to the 1.36.10 constants", () => {
     const html = downloadPage();
-    expect(html).toContain("1.36.2");
-    expect(html).toContain("16.74 MiB");
-    expect(html).toContain("The current hub version is v39.");
-    expect(landingPage()).toContain("App v1.36.2 · 16.74 MiB");
+    expect(html).toContain("1.36.10");
+    expect(html).toContain("17.13 MiB");
+    expect(html).toContain("The current hub version is v40.");
+    expect(landingPage()).toContain("App v1.36.10 · 17.13 MiB");
   });
 });

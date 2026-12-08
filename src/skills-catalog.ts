@@ -88,11 +88,13 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 48 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 50 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
- * history, background).
+ * history, background) and 2 follow-up skills (migration 0031:
+ * browser-cookies, chat-export — the app executors landed in 1.36.8
+ * and 1.36.10).
  * Every manifest is a REAL Anthropic-normal-form v1 manifest: name,
  * description, version, trigger, steps (single follow-skill-instructions
  * pointer), allowed_tools, instructions (the playbook body), args (the
@@ -102,10 +104,10 @@ export function seedCreatedAt(index: number): number {
  * recognition). Where Jarvis cannot do something (WhatsApp/SMS,
  * auto-purchase, live Places API), the instructions say so plainly.
  *
- * Tier split: Free sees 14 (the daily drivers — email, scheduling,
+ * Tier split: Free sees 15 (the daily drivers — email, scheduling,
  * web research, reminders, morning briefing, FormMitra, health, tutor,
  * routines, trained memory, voice control, phone health, task control,
- * hub setup) and may install 1 of them; the other 34 are Pro, i.e.
+ * hub setup, chat export) and may install 1 of them; the other 35 are Pro, i.e.
  * the library is the Pro selling point per the locked pricing.
  */
 export const STARTER_SKILLS: StarterSkill[] = [
@@ -1474,31 +1476,31 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-task-control",
 		name: "task-control",
 		description:
-			"Check the status of Jarvis's running plans and long LOOP tasks, and stop one on request. Use when the user asks where his work stands or wants a task stopped.",
+			"Check the status of Jarvis's running plans and long LOOP tasks, resume one, or stop one on request. Use when the user asks where his work stands, wants a task resumed, or wants a task stopped.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "task-control",
 			description:
-			"Check the status of Jarvis's running plans and long LOOP tasks, and stop one on request. Use when the user asks where his work stands or wants a task stopped.",
+			"Check the status of Jarvis's running plans and long LOOP tasks, resume one, or stop one on request. Use when the user asks where his work stands, wants a task resumed, or wants a task stopped.",
 			version: "1.0.0",
 			trigger: "task-control",
 			steps: [{ action: "follow-skill-instructions" }],
-			allowed_tools: ["plans-list", "plans-cancel"],
+			allowed_tools: ["plans-list", "plans-cancel", "plans-resume"],
 			instructions:
-			"# Task Control (Plans + LOOP Tasks)\n\nUse this skill when the user asks \"mera kaam kahan tak pahuncha?\", \"task khatam hua?\", \"kaam roko\", or wants the status of a running plan or long LOOP task.\n\n## Steps\n\n1. List the current plans and LOOP tasks with their goal, their current step, and their state (running, waiting for approval, parked, failed, or done).\n2. For a status question, report the goal, the last completed step, and what is happening now. Never claim a task is done unless its DONE evidence exists.\n3. For a stop request, confirm which task to stop, then cancel it and report that it stopped and which step it stopped on.\n4. If a task is waiting for the user's approval, say exactly what it is waiting for instead of reporting it as stuck.\n5. If a task failed, report the exact failure and the step it failed on. Never hide a failure behind \"almost done\".\n\n## Limits\n\n- Only one plan runs at a time today. A new command can overwrite the old plan, so always name the task when reporting status.\n- LOOP tasks do not survive the app being killed: there is no persisted record, so a killed LOOP task cannot be resumed or reported. Say so honestly when the user asks about a task that died with the app.\n- Stopping a task is final for that run. A stopped task does not resume on its own; the user must start it again.\n- Cancelling needs confirmation, because work in progress is lost.",
+			"# Task Control (Plans + LOOP Tasks)\n\nUse this skill when the user asks \"mera kaam kahan tak pahuncha?\", \"task khatam hua?\", \"kaam roko\", \"kaam dobara shuru karo\", or wants the status of a running plan or long LOOP task.\n\n## Steps\n\n1. List the current plans and LOOP tasks with their goal, their current step, and their state (running, waiting for approval, parked, failed, or done).\n2. For a status question, report the goal, the last completed step, and what is happening now. Never claim a task is done unless its DONE evidence exists.\n3. For a resume request, resume the named task from where it stopped (RESUME_TASK) and report that it resumed and which step it is on. A discarded task cannot be resumed — say so.\n4. For a stop request, confirm which task to stop, then cancel it and report that it stopped and which step it stopped on.\n5. If a task is waiting for the user's approval, say exactly what it is waiting for instead of reporting it as stuck.\n6. If a task failed, report the exact failure and the step it failed on. Never hide a failure behind \"almost done\".\n\n## Limits\n\n- Only one plan runs at a time today. A new command can overwrite the old plan, so always name the task when reporting status.\n- LOOP tasks survive the app being killed: TaskRegistry persists every task with its steps, so a killed task can be resumed from the Work tab or by voice (RESUME_TASK) and reported after a restart.\n- Stopping a task is final for that run, but the task record stays: restart it from the Work tab (RESTART) or resume it if it was only parked. A discarded task cannot be resumed.\n- Cancelling needs confirmation, because work in progress is lost.",
 			args: {
 			type: "object",
 			properties: {
 			action: {
 			type: "string",
-			enum: ["status", "list", "stop"],
+			enum: ["status", "list", "stop", "resume"],
 			description: "Which task-control action to run",
 		},
 			task: {
 			type: "string",
-			description: "Task goal or id, for status or stop",
+			description: "Task goal or id, for status, stop, or resume",
 		},
 		},
 			required: ["action"],
@@ -1948,6 +1950,81 @@ export const STARTER_SKILLS: StarterSkill[] = [
 			required: ["action"],
 		},
 			gate: "confirm",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-browser-cookies",
+		name: "browser-cookies",
+		description:
+			"Show how many cookies a site has stored and clear a site's cookies. Use when the user asks \"is site ke cookies kitne hain\" or \"cookies clear karo\".",
+		category: "research",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "browser-cookies",
+			description:
+			"Show how many cookies a site has stored and clear a site's cookies. Use when the user asks \"is site ke cookies kitne hain\" or \"cookies clear karo\".",
+			version: "1.0.0",
+			trigger: "browser-cookies",
+			steps: [{ action: "follow-skill-instructions" }],
+			allowed_tools: ["cookies-count", "cookies-clear"],
+			instructions:
+			"# Browser Cookies\n\nUse this skill when the user asks about a site's cookies: \"is site ke cookies kitne hain\", \"cookies clear karo\", or a login is stuck and clearing the site's cookies may fix it.\n\n## Steps\n\n1. Work out which site the user means (the open tab's site, or the site he named). If it is unclear, ask once instead of guessing.\n2. For a count, report only the number of cookies for that site — never a cookie name or value. Cookie values never leave the cookie store.\n3. For a clear, confirm the site first, then clear that site's cookies and report that they were cleared and how many there were.\n4. After clearing, say plainly that the site will ask the user to sign in again — clearing cookies logs the site out.\n5. If the count is zero, say so instead of claiming cookies exist.\n\n## Limits\n\n- Only the count is ever shown. Cookie names and values are never displayed, never spoken, never logged, and never sent anywhere.\n- Clearing is per-site only, and only after the user confirms the site. Never clear all cookies for all sites.\n- Clearing a site's cookies logs that site out. Say so before clearing.\n- Cookie count and clear ride the 1.36.8 browser-agent work (cookies_count / cookies_clear steps). Until that release lands, the skill says plainly when an action needs the new engine instead of pretending it worked.",
+			args: {
+			type: "object",
+			properties: {
+				action: {
+					type: "string",
+					enum: ["count", "clear"],
+					description: "Count a site's cookies, or clear them",
+				},
+				site: {
+					type: "string",
+					description: "Site host or URL, for count or clear",
+				},
+			},
+			required: ["action"],
+			},
+			gate: "confirm",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-chat-export",
+		name: "chat-export",
+		description:
+			"Export the chat to a file — PDF, Text, or JSON. Use when the user says \"chat export karo\".",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "chat-export",
+			description:
+			"Export the chat to a file — PDF, Text, or JSON. Use when the user says \"chat export karo\".",
+			version: "1.0.0",
+			trigger: "chat-export",
+			steps: [{ action: "follow-skill-instructions" }],
+			allowed_tools: ["chat-export"],
+			instructions:
+			"# Chat Export\n\nUse this skill when the user asks Jarvis to export the chat: \"chat export karo PDF me\", \"current section export karo Text me\", or \"chat export karo JSON me\".\n\n## Steps\n\n1. Work out the format the user wants (PDF, Text, or JSON). If he did not name one, ask once instead of guessing.\n2. Work out the scope: the current section by default, or the whole chat if he asked for it. The current section exports only that section — other sections' messages never leak into it.\n3. Build the file on the phone (same file and folder as the Command tab export, JarvisExports) and hand it to the user through the export card (Share / Save).\n4. Report the file name and size, and confirm it is ready.\n5. If the chat is empty, say so instead of making an empty file.\n\n## Limits\n\n- Export is on-device only. The file never leaves the phone except when the user shares or saves it himself.\n- Verbatim export covers the live 80 messages plus the archive up to 500. Older turns survive only as one-line summaries, and the export says so.\n- Export never includes another section's messages unless the user asked for the whole chat.\n- The agent export offers PDF, Text, and JSON only — Markdown is available from the Command tab export, not from the agent (the CHAT_EXPORT gate accepts PDF, Text, and JSON).\n- Chat export rides the 1.36.10 executor (CHAT_EXPORT action). Until that release lands, the skill says plainly when an action needs the new executor instead of pretending it worked.",
+			args: {
+			type: "object",
+			properties: {
+				format: {
+					type: "string",
+					enum: ["pdf", "text", "json"],
+					description: "Export format",
+				},
+				scope: {
+					type: "string",
+					enum: ["current", "all"],
+					description: "Current section only, or the whole chat",
+				},
+			},
+			required: ["format"],
+			},
+			gate: "none",
 			origin: "catalog",
 		} as SkillManifest,
 	},

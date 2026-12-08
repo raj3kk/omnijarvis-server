@@ -1,0 +1,1 @@
+{"properties":{"action":{"description":"Count a site's cookies, or clear them","enum":["count","clear"],"type":"string"},"site":{"description":"Site host or URL, for count or clear","type":"string"}},"required":["action"],"type":"object"}
