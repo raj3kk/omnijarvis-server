@@ -18,10 +18,10 @@ import type { ReleaseItem } from "./releases";
 /** Fallback release (pre-migration window only): the hardcoded
  * constants below. Once migration 0023 lands, /download + the home
  * chip read the current row from the releases registry instead. */
-export const APK_VERSION = "1.36.2";
-export const APK_SIZE = "16.74 MiB";
+export const APK_VERSION = "1.36.10";
+export const APK_SIZE = "17.13 MiB";
 export const APK_DOWNLOAD_URL =
-  "https://drive.google.com/uc?export=download&id=1kGd8e3XHRoBxpX1FHnRSvQCKT9_gqS_2";
+  "https://drive.google.com/uc?export=download&id=1BF0k2vUAbDQhzt-veEoaJvOilHe15mZa";
 
 /** HTML-escape for server-rendered user data (emails, masked keys). */
 export function esc(s: string): string {
@@ -139,7 +139,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v39</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v40</div></footer>
 </body></html>`;
 }
 
@@ -166,7 +166,7 @@ export function landingPage(release: ReleaseItem | null = null): string {
 <div class="card"><h3>Trained Jarvis</h3><p>Show it once, it remembers. Your documents, patterns and routines live in one shared memory for the Talker and the Executor.</p></div>
 <div class="card"><h3>Main Executor (server)</h3><p>When the phone needs help, the server-side Main Executor researches, writes the fix and opens a pull request — you still merge it yourself.</p></div>
 <div class="card"><h3>Schedule &amp; self-check</h3><p>Cron jobs, reminders and a self-check loop that re-verifies its own work. Nothing is called done without evidence.</p></div>
-<div class="card"><h3>Skills library</h3><p>48 skills — shopping, research, email, scheduling, browser tools and more. Free includes 14 skills; Pro includes the full library of 48. Browse them in the Skills tab in the app.</p></div>
+<div class="card"><h3>Skills library</h3><p>50 skills — shopping, research, email, scheduling, browser tools and more. Free includes 15 skills; Pro includes the full library of 50. Browse them in the Skills tab in the app.</p></div>
 <div class="card"><h3>Chat sections &amp; export</h3><p>Your chats are organised into sections by topic, with rename, move, merge and split. Export any chat as PDF, Text, Markdown or JSON — on your phone, nothing leaves it.</p></div>
 </div></section>
 
@@ -181,7 +181,7 @@ export function landingPage(release: ReleaseItem | null = null): string {
 <p class="muted">Start free. Upgrade only when you need more. Payment is UPI-only — pay, submit the UTR, the admin approves, your plan activates. No card, no auto-charge.</p>
 <div class="grid">
 <div class="card"><h3>Free</h3><p class="price">₹0</p><p class="per">forever</p><ul class="check"><li>100 AI replies / month</li><li>1 device · 1 skill</li><li>Device-only, no server runs</li><li class="no">No cron jobs</li><li class="no">No document extraction</li></ul><a class="btn ghost" href="/licence">Start free</a></div>
-<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (48 skills)</li><li>5 cron jobs · 30 server runs / mo</li><li>Document extraction + certificates</li></ul><a class="btn amber" href="/pricing">See Pro</a></div>
+<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (50 skills)</li><li>5 cron jobs · 30 server runs / mo</li><li>Document extraction + certificates</li></ul><a class="btn amber" href="/pricing">See Pro</a></div>
 <div class="card"><h3>Business</h3><p class="price">₹2,999</p><p class="per">per month · ₹32,989 / year</p><ul class="check"><li>7,500 AI replies / month</li><li>10 devices · 3 team seats</li><li>20 cron jobs · 100 server runs / mo</li><li>Priority support</li></ul><a class="btn ghost" href="/pricing">See Business</a></div>
 </div></section>
 
@@ -205,7 +205,7 @@ export function pricingPage(): string {
 <p class="lead">Start free. Upgrade only when you need more. Annual = 11× monthly — you pay for 11 months, the 12th is on us.</p>
 <div class="grid">
 <div class="card"><h3>Free</h3><p class="price">₹0</p><p class="per">forever</p><ul class="check"><li>100 AI replies / month</li><li>1 device · 1 skill</li><li>Device-only — no server runs</li><li>On-device memory</li><li class="no">No cron jobs</li><li class="no">No document extraction</li></ul><a class="btn ghost" href="/licence">Start free</a></div>
-<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (48 skills)</li><li>5 cron jobs</li><li>30 server runs / month (E2B)</li><li>Document extraction + certificates</li></ul><label for="pro-period">Billing period</label><select id="pro-period"><option value="monthly">Monthly — ₹999</option><option value="annual">Annual — ₹10,989 (12th month free)</option></select><button class="btn amber" onclick="buyPlan('pro')">Buy Pro</button></div>
+<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (50 skills)</li><li>5 cron jobs</li><li>30 server runs / month (E2B)</li><li>Document extraction + certificates</li></ul><label for="pro-period">Billing period</label><select id="pro-period"><option value="monthly">Monthly — ₹999</option><option value="annual">Annual — ₹10,989 (12th month free)</option></select><button class="btn amber" onclick="buyPlan('pro')">Buy Pro</button></div>
 <div class="card"><h3>Business</h3><p class="price">₹2,999</p><p class="per">per month · ₹32,989 / year</p><ul class="check"><li>7,500 AI replies / month</li><li>10 devices · 3 team seats</li><li>20 cron jobs</li><li>100 server runs / month (E2B)</li><li>Priority support</li></ul><label for="business-period">Billing period</label><select id="business-period"><option value="monthly">Monthly — ₹2,999</option><option value="annual">Annual — ₹32,989 (12th month free)</option></select><button class="btn ghost" onclick="buyPlan('business')">Buy Business</button></div>
 </div>
 
@@ -297,17 +297,22 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "39"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "40"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
   const fallbackBullets = [
-    "Browser sign-in fixed — third-party cookies are really ON now (a one-line getter/setter typo kept them off); OAuth and SSO logins no longer loop back to the login page",
-    "Google sign-in opens in the system browser (Custom Tabs) instead of an error page, and Sign in with Google popups open in a new tab",
-    "Saved password autofill now works in the browser WebView (reverses the deliberate 1.15.0 privacy choice, under the user's full CEO permission)",
-    "Cookies permanent — flushed on every navigation, every 30 seconds, on app backgrounding and on login; login survives app kill, Force Stop, reboot and update; new Cookies button shows the count and clears site cookies",
-    "intent:// and custom-scheme links work — OAuth callbacks return to the app; tel: and mailto: stay blocked by design",
-    "Agent login — background logged-in browsing no longer fails after a login redirect",
+    "Self-talk loop fixed at the root — Jarvis no longer hears its own voice: the mic is suspended while Jarvis speaks, with a 500 ms tail gate (barge-in by voice is gone, tap the mic or STOP to interrupt)",
+    "Google sign-in now happens inside the app (native Google Sign-In SDK) — no Chrome redirect. Gmail inside the WebView still opens Custom Tabs per Google policy",
+    "Browser Data button — every page full structured JSON (links, forms, tables, text) in a readable tree. Shown only, never spoken",
+    "Startup crash fixed — the backstop worker no longer promotes itself to a foreground service (Android 14 blocks type-none)",
+    "New Work tab — active work with live status and done work with full remarks. Resume, restart, and instructions. Planner RESUME_TASK",
+    "Autonomous browser agent — sense, plan, act on any site in the background, silent about links. Only results, questions, or blockers are spoken",
+    "Skill install fixed — the stale tenant id that made every install fail with 403 is self-healed. Installed and Not-installed sections, filters, full skill detail",
+    "Health Connect and UPI helper executors — ask about sleep, steps, workouts. Spending from bank SMS. UPI pay opens your UPI app (Jarvis never pays, never asks for a PIN)",
+    "Chat export as an agent skill — say chat export karo PDF me and the file lands in the export card",
+    "Browser camera fix — photo upload now offers Camera or Files, even when the site does not ask for the camera",
+    "Two new skills (browser-cookies, chat-export) and the task-control manifest corrected — tasks survive app kill and can be resumed",
   ];
   const bullets = release && release.changelog.length > 0 ? release.changelog : fallbackBullets;
   return siteShell(
@@ -353,7 +358,7 @@ export function docsPage(): string {
 <p>Jarvis has a real browser built in, with up to 5 live tabs. Log in to a site once and it stays logged in — cookies are permanent, so the login survives app kill, Force Stop, reboot and update. Sign-in works with third-party cookies, popups and saved-password autofill, and the Cookies button shows how many cookies a site has saved. When Jarvis works in the browser it takes screenshots, so you can see exactly what it did. Human-assist only for captchas — Jarvis detects them and asks you; it never auto-solves a captcha.</p></section>
 
 <section class="section"><h2>Skills</h2>
-<p>Jarvis has 48 skills — shopping, research, email, scheduling, browser tools and more. Free includes 14 skills; Pro includes the full library of 48. Open the Skills tab in the app to see them all, with what each skill does.</p></section>
+<p>Jarvis has 50 skills — shopping, research, email, scheduling, browser tools and more. Free includes 15 skills; Pro includes the full library of 50. Open the Skills tab in the app to see them all, with what each skill does.</p></section>
 
 <section class="section"><h2>Chat sections &amp; export</h2>
 <p>Your chats are organised into sections by topic. Rename, move, merge or split a section from the chat view. To keep a chat, export it as PDF, Text, Markdown or JSON — export happens on your phone, nothing is uploaded.</p></section>
@@ -375,7 +380,7 @@ export function docsPage(): string {
 </section>
 
 <section class="section"><h2>Quick self-check (after every update)</h2>
-<ul class="check"><li>Install succeeds over the previous version; app size is about 16.7 MB</li><li>Casual chat works on the cloud (needs internet + saved Gemini key)</li><li>AI Brain shows only Gemini, OpenAI, Groq, OpenRouter — no Local chip</li><li>Airplane mode: clear “Internet nahi hai…” message, no crash, no faked answer</li><li>No “Free Local Model” card, download button or HF token field anywhere</li></ul></section>`,
+<ul class="check"><li>Install succeeds over the previous version; app size is about 17.1 MB</li><li>Casual chat works on the cloud (needs internet + saved Gemini key)</li><li>AI Brain shows only Gemini, OpenAI, Groq, OpenRouter — no Local chip</li><li>Airplane mode: clear “Internet nahi hai…” message, no crash, no faked answer</li><li>No “Free Local Model” card, download button or HF token field anywhere</li></ul></section>`,
     { active: "docs", description: "OmniJarvis docs — pairing, Talker and Executor, the in-app browser, Trained Jarvis, scheduling, troubleshooting." },
   );
 }

@@ -1,9 +1,9 @@
 /**
- * Skills catalog tests (GAP-FILL: skills library) — C-T1–C-T9.
+ * Skills catalog tests (GAP-FILL: skills library) — C-T1–C-T10.
  *
  * C-T1 every starter manifest validates (frozen schema) + carries
  * args + gate + origin catalog · C-T2 seed + tier-filtered list
- * (Free 14, Pro/Business 48) · C-T3 install happy path returns the
+ * (Free 15, Pro/Business 50) · C-T3 install happy path returns the
  * manifest · C-T4 Free=1 cap (second install 403 skills_install_cap)
  * + Pro uncapped · C-T5 tier gate (Free cannot install a Pro skill)
  * + skill_not_found + idempotent re-install · C-T6 migration 0018 SQL
@@ -13,7 +13,10 @@
  * migration 0020 SQL rows match STARTER_SKILLS[16..41] + the 0020
  * SKILL.md files match their manifests · C-T9
  * migration 0027 SQL rows match STARTER_SKILLS[42..47] + the 0027
- * SKILL.md files match their manifests.
+ * SKILL.md files match their manifests · C-T10
+ * migration 0031 SQL rows match STARTER_SKILLS[48..49] + the 0031
+ * SKILL.md files match their manifests + the cat-task-control
+ * manifest UPDATE (0031 §c).
  *
  * The handlers are tested directly (FakeD1, no hub.ts) — the hub
  * routes are the pages coordinator's piece (see BUILD_NOTES.md).
@@ -57,14 +60,14 @@ async function seedTenant(
 }
 
 describe("C-T1 starter manifests are real (validate + args + gate)", () => {
-	it("all 48 validate against the frozen manifest schema", () => {
-		expect(STARTER_SKILLS).toHaveLength(48);
+	it("all 50 validate against the frozen manifest schema", () => {
+		expect(STARTER_SKILLS).toHaveLength(50);
 		expect(validateStarterSkills()).toEqual([]);
 	});
 
 	it("ids are unique cat-<name>, tiers are free/pro, gates are set", () => {
 		const ids = STARTER_SKILLS.map((s) => s.id);
-		expect(new Set(ids).size).toBe(48);
+		expect(new Set(ids).size).toBe(50);
 		for (const s of STARTER_SKILLS) {
 			expect(s.id).toBe(`cat-${s.name}`);
 			expect(["free", "pro", "business"]).toContain(s.tier);
@@ -96,8 +99,9 @@ describe("C-T1 starter manifests are real (validate + args + gate)", () => {
 			"phone-health",
 			"task-control",
 			"hub-setup",
+			"chat-export",
 		]);
-		expect(STARTER_SKILLS.filter((s) => s.tier === "pro")).toHaveLength(34);
+		expect(STARTER_SKILLS.filter((s) => s.tier === "pro")).toHaveLength(35);
 	});
 
 	it("unknown tiers rank as free", () => {
@@ -109,19 +113,19 @@ describe("C-T1 starter manifests are real (validate + args + gate)", () => {
 });
 
 describe("C-T2 seed + tier-filtered list", () => {
-	it("seeds 48 rows and lists them tier-filtered with installed flags", async () => {
+	it("seeds 50 rows and lists them tier-filtered with installed flags", async () => {
 		const db = new FakeD1();
 		await seedTenant(db, { id: "t-free", plan: "free" });
 		await seedTenant(db, { id: "t-pro", plan: "pro" });
-		expect(await seedCatalogSkills(db)).toEqual({ count: 48 });
+		expect(await seedCatalogSkills(db)).toEqual({ count: 50 });
 		// Re-seed is a no-op (ON CONFLICT DO NOTHING).
-		expect(await seedCatalogSkills(db)).toEqual({ count: 48 });
+		expect(await seedCatalogSkills(db)).toEqual({ count: 50 });
 
 		const freeList = await listCatalogSkills(db, {
 			tenantId: "t-free",
 			planTier: "free",
 		});
-		expect(freeList.count).toBe(14);
+		expect(freeList.count).toBe(15);
 		expect(freeList.plan_tier).toBe("free");
 		expect(freeList.skills.map((s) => s.name)).toEqual([
 			"email-management",
@@ -138,6 +142,7 @@ describe("C-T2 seed + tier-filtered list", () => {
 			"phone-health",
 			"task-control",
 			"hub-setup",
+			"chat-export",
 		]);
 		expect(freeList.skills.every((s) => s.installed === false)).toBe(true);
 
@@ -145,7 +150,7 @@ describe("C-T2 seed + tier-filtered list", () => {
 			tenantId: "t-pro",
 			planTier: "pro",
 		});
-		expect(proList.count).toBe(48);
+		expect(proList.count).toBe(50);
 		expect(proList.skills.map((s) => s.name)).toEqual(
 			STARTER_SKILLS.map((s) => s.name),
 		);
@@ -177,7 +182,7 @@ describe("C-T2 seed + tier-filtered list", () => {
 			planTier: "free",
 		});
 		expect(list.skills.map((s) => s.id)).not.toContain("cat-broken");
-		expect(list.count).toBe(14);
+		expect(list.count).toBe(15);
 		const traces = await db
 			.prepare("SELECT kind, detail FROM traces WHERE kind = ?")
 			.bind("skill_catalog_skip")
@@ -257,7 +262,7 @@ describe("C-T4 Free=1 cap, Pro uncapped", () => {
 			});
 			expect(res.ok).toBe(true);
 		}
-		expect(await countInstalledCatalogSkills(db, "t-pro")).toBe(48);
+		expect(await countInstalledCatalogSkills(db, "t-pro")).toBe(50);
 	});
 });
 
@@ -742,5 +747,127 @@ describe("C-T9 migration 0027 SQL matches STARTER_SKILLS[42..47] + SKILL.md file
 				JSON.parse(JSON.stringify(STARTER_SKILLS[42 + i].manifest)),
 			);
 		}
+	});
+});
+
+describe("C-T10 migration 0031 SQL matches STARTER_SKILLS[48..49] + SKILL.md files match + task-control UPDATE", () => {
+	const SQL31 = readFileSync(
+		new URL("../d1/migrations/0031_13610_release.sql", import.meta.url),
+		"utf8",
+	);
+	const WAVE4 = ["browser-cookies", "chat-export"] as const;
+
+	function parseSqlRows(): Array<Record<string, unknown>> {
+		const rows: Array<Record<string, unknown>> = [];
+		const re =
+			/^INSERT INTO skill_catalog \(id, name, description, manifest, category, tier, created_at\) VALUES \('((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', (\d+)\) ON CONFLICT\(id\) DO NOTHING;$/;
+		for (const line of SQL31.split("\n")) {
+			const m = re.exec(line);
+			if (!m) continue;
+			const unesc = (s: string) => s.replaceAll("''", "'");
+			rows.push({
+				id: unesc(m[1]),
+				name: unesc(m[2]),
+				description: unesc(m[3]),
+				manifest: JSON.parse(unesc(m[4])) as Record<string, unknown>,
+				category: unesc(m[5]),
+				tier: unesc(m[6]),
+				created_at: Number(m[7]),
+			});
+		}
+		return rows;
+	}
+
+	it("adds the 1.36.10 release row + 2 catalog rows + the task-control UPDATE, and records itself", () => {
+		expect(SQL31).not.toContain("CREATE TABLE");
+		expect(SQL31.match(/INSERT INTO skill_catalog /g)).toHaveLength(2);
+		expect(SQL31).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0031_13610_release.sql'",
+		);
+		expect(SQL31).toContain("UPDATE releases SET is_current = 0 WHERE is_current = 1;");
+		expect(SQL31).toContain("INSERT INTO releases (id, version, version_name, version_code, size_bytes, size_label, sha256, drive_file_id, changelog, is_current, created_at, published_by) VALUES ('rel-1.36.10', '1.36.10', '1.36.10-PRO', 92, 17959862, '17.13 MiB'");
+		expect(SQL31).toContain("UPDATE skill_catalog SET description = ");
+		expect(SQL31).toContain("WHERE id = 'cat-task-control';");
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM", () => {
+		const code = SQL31.replace(/--[^\n]*/g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+	});
+
+	it("the 2 SQL seed rows equal STARTER_SKILLS[48..49] field for field", () => {
+		const rows = parseSqlRows();
+		expect(rows).toHaveLength(2);
+		expect(rows.map((r) => r.id)).toEqual(
+			STARTER_SKILLS.slice(48, 50).map((s) => s.id),
+		);
+		rows.forEach((row, i) => {
+			const s = STARTER_SKILLS[48 + i];
+			expect(row.name).toBe(s.name);
+			expect(row.description).toBe(s.description);
+			expect(row.category).toBe(s.category);
+			expect(row.tier).toBe(s.tier);
+			expect(row.created_at).toBe(seedCreatedAt(48 + i));
+			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+		});
+	});
+
+	it("each 0031 SKILL.md + args.json equals its STARTER_SKILLS manifest", () => {
+		for (let i = 0; i < WAVE4.length; i++) {
+			const name = WAVE4[i];
+			const md = readFileSync(
+				new URL(`../skills/${name}/SKILL.md`, import.meta.url),
+				"utf8",
+			);
+			const parsed = parseAnthropicSkillMd(md);
+			expect(parsed.ok).toBe(true);
+			if (!parsed.ok) continue;
+			const parsedManifest = parsed.manifest as Record<string, unknown>;
+			const args = JSON.parse(
+				readFileSync(
+					new URL(`../skills/${name}/args.json`, import.meta.url),
+					"utf8",
+				),
+			) as Record<string, unknown>;
+			// category + tier are StarterSkill fields, not manifest fields:
+			// compare only the manifest keys (+ the sidecar args).
+			const manifestKeys = [
+				"format",
+				"name",
+				"description",
+				"version",
+				"trigger",
+				"steps",
+				"allowed_tools",
+				"instructions",
+				"gate",
+				"origin",
+			];
+			const fromFile: Record<string, unknown> = { args };
+			for (const k of manifestKeys) fromFile[k] = parsedManifest[k];
+			expect(fromFile).toEqual(
+				JSON.parse(JSON.stringify(STARTER_SKILLS[48 + i].manifest)),
+			);
+		}
+	});
+
+	it("the cat-task-control UPDATE carries the corrected STARTER_SKILLS manifest", () => {
+		const re =
+			/^UPDATE skill_catalog SET description = '((?:[^']|'')*)', manifest = '((?:[^']|'')*)' WHERE id = 'cat-task-control';$/;
+		const line = SQL31.split("\n").find((l) => l.startsWith("UPDATE skill_catalog SET"));
+		expect(line).toBeDefined();
+		const m = re.exec(line!);
+		expect(m).not.toBeNull();
+		const unesc = (s: string) => s.replaceAll("''", "'");
+		const tc = STARTER_SKILLS.find((s) => s.id === "cat-task-control")!;
+		expect(unesc(m![1])).toBe(tc.description);
+		expect(JSON.parse(unesc(m![2]))).toEqual(
+			JSON.parse(JSON.stringify(tc.manifest)),
+		);
+		// The stale claim is gone from the corrected manifest.
+		expect(JSON.stringify(tc.manifest)).not.toContain("do not survive");
+		expect(JSON.stringify(tc.manifest)).toContain("RESUME_TASK");
 	});
 });
