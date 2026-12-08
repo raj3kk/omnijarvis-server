@@ -444,7 +444,7 @@ describe("S-T8 scan render_not_configured", () => {
 });
 
 describe("S-T9 review admin-only", () => {
-  it("no token -> 401; wrong token -> 401; reject without reason -> 400; unknown -> 404; re-decide -> 409", async () => {
+  it("no token -> 404; wrong token -> 404; reject without reason -> 400; unknown -> 404; re-decide -> 409", async () => {
     const db = new FakeD1();
     await seedTenant(db, { id: "t-1" });
     const hubKey = await genHubKey();
@@ -469,7 +469,7 @@ describe("S-T9 review admin-only", () => {
       }),
       env,
     );
-    expect(noToken.status).toBe(401);
+    expect(noToken.status).toBe(404);
     const wrongToken = await handleRequest(
       new Request("https://hub/api/skills/review", {
         method: "POST",
@@ -478,7 +478,7 @@ describe("S-T9 review admin-only", () => {
       }),
       env,
     );
-    expect(wrongToken.status).toBe(401);
+    expect(wrongToken.status).toBe(404);
     const noReason = await handleRequest(
       new Request("https://hub/api/skills/review", {
         method: "POST",

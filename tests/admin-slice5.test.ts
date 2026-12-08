@@ -192,7 +192,7 @@ function fcmFetchMock(seen: Array<{ url: string; init: RequestInit }>) {
   };
 }
 
-describe("Slice 5 auth: every new route is 401 without auth, 401 for a non-admin session", () => {
+describe("Slice 5 auth: every new route is 404 without auth, 404 for a non-admin session (hub v43)", () => {
   const routes: Array<[string, string, unknown]> = [
     ["GET", "/api/admin/jobs/list", null],
     ["GET", "/api/admin/jobs/job-1", null],
@@ -206,21 +206,22 @@ describe("Slice 5 auth: every new route is 401 without auth, 401 for a non-admin
     ["GET", "/api/admin/audit", null],
     ["POST", "/api/admin/fcm/test", {}],
   ];
-  it.each(routes)("%s %s -> 401 without auth", async (method, path, body) => {
+  it.each(routes)("%s %s -> 404 without auth", async (method, path, body) => {
     const db = new FakeD1();
     const res = await callHub(db, method, path, body);
-    expect(res.status).toBe(401);
-    expect(res.body.error).toBe("unauthorized");
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("not_found");
   });
 
-  it("non-admin session -> 401; x-admin-token still works", async () => {
+  it("non-admin session -> 404; x-admin-token still works", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     const other = await seedAdminSession(db, "someone-else@example.com", 0);
     const denied = await callHub(db, "GET", "/api/admin/jobs/list", null, {
       cookie: `lic_session=${other}`,
     });
-    expect(denied.status).toBe(401);
+    expect(denied.status).toBe(404);
+    expect(denied.body.error).toBe("not_found");
     const byToken = await callHub(db, "GET", "/api/admin/jobs/list", null, {
       headers: { "x-admin-token": "test-admin-token" },
     });
@@ -455,7 +456,7 @@ describe("GET /api/admin/diagnostics", () => {
     const res = await callHub(db, "GET", "/api/admin/diagnostics", null, { cookie });
     expect(res.status).toBe(200);
     const d = res.body.diagnostics as Record<string, Record<string, unknown>>;
-    expect(d.version).toBe("42");
+    expect(d.version).toBe("43");
     expect(d.cron.last_tick_source).toBe("cf-cron");
     expect(d.cron.cadence_s).toBe(300);
     expect(d.cron.ticks_last_hour).toBe(2);
@@ -614,7 +615,7 @@ describe("POST /api/admin/fcm/test", () => {
 });
 
 describe("POST /api/main/run is session-gated (Slice 5)", () => {
-  it("owner session -> job created (received) + audit row; no auth -> 401", async () => {
+  it("owner session -> job created (received) + audit row; no auth -> 404", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     const cookie = await ownerCookie(db);
@@ -627,7 +628,8 @@ describe("POST /api/main/run is session-gated (Slice 5)", () => {
       ask: "Fix it",
       repo: "raj3kk/jarvis-agent-app",
     });
-    expect(noAuth.status).toBe(401);
+    expect(noAuth.status).toBe(404);
+    expect(noAuth.body.error).toBe("not_found");
 
     const res = await callHub(
       db,

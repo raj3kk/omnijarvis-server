@@ -103,11 +103,11 @@ async function setVpa(db: FakeD1, vpa = "admin@okhdfc"): Promise<void> {
 }
 
 describe("R1 — session-gated pages are never cached", () => {
-  it("GET /admin without a session returns the login page with Cache-Control: no-store", async () => {
+  it("GET /admin without a session 302s to /licence/login with Cache-Control: no-store (hub v43: no admin login page)", async () => {
     const db = new FakeD1();
     const r = await call(db, "GET", "/admin");
-    expect(r.status).toBe(200);
-    expect(r.text).toContain("Admin login");
+    expect(r.status).toBe(302);
+    expect(r.headers.get("location")).toBe("/licence/login");
     expect(r.headers.get("cache-control")).toBe("no-store");
   });
 

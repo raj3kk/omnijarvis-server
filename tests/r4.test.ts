@@ -7,9 +7,9 @@
  * throwing hook never breaks the tick.
  * R4.3 OAuth refresh: expired token refreshes transparently (mock
  * fetchFn); invalid_grant deletes the row + google_not_connected.
- * R4.5 admin website: /admin login page without a session, dashboard
- * for the owner session, 401 for others; /api/admin/overview + /keys
- * session-gated, values never returned.
+ * R4.5 admin website: /admin 302s to /licence/login without a session,
+ * dashboard for the owner session, generic 404 for others;
+ * /api/admin/overview + /keys session-gated, values never returned.
  * R4.6 Gmail-send idempotency: same key replays the first result
  * (deduped:true, no second Google call); new key sends again; no
  * header = no dedupe (back-compat).
@@ -135,7 +135,7 @@ async function callHub(
   body: unknown = null,
   headers: Record<string, string> = {},
   envOverrides: Partial<Env> = {},
-): Promise<{ status: number; body: Record<string, any>; text: string }> {
+): Promise<{ status: number; body: Record<string, any>; text: string; headers: Headers }> {
   const res = await handleRequest(
     new Request(`https://hub${path}`, {
       method,
@@ -151,7 +151,7 @@ async function callHub(
   } catch {
     parsed = {};
   }
-  return { status: res.status, body: parsed, text };
+  return { status: res.status, body: parsed, text, headers: res.headers };
 }
 
 async function signedHeaders(key: DeviceKey, deviceId: string, payloadRaw: string) {
@@ -357,13 +357,12 @@ describe("R4.3 OAuth refresh (mock fetchFn)", () => {
 // ---------------------------------------------------------------- R4.5
 
 describe("R4.5 admin website", () => {
-  it("GET /admin without a session -> login page (owner email shown, no dashboard)", async () => {
+  it("GET /admin without a session -> 302 /licence/login (no admin login page)", async () => {
     const db = new FakeD1();
     const res = await callHub(db, "GET", "/admin");
-    expect(res.status).toBe(200);
-    expect(res.text).toContain("Admin login");
-    expect(res.text).toContain(OWNER_ADMIN_EMAIL);
-    expect(res.text).not.toContain("Training console");
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("/licence/login");
+    expect(res.headers.get("cache-control")).toContain("no-store");
   });
 
   it("owner session -> dashboard; is_admin flag is set at runtime", async () => {
@@ -380,25 +379,27 @@ describe("R4.5 admin website", () => {
     expect(flag?.is_admin).toBe(1);
   });
 
-  it("non-owner verified session -> login page again (not admin)", async () => {
+  it("non-owner verified session -> generic 404 (nothing about admin)", async () => {
     const db = new FakeD1();
     const { token } = await seedAdminSession(db, "someone-else@example.com", 0);
     const res = await callHub(db, "GET", "/admin", null, { cookie: `lic_session=${token}` });
-    expect(res.status).toBe(200);
-    expect(res.text).toContain("Admin login");
-    expect(res.text).not.toContain("Training console");
+    expect(res.status).toBe(404);
+    expect(res.text).toBe("Page not found");
+    expect(res.text).not.toContain("Admin");
+    expect(res.text).not.toContain(OWNER_ADMIN_EMAIL);
   });
 
-  it("GET /api/admin/overview without a session -> 401; with owner session -> live counts, version 29", async () => {
+  it("GET /api/admin/overview without a session -> 404 not_found; with owner session -> live counts, version 43", async () => {
     const db = new FakeD1();
     await seedTenant(db, "t-admin", "pro", OWNER_ADMIN_EMAIL);
     const noAuth = await callHub(db, "GET", "/api/admin/overview");
-    expect(noAuth.status).toBe(401);
+    expect(noAuth.status).toBe(404);
+    expect(noAuth.body.error).toBe("not_found");
     const { token } = await seedAdminSession(db, OWNER_ADMIN_EMAIL, 1);
     const res = await callHub(db, "GET", "/api/admin/overview", null, { cookie: `lic_session=${token}` });
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
-    expect(res.body.version).toBe("42");
+    expect(res.body.version).toBe("43");
     expect(res.body.devices.count).toBe(0);
     expect(res.body.usage.tenant_id).toBe("t-admin");
     expect(res.body.usage.replies_cap).toBe(2500);
@@ -417,11 +418,11 @@ describe("R4.5 admin website", () => {
     expect(JSON.stringify(res.body)).not.toContain("gsk_");
   });
 
-  it("GET /health reports version 42", async () => {
+  it("GET /health reports version 43", async () => {
     const db = new FakeD1();
     const res = await callHub(db, "GET", "/health");
     expect(res.status).toBe(200);
-    expect(res.body.version).toBe("42");
+    expect(res.body.version).toBe("43");
   });
 });
 

@@ -33,7 +33,7 @@
  * Slice 1 (hub v23) session-gated the back-office routes the page
  * calls (x-admin-token still works for API callers). Every mutating
  * admin action writes an admin_audit row (migration 0021) and asks for
- * a confirm() in the UI first.
+ * a JS dialog in the UI first.
  *
  * Keys honesty note: the owner tenant Gemini key CAN be set from this
  * page (it is a tenant BYOK key in D1, live-validated like
@@ -87,36 +87,39 @@ export interface AdminOverview {
 }
 
 export async function adminOverview(db: D1Like, version: string): Promise<AdminOverview> {
-  const deviceCount = await db
-    .prepare("SELECT COUNT(*) AS n FROM devices")
-    .bind()
-    .first<{ n: number }>();
-  const deviceRows = await db
-    .prepare("SELECT device_id, tenant_id, last_seen, enabled FROM devices ORDER BY last_seen DESC LIMIT 10")
-    .all<{ device_id: string; tenant_id: string; last_seen: number; enabled: number }>();
-  const jobCount = await db.prepare("SELECT COUNT(*) AS n FROM main_jobs").bind().first<{ n: number }>();
-  const jobRows = await db
-    .prepare("SELECT id, status, ask, created_at FROM main_jobs ORDER BY created_at DESC LIMIT 10")
-    .all<{ id: string; status: string; ask: string; created_at: number }>();
-  const tenantRow = await db
-    .prepare("SELECT id, plan_tier FROM tenants WHERE owner_email = ? LIMIT 1")
-    .bind(OWNER_ADMIN_EMAIL)
-    .first<{ id: string; plan_tier: string }>();
+  // Hub v43: the 9 independent D1 queries run in parallel (was 8+
+  // sequential awaits — one D1 round trip each). Only getMonthUsage
+  // still waits, because it needs the tenant row.
+  const [deviceCount, deviceRows, jobCount, jobRows, tenantRow, licenceCount, licenceRows, fcmCount, tickRow] =
+    await Promise.all([
+      db.prepare("SELECT COUNT(*) AS n FROM devices").bind().first<{ n: number }>(),
+      db
+        .prepare("SELECT device_id, tenant_id, last_seen, enabled FROM devices ORDER BY last_seen DESC LIMIT 10")
+        .all<{ device_id: string; tenant_id: string; last_seen: number; enabled: number }>(),
+      db.prepare("SELECT COUNT(*) AS n FROM main_jobs").bind().first<{ n: number }>(),
+      db
+        .prepare("SELECT id, status, ask, created_at FROM main_jobs ORDER BY created_at DESC LIMIT 10")
+        .all<{ id: string; status: string; ask: string; created_at: number }>(),
+      db
+        .prepare("SELECT id, plan_tier FROM tenants WHERE owner_email = ? LIMIT 1")
+        .bind(OWNER_ADMIN_EMAIL)
+        .first<{ id: string; plan_tier: string }>(),
+      db.prepare("SELECT COUNT(*) AS n FROM licences").bind().first<{ n: number }>(),
+      db
+        .prepare("SELECT key, user_id, device_id, status FROM licences ORDER BY created_at DESC LIMIT 10")
+        .all<{ key: string; user_id: string; device_id: string | null; status: string }>(),
+      db.prepare("SELECT COUNT(*) AS n FROM fcm_tokens").bind().first<{ n: number }>(),
+      db
+        .prepare("SELECT created_at FROM traces WHERE kind = ? ORDER BY created_at DESC LIMIT 1")
+        .bind("cron_trigger")
+        .first<{ created_at: number }>(),
+    ]);
   const period = currentPeriod(Date.now());
   const usage = tenantRow ? await getMonthUsage(db, tenantRow.id, period) : { replies: 0, e2b_runs: 0, llm_calls: 0, input_tokens: 0, output_tokens: 0, cost_usd_micro: 0 };
   const repliesCap = tenantRow ? (PLAN_LIMITS[tenantRow.plan_tier] ?? PLAN_LIMITS.free).replies : 0;
   const warnings = tenantRow
     ? capWarnings({ replies: usage.replies, e2b_runs: usage.e2b_runs, cron_jobs: 0, devices: deviceCount?.n ?? 0 }, tenantRow.plan_tier)
     : [];
-  const licenceCount = await db.prepare("SELECT COUNT(*) AS n FROM licences").bind().first<{ n: number }>();
-  const licenceRows = await db
-    .prepare("SELECT key, user_id, device_id, status FROM licences ORDER BY created_at DESC LIMIT 10")
-    .all<{ key: string; user_id: string; device_id: string | null; status: string }>();
-  const fcmCount = await db.prepare("SELECT COUNT(*) AS n FROM fcm_tokens").bind().first<{ n: number }>();
-  const tickRow = await db
-    .prepare("SELECT created_at FROM traces WHERE kind = ? ORDER BY created_at DESC LIMIT 1")
-    .bind("cron_trigger")
-    .first<{ created_at: number }>();
   return {
     version,
     devices: { count: deviceCount?.n ?? 0, recent: deviceRows.results ?? [] },
@@ -143,36 +146,16 @@ export async function adminOverview(db: D1Like, version: string): Promise<AdminO
 function adminShell(title: string, body: string, narrow = false): string {
   // Shared professional shell (site.ts) — same element IDs, same inline
   // JS, same API calls. Only the look changes.
-  return siteShell(title, body, { active: "admin", narrow });
+  // Hub v43: the Admin nav link renders ONLY here (owner dashboard);
+  // siteShell hides it by default, so no visitor or non-owner ever sees it.
+  return siteShell(title, body, { active: "admin", narrow, showAdmin: true });
 }
 
-export function adminLoginPage(): string {
-  return adminShell(
-    "Admin login",
-    `<h1>OmniJarvis Admin</h1>
-<p>Owner-only. We send a 6-digit code to your email — the same login as the licence dashboard. Only <code>${OWNER_ADMIN_EMAIL}</code> can open this console.</p>
-<label>Email<input id="email" type="email" placeholder="you@example.com" autocomplete="email"></label>
-<button id="send">Send login code</button>
-<div id="codeBox" style="display:none"><label>6-digit code<input id="code" inputmode="numeric" maxlength="6" placeholder="123456"></label>
-<button id="verify">Verify &amp; open admin</button></div>
-<div id="msg" class="msg"></div>
-<p><a href="/licence/login">Licence login</a></p>
-<script>
-const $=id=>document.getElementById(id);
-async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});return {status:r.status,body:await r.json().catch(()=>({}))};}
-function show(msg,ok){const m=$("msg");m.style.display="block";m.className="msg "+(ok?"ok":"err");m.textContent=msg;}
-$("send").onclick=async()=>{const email=$("email").value.trim();if(!email)return show("Email likho.",false);
-const r=await post("/api/licence-web/login",{email});
-if(r.status===200){show("Code bhej diya — apna inbox check karo (10 minute me expire hoga).",true);$("codeBox").style.display="block";}
-else show("Error: "+(r.body.error||r.status),false);};
-$("verify").onclick=async()=>{const email=$("email").value.trim();const code=$("code").value.trim();
-const r=await post("/api/licence-web/verify",{email,code,purpose:"login"});
-if(r.status===200){show("Verified! Admin console khul raha hai…",true);location.href="/admin";}
-else show("Error: "+(r.body.error||r.status)+" — "+(r.body.detail||"dobara try karo"),false);};
-</script>`,
-    true,
-  );
-}
+// Hub v43: adminLoginPage() is DELETED. /admin no longer shows any admin
+// login page (it named the console and the owner email to everyone): a
+// signed-out visitor is 302'd to /licence/login, a signed-in non-owner
+// gets a generic 404. The owner signs in on /licence/login and lands
+// straight on the dashboard.
 
 export function adminDashboardPage(email: string): string {
   return adminShell(
@@ -180,11 +163,51 @@ export function adminDashboardPage(email: string): string {
     `<h1>OmniJarvis Admin</h1>
 <p>Signed in as <strong>${esc(email)}</strong> (owner) — <a href="/licence/dashboard">licence dashboard</a></p>
 <div id="msg" class="msg"></div>
+<style>
+.tabbar{display:flex;gap:6px;overflow-x:auto;padding:6px 0}
+.tabbar .tabbtn{flex:0 0 auto;margin:0 2px;padding:8px 12px;border-radius:999px}
+.tabbar .tabbtn.active{background:#111;color:#fff}
+.tabpane{display:none}
+.tabpane.active{display:block}
+</style>
+<div class="tabbar" role="tablist">
+<button class="tabbtn active" data-tab="overview" role="tab" style="width:auto">Overview</button>
+<button class="tabbtn" data-tab="profile" role="tab" style="width:auto">Profile</button>
+<button class="tabbtn" data-tab="training" role="tab" style="width:auto">Training</button>
+<button class="tabbtn" data-tab="skills" role="tab" style="width:auto">Skills</button>
+<button class="tabbtn" data-tab="releases" role="tab" style="width:auto">Releases</button>
+<button class="tabbtn" data-tab="billing" role="tab" style="width:auto">Billing</button>
+<button class="tabbtn" data-tab="jobs" role="tab" style="width:auto">Jobs</button>
+<button class="tabbtn" data-tab="keys" role="tab" style="width:auto">Keys</button>
+<button class="tabbtn" data-tab="system" role="tab" style="width:auto">System</button>
+<button class="tabbtn" data-tab="users" role="tab" style="width:auto">Users</button>
+</div>
+<div id="toast" style="display:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:110;max-width:92vw;padding:10px 16px;border-radius:8px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.3)"></div>
+<div id="confirmModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100;align-items:center;justify-content:center;padding:16px">
+<div style="background:#fff;color:#111;border-radius:12px;max-width:480px;width:100%;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,.3)">
+<h3 id="confirmTitle" style="margin:0 0 8px"></h3>
+<p id="confirmBody" style="margin:0 0 12px"></p>
+<input id="confirmReason" style="display:none;width:100%;box-sizing:border-box" placeholder="Reason (required)">
+<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+<button id="confirmCancel" class="secondary" type="button">Cancel</button>
+<button id="confirmOk" type="button">Confirm</button>
+</div></div></div>
+<section class="tabpane active" id="tab-overview">
 <h2 id="sec-applink">App deep link</h2>
 <p style="font-size:14px">Jarvis app ke Browser tab se ye console khulta hai — is page ka link: <code id="deepLinkUrl"></code> <button id="copyLinkBtn">Copy link</button>. Kisi section ka direct link: <a href="#sec-keys">Keys</a> · <a href="#sec-jobs">Jobs</a> · <a href="#sec-releases">Releases</a> · <a href="#sec-catalog">Skills catalog</a> · <a href="#sec-payments">Payments</a> · <a href="#sec-diagnostics">Diagnostics</a>. App me one-tap “Admin console” entry aur wapas-app link agle app release (free slot milne par) me aayenge — app me abhi koi deep-link scheme nahi hai.</p>
 <h2 id="sec-dashboard">Dashboard</h2><div id="overview"><div class="skel tall"></div><div class="skel"></div><div class="skel"></div></div>
+</section>
+<section class="tabpane" id="tab-profile">
+<h2 id="sec-profile">Profile</h2>
+<p style="font-size:14px">Owner account — email, licence, tenant, paired devices aur session.</p>
+<div id="profile"><div class="skel tall"></div></div>
+<p><button id="signOutBtn" class="secondary" style="width:auto">Sign out</button></p>
+</section>
+<section class="tabpane" id="tab-keys">
 <h2 id="sec-keys">Keys</h2><div id="keys"><div class="skel tall"></div></div>
 <p style="font-size:14px">Owner tenant Gemini + Groq keys (BYOK) yahin se set hoti hain (live-validated, encrypted). Admin GitHub token yahan se set NAHI ho sakta — Worker secrets Cloudflare API se bahar se set hote hain; neeche status + step dekho.</p>
+</section>
+<section class="tabpane" id="tab-training">
 <h2 id="sec-training">Training console</h2>
 <p style="font-size:14px">Jarvis ko train karo — ek instruction per line (max 50). Admin instructions jeet-ti hain (source=admin).</p>
 <textarea id="trainText" rows="4" placeholder="Hamesha Hinglish me jawab do&#10;Har subah 8 baje Purnea ka mausam batao"></textarea>
@@ -203,7 +226,8 @@ export function adminDashboardPage(email: string): string {
 <p style="font-size:14px">Phone ke Trained tab se sync hue docs aur /admin train console se bane docs — sirf title/metadata dikhta hai, content kabhi nahi. Delete sirf HUB wali copy hatata hai — phone par saved copy rehti hai. Re-sync doc ko phir se embed karta hai (searchable banane ke liye).</p>
 <div id="trainDocs"><div class="skel"></div></div>
 <h2 id="sec-runs">Training — runs</h2><div id="trainRuns"><div class="skel"></div></div>
-<h2 id="sec-payments">Payments — pending UPI</h2><div id="payments"><div class="skel"></div></div>
+</section>
+<section class="tabpane" id="tab-skills">
 <h2 id="sec-skills-queue">Skills — review queue</h2><div id="skillsQueue"><div class="skel"></div></div>
 <h2 id="sec-catalog">Skills — catalog</h2><div id="skillsCatalog"><div class="skel"></div></div>
 <h3>Add / edit catalog skill</h3>
@@ -215,6 +239,8 @@ export function adminDashboardPage(email: string): string {
 <label>Tier<select id="catTier"><option value="free">free</option><option value="pro" selected>pro</option><option value="business">business</option></select></label>
 <label>Manifest (JSON ya SKILL.md)<textarea id="catManifest" rows="6" placeholder='{"name":"my-skill","description":"…","version":"1.0.0","trigger":"…","steps":[{"action":"follow-skill-instructions"}],"gate":"confirm","args":{"type":"object","properties":{}}}'></textarea></label>
 <button id="catSaveBtn">Add skill</button><button id="catCancelBtn" style="display:none">Cancel edit</button><span id="catOut"></span>
+</section>
+<section class="tabpane" id="tab-releases">
 <h2 id="sec-releases">Releases</h2><div id="releases"><div class="skel"></div></div>
 <h3>Publish a release</h3>
 <p style="font-size:14px">Naya app version yahin se publish hota hai — /download aur home-page chip isi registry se padhte hain, code edit nahi chahiye. Add karne ke baad “Set current” dabao — tabhi /download par naya version dikhega. Current release ek hi hoti hai; purani rows history me rehti hain.</p>
@@ -227,11 +253,14 @@ export function adminDashboardPage(email: string): string {
 <label>Drive file ID<input id="relDriveId" placeholder="1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy"></label>
 <label>What changed (ek bullet per line)<textarea id="relChangelog" rows="5" placeholder="Skills update — …&#10;Browser camera — …"></textarea></label>
 <button id="relSaveBtn">Add release</button><span id="relOut"></span>
+</section>
+<section class="tabpane" id="tab-billing">
+<h2 id="sec-payments">Payments — pending UPI</h2><div id="payments"><div class="skel"></div></div>
 <h2 id="sec-gates">Launch gates</h2><div id="gates"><div class="skel"></div></div>
-<h2 id="sec-backups">Backups</h2><div id="backups"><div class="skel"></div></div>
-<button id="backupNowBtn">Run backup now (owner tenant)</button><span id="backupOut"></span>
 <h2 id="sec-billing">Billing settings</h2><div id="billingSettings"><div class="skel tall"></div></div>
 <h2 id="sec-telemetry">Telemetry</h2><div id="telemetry"><div class="skel"></div><div class="skel"></div></div>
+</section>
+<section class="tabpane" id="tab-jobs">
 <h2 id="sec-jobs">Jobs — Main Executor</h2>
 <p style="font-size:14px">Main Executor jobs — pause, resume, retry, cancel ya ek step chalao. Cancelled job kabhi merge nahi hota; paused job ko cron tick skip karta hai. Detail dekhne ke liye job id par click karo.</p>
 <div id="jobs"><div class="skel"></div><div class="skel"></div></div>
@@ -244,6 +273,8 @@ export function adminDashboardPage(email: string): string {
 <h3>Send test push</h3>
 <p style="font-size:14px">Owner ke paired phone par real test push bhejta hai — phone par notification dikhni chahiye, tabhi FCM live proof poora hoga.</p>
 <button id="fcmTestBtn">Send test push to my phone</button><span id="fcmTestOut"></span>
+</section>
+<section class="tabpane" id="tab-system">
 <h2 id="sec-diagnostics">Diagnostics</h2><div id="diagnostics"><div class="skel tall"></div></div>
 <h2 id="sec-traces">Traces</h2>
 <p style="font-size:14px">Hub traces — newest first. Kind filter khali chhodo to sab dikhenge.</p>
@@ -251,22 +282,69 @@ export function adminDashboardPage(email: string): string {
 <button id="traceLoadBtn">Load traces</button>
 <div id="traces"><div class="skel"></div></div>
 <h2 id="sec-audit">Admin audit log</h2><div id="auditLog"><div class="skel"></div></div>
+<h2 id="sec-backups">Backups</h2><div id="backups"><div class="skel"></div></div>
+<button id="backupNowBtn">Run backup now (owner tenant)</button><span id="backupOut"></span>
+</section>
+<section class="tabpane" id="tab-users">
 <h2 id="sec-licences">Users / licences</h2><div id="licences"><div class="skel"></div><div class="skel"></div></div>
+</section>
 <script>
 const $=id=>document.getElementById(id);
-function show(msg,ok){const m=$("msg");m.style.display="block";m.className="msg "+(ok?"ok":"err");m.textContent=msg;}
+function show(msg,ok){const m=$("msg");m.style.display="block";m.className="msg "+(ok?"ok":"err");m.textContent=msg;toast(msg,ok);}
+function toast(msg,ok){const t=$("toast");t.style.display="block";t.style.background=ok?"#137333":"#b3261e";t.style.color="#fff";t.textContent=msg;clearTimeout(window.__toastTimer);window.__toastTimer=setTimeout(()=>{t.style.display="none";},4000);}
+// Hub v43: in-page confirm modal — the Jarvis WebView silently denies
+// JS dialogs, so every guarded admin action uses this instead.
+// Resolves true (confirmed) / false (cancelled); with {reason:true} it
+// resolves the reason string (may be "") or false when cancelled.
+let __confirmResolve=null;
+function askConfirm(title,body,opts={}){
+return new Promise((resolve)=>{
+$("confirmTitle").textContent=title;
+$("confirmBody").textContent=body;
+const ri=$("confirmReason");
+ri.style.display=opts.reason?"block":"none";
+ri.value="";
+$("confirmOk").textContent=opts.confirmLabel||"Confirm";
+$("confirmModal").style.display="flex";
+__confirmResolve=(ok)=>{
+$("confirmModal").style.display="none";
+if(!ok){resolve(false);return;}
+if(opts.reason){resolve(ri.value.trim());return;}
+resolve(true);
+};
+});
+}
+$("confirmOk").onclick=()=>{if(__confirmResolve)__confirmResolve(true);};
+$("confirmCancel").onclick=()=>{if(__confirmResolve)__confirmResolve(false);};
 async function get(path){const r=await fetch(path);return {status:r.status,body:await r.json().catch(()=>({}))};}
 async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});return {status:r.status,body:await r.json().catch(()=>({}))};}
 function esc(s){return String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
-(async()=>{
+// Hub v43: overview is cached — Train / Run-job / Backup-now wait on
+// ensureOverview() instead of failing with "Tenant id load nahi hua"
+// when the Overview tab has not loaded yet.
+let __overviewPromise=null;
+function ensureOverview(){
+if(!__overviewPromise){__overviewPromise=loadOverview();}
+return __overviewPromise;
+}
+async function loadOverview(){
 const o=await get("/api/admin/overview");
-if(o.status!==200){$("overview").textContent="Overview load nahi hua: "+(o.body.error||o.status);return;}
+if(o.status!==200){$("overview").textContent="Overview load nahi hua: "+(o.body.error||o.status);return null;}
 const d=o.body;
 window.__tenantId=d.usage.tenant_id;
 $("overview").innerHTML="<table><tr><th>Hub version</th><td>"+esc(d.version)+"</td></tr><tr><th>Devices paired</th><td>"+d.devices.count+"</td></tr><tr><th>Main jobs</th><td>"+d.jobs.count+"</td></tr><tr><th>AI replies ("+esc(d.usage.period)+")</th><td>"+d.usage.replies+" / "+d.usage.replies_cap+(d.usage.warnings.length?" — WARNING: "+esc(d.usage.warnings.join(", ")):"")+"</td></tr><tr><th>Licences</th><td>"+d.licences.count+"</td></tr><tr><th>FCM tokens</th><td>"+d.fcm.tokens+"</td></tr><tr><th>Last cron tick</th><td>"+(d.health.last_cron_tick_at?new Date(d.health.last_cron_tick_at).toISOString():"never")+"</td></tr></table>";
 $("licences").innerHTML=d.licences.recent.length?("<table><tr><th>Licence</th><th>User</th><th>Status</th><th>Device</th></tr>"+d.licences.recent.map(l=>"<tr><td><code>"+esc(l.key_masked)+"</code></td><td>"+esc(l.user_id)+"</td><td>"+esc(l.status)+"</td><td>"+esc(l.device_id||"—")+"</td></tr>").join("")+"</table>"):"<p>No licences yet.</p>";
-})();
-(async()=>{
+return d;
+}
+async function loadProfile(){
+const p=await get("/api/admin/profile");
+if(p.status!==200){$("profile").textContent="Profile load nahi hua: "+(p.body.error||p.status);return;}
+const d=p.body;
+$("profile").innerHTML="<table><tr><th>Email</th><td>"+esc(d.email)+"</td></tr><tr><th>Admin</th><td>"+(d.is_admin?"yes — owner":"no")+"</td></tr><tr><th>Tenant</th><td>"+(d.tenant?esc(d.tenant.id)+" ("+esc(d.tenant.plan_tier)+")":"—")+"</td></tr><tr><th>Licence</th><td>"+(d.licence?esc(d.licence.key_masked)+" — "+esc(d.licence.status):"—")+"</td></tr><tr><th>Devices paired</th><td>"+d.devices.count+"</td></tr><tr><th>Session expires</th><td>"+esc(fmtDate(d.session.expires_at))+"</td></tr></table>"
++(d.devices.recent&&d.devices.recent.length?("<h3>Recent devices</h3><table><tr><th>Device</th><th>Last seen</th><th>Enabled</th></tr>"+d.devices.recent.map(x=>"<tr><td><code>"+esc(x.device_id)+"</code></td><td>"+esc(fmtDate(x.last_seen))+"</td><td>"+(x.enabled?"yes":"no")+"</td></tr>").join("")+"</table>"):"");
+}
+$("signOutBtn").onclick=async()=>{await post("/api/licence-web/logout",{});location.href="/licence/login";};
+async function loadKeys(){
 const k=await get("/api/admin/keys");
 if(k.status!==200){$("keys").textContent="Keys status load nahi hua: "+(k.body.error||k.status);return;}
 const d=k.body;
@@ -281,7 +359,7 @@ $("groqBtn").onclick=async()=>{const v=$("groqKey").value.trim();if(!v)return sh
 const r=await post("/api/admin/keys/groq",{groq_key:v});
 if(r.status===200){show("Groq key set — live-validated + encrypted.",true);$("groqKey").value="";}
 else show("Error: "+(r.body.error||r.status),false);};
-})();
+}
 function fmtDate(v){if(v===null||v===undefined)return "—";const d=new Date(v);return isNaN(d.getTime())?String(v):d.toLocaleString();}
 function escAttr(s){return esc(s).replace(/"/g,"&quot;");}
 async function loadPayments(){
@@ -292,14 +370,14 @@ $("payments").innerHTML=rows.length?("<table><tr><th>UTR</th><th>Amount</th><th>
 $("payments").querySelectorAll("button[data-act]").forEach(b=>{b.onclick=async()=>{
 const id=b.getAttribute("data-id");const act=b.getAttribute("data-act");
 if(act==="approve"){
-if(!confirm("Approve payment "+id+"? Subscription ACTIVE ho jayegi."))return;
+if(!(await askConfirm("Approve payment?","Approve payment "+id+"? Subscription ACTIVE ho jayegi.")))return;
 const r=await post("/api/billing/admin/approve",{payment_id:id});
 if(r.status===200){show("Payment approved — subscription ACTIVE.",true);loadPayments();}
 else show("Error: "+(r.body.error||r.status),false);
 }else{
-const reason=prompt("Reject reason (required):");
-if(reason===null)return;
-if(!reason.trim())return show("Reason likho — bina reason reject nahi hoga.",false);
+const reason=await askConfirm("Reject payment?","Reject payment "+id+"? Reason zaroori hai.",{reason:true});
+if(reason===false)return;
+if(!reason)return show("Reason likho — bina reason reject nahi hoga.",false);
 const r=await post("/api/billing/admin/reject",{payment_id:id,reason:reason.trim()});
 if(r.status===200){show("Payment rejected.",true);loadPayments();}
 else show("Error: "+(r.body.error||r.status),false);
@@ -314,16 +392,16 @@ $("skillsQueue").innerHTML=rows.length?("<table><tr><th>Skill</th><th>Submitted 
 $("skillsQueue").querySelectorAll("button[data-act]").forEach(b=>{b.onclick=async()=>{
 const id=b.getAttribute("data-id");const act=b.getAttribute("data-act");
 if(act==="approve"){
-if(!confirm("Approve skill "+id+"? Clean Render scan zaroori hai — scan me findings hui to approve block hoga."))return;
+if(!(await askConfirm("Approve skill?","Approve skill "+id+"? Clean Render scan zaroori hai — scan me findings hui to approve block hoga.")))return;
 const r=await post("/api/skills/review",{skill_id:id,decision:"approved"});
 if(r.status===200){show("Skill approved.",true);loadSkillsQueue();}
 else if(r.status===409&&r.body.error==="scan_findings")show("Scan findings: "+((r.body.findings||[]).length)+" — approve blocked, skill quarantined hi rahegi.",false);
 else if(r.status===503)show("Scan unavailable — Render scan nahi chala, baad me try karo.",false);
 else show("Error: "+(r.body.error||r.status),false);
 }else{
-const reason=prompt("Reject reason (required):");
-if(reason===null)return;
-if(!reason.trim())return show("Reason likho — bina reason reject nahi hoga.",false);
+const reason=await askConfirm("Reject skill?","Reject skill "+id+"? Reason zaroori hai.",{reason:true});
+if(reason===false)return;
+if(!reason)return show("Reason likho — bina reason reject nahi hoga.",false);
 const r=await post("/api/skills/review",{skill_id:id,decision:"rejected",reason:reason.trim()});
 if(r.status===200){show("Skill rejected.",true);loadSkillsQueue();}
 else show("Error: "+(r.body.error||r.status),false);
@@ -347,7 +425,7 @@ $("catSaveBtn").textContent="Save changes";$("catCancelBtn").style.display="";$(
 return;
 }
 const on=act==="enable";
-if(!confirm((on?"Enable":"Disable")+" skill "+id+(on?"? Phone catalog me phir dikhega.":"? Phone catalog se gayab ho jayega aur naye installs ruk jayenge.")))return;
+if(!(await askConfirm((on?"Enable skill?":"Disable skill?"),(on?"Enable":"Disable")+" skill "+id+(on?"? Phone catalog me phir dikhega.":"? Phone catalog se gayab ho jayega aur naye installs ruk jayenge."))))return;
 const r=await post("/api/admin/skills/catalog/"+encodeURIComponent(id)+"/"+act,{});
 if(r.status===200){show("Skill "+(on?"enabled.":"disabled."),true);loadCatalog();}
 else show("Error: "+(r.body.error||r.status),false);
@@ -361,7 +439,7 @@ const rows=l.body.releases||[];
 $("releases").innerHTML=rows.length?("<table><tr><th>Version</th><th>Code</th><th>Size</th><th>SHA-256</th><th>Current</th><th>Created</th><th></th></tr>"+rows.map(r=>"<tr><td><strong>"+esc(r.version)+"</strong><br><span style='font-size:13px'>"+esc(r.version_name||"")+"</span></td><td>"+r.version_code+"</td><td>"+esc(r.size_label||"")+"</td><td><code>"+esc((r.sha256||"").slice(0,12))+"…</code></td><td>"+(r.is_current?"yes":"no")+"</td><td>"+esc(fmtDate(r.created_at))+"</td><td>"+(r.is_current?"":"<button data-act='set-current' data-id='"+escAttr(r.id)+"'>Set current</button>")+"</td></tr>").join("")+"</table>"):"<p>No releases yet.</p>";
 $("releases").querySelectorAll("button[data-act='set-current']").forEach(b=>{b.onclick=async()=>{
 const id=b.getAttribute("data-id");
-if(!confirm("Set "+id+" as the current release? /download par yahi version dikhega."))return;
+if(!(await askConfirm("Set current release?","Set "+id+" as the current release? /download par yahi version dikhega.")))return;
 const r=await post("/api/admin/releases/"+encodeURIComponent(id)+"/set-current",{});
 if(r.status===200){show("Current release: "+r.body.release.version+".",true);loadReleases();}
 else show("Error: "+(r.body.error||r.status),false);
@@ -377,7 +455,7 @@ $("trainPatterns").querySelectorAll("button[data-act]").forEach(b=>{b.onclick=as
 const id=b.getAttribute("data-id");const act=b.getAttribute("data-act");
 if(act==="approve"||act==="unapprove"){
 const on=act==="approve";
-if(!confirm((on?"Approve":"Unapprove")+" pattern "+id+(on?"? Ye phone par wapas jayega (approved patterns pull me).":"? Ye phone ke approved pull se hat jayega.")))return;
+if(!(await askConfirm((on?"Approve pattern?":"Unapprove pattern?"),(on?"Approve":"Unapprove")+" pattern "+id+(on?"? Ye phone par wapas jayega (approved patterns pull me).":"? Ye phone ke approved pull se hat jayega."))))return;
 const r=await post("/api/admin/training/patterns/"+encodeURIComponent(id),{approved:on});
 if(r.status===200){show("Pattern "+(on?"approved — ab phone par wapas jayega.":"unapproved."),true);loadTrainPatterns();}
 else show("Error: "+(r.body.error||r.status),false);
@@ -391,7 +469,7 @@ $("patEditId").value=s.id;$("patTemplate").value=s.template;$("patApproved").che
 $("patSaveBtn").textContent="Save pattern";$("patCancelBtn").style.display="";$("patOut").textContent="";
 return;
 }
-if(!confirm("Delete pattern "+id+"? Ye wapas nahi aayega."))return;
+if(!(await askConfirm("Delete pattern?","Delete pattern "+id+"? Ye wapas nahi aayega.")))return;
 const r=await post("/api/admin/training/patterns/"+encodeURIComponent(id)+"/delete",{});
 if(r.status===200){show("Pattern deleted.",true);loadTrainPatterns();}
 else show("Error: "+(r.body.error||r.status),false);
@@ -405,14 +483,14 @@ $("trainDocs").innerHTML=rows.length?("<table><tr><th>Title</th><th>Source</th><
 $("trainDocs").querySelectorAll("button[data-act]").forEach(b=>{b.onclick=async()=>{
 const id=b.getAttribute("data-id");const act=b.getAttribute("data-act");
 if(act==="resync"){
-if(!confirm("Re-sync doc "+id+"? Iska content phir se embed hoga (searchable banane ke liye)."))return;
+if(!(await askConfirm("Re-sync doc?","Re-sync doc "+id+"? Iska content phir se embed hoga (searchable banane ke liye).")))return;
 const r=await post("/api/admin/training/memories/"+id+"/resync",{});
 if(r.status===200){show("Doc re-synced — searchable again.",true);loadTrainDocs();}
 else if(r.status===402)show("Re-sync nahi hua — AI key chahiye (BYOK). Owner tenant key /admin Keys section me set karo.",false);
 else show("Error: "+(r.body.error||r.status),false);
 return;
 }
-if(!confirm("Delete doc "+id+" from the hub? Phone par saved copy rehti hai — sirf hub wali copy jayegi."))return;
+if(!(await askConfirm("Delete doc?","Delete doc "+id+" from the hub? Phone par saved copy rehti hai — sirf hub wali copy jayegi.")))return;
 const r=await post("/api/admin/training/memories/"+id+"/delete",{});
 if(r.status===200){show("Doc deleted from the hub.",true);loadTrainDocs();}
 else show("Error: "+(r.body.error||r.status),false);
@@ -437,7 +515,7 @@ const rows=b.body.backups||[];
 $("backups").innerHTML=rows.length?("<table><tr><th>Backup</th><th>Tenant</th><th>Kind</th><th>Size</th><th>Created</th><th></th></tr>"+rows.map(r=>"<tr><td><code>"+esc(r.id)+"</code></td><td>"+esc(r.tenant_id||"—")+"</td><td>"+esc(r.kind||"—")+"</td><td>"+(r.size_bytes||0)+" B</td><td>"+esc(fmtDate(r.created_at))+"</td><td><button data-act='restore-test' data-id='"+escAttr(r.id)+"'>Restore test</button></td></tr>").join("")+"</table>"):"<p>No backups yet.</p>";
 $("backups").querySelectorAll("button[data-act='restore-test']").forEach(btn=>{btn.onclick=async()=>{
 const id=btn.getAttribute("data-id");
-if(!confirm("Restore test (dry-run) for backup "+id+"?"))return;
+if(!(await askConfirm("Restore test?","Restore test (dry-run) for backup "+id+"?")))return;
 const r=await post("/api/billing/admin/backup/restore-test",{backup_id:id});
 $("backupOut").textContent=r.status===200?(" Restore test OK: "+r.body.tables+" tables, "+r.body.size_bytes+" B."):(" Error: "+(r.body.error||r.status));
 };});
@@ -461,7 +539,7 @@ const gd=$("bsGDesig").value.trim();if(gd)body.grievance_officer_designation=gd;
 const ge=$("bsGEmail").value.trim();if(ge)body.grievance_officer_email=ge;
 body.e2b_card_on_file=$("bsCard").checked?"1":"0";
 body.e2b_hobby_exhausted=$("bsHobby").checked?"1":"0";
-if(!confirm("Billing settings save karein?"))return;
+if(!(await askConfirm("Save billing settings?","Billing settings save karein?")))return;
 const r=await post("/api/billing/admin/settings",body);
 $("bsOut").textContent=r.status===200?" Saved.":" Error: "+(r.body.error||r.status);
 };
@@ -492,14 +570,14 @@ const id=b.getAttribute("data-id");const act=b.getAttribute("data-act");
 if(act==="detail"){loadJobDetail(id);return;}
 if(act==="step"){
 const resume=b.getAttribute("data-partial")==="1";
-if(!confirm("Job "+id+" ka ek step chalana hai?"+(resume?" (partial job — resume:true ke saath chalega.)":"")))return;
+if(!(await askConfirm("Run one step?","Job "+id+" ka ek step chalana hai?"+(resume?" (partial job — resume:true ke saath chalega.)":""))))return;
 const r=await post("/api/admin/jobs/"+encodeURIComponent(id)+"/step",{resume});
 if(r.status===200){show("Step chala — status: "+r.body.status+".",true);loadJobs();loadJobDetail(id);}
 else show("Error: "+(r.body.error||r.status)+(r.body.detail?" — "+r.body.detail:""),false);
 return;
 }
 const verb={cancel:"Cancel",pause:"Pause",resume:"Resume",retry:"Retry"}[act];
-if(!confirm(verb+" job "+id+"?"+(act==="cancel"?" Cancelled job kabhi merge nahi hota.":"")))return;
+if(!(await askConfirm(verb+" job?",verb+" job "+id+"?"+(act==="cancel"?" Cancelled job kabhi merge nahi hota.":""))))return;
 const r=await post("/api/admin/jobs/"+encodeURIComponent(id)+"/"+act,{});
 if(r.status===200){show("Job "+act+" ho gaya — status: "+r.body.job.status+".",true);loadJobs();loadJobDetail(id);}
 else show("Error: "+(r.body.error||r.status)+(r.body.detail?" — "+r.body.detail:""),false);
@@ -535,7 +613,7 @@ $("diagnostics").innerHTML="<table>"
 }
 async function loadTraces(){
 const kind=$("traceKind").value.trim();
-const t=await get("/api/admin/traces"+(kind?"?kind="+encodeURIComponent(kind):""));
+const t=await get("/api/admin/traces?limit=50"+(kind?"&kind="+encodeURIComponent(kind):""));
 if(t.status!==200){$("traces").textContent="Traces load nahi hua: "+(t.body.error||t.status);return;}
 const rows=t.body.traces||[];
 $("traces").innerHTML=rows.length?("<table><tr><th>When</th><th>Tenant</th><th>Kind</th><th>Detail</th></tr>"+rows.map(r=>"<tr><td>"+esc(fmtDate(r.created_at))+"</td><td>"+esc(r.tenant_id)+"</td><td>"+esc(r.kind)+"</td><td>"+esc(r.detail)+"</td></tr>").join("")+"</table>"):"<p>No traces yet.</p>";
@@ -546,7 +624,6 @@ if(a.status!==200){$("auditLog").textContent="Audit log load nahi hua: "+(a.body
 const rows=a.body.audit||[];
 $("auditLog").innerHTML=rows.length?("<table><tr><th>When</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr>"+rows.map(r=>"<tr><td>"+esc(fmtDate(r.created_at))+"</td><td>"+esc(r.actor)+"</td><td><code>"+esc(r.action)+"</code></td><td>"+esc(r.target||"—")+"</td><td>"+esc(r.detail?JSON.stringify(r.detail):"—")+"</td></tr>").join("")+"</table>"):"<p>No admin actions yet.</p>";
 }
-loadPayments();loadSkillsQueue();loadCatalog();loadReleases();loadTrainPatterns();loadTrainDocs();loadTrainRuns();loadGates();loadBackups();loadBillingSettings();loadTelemetry();loadJobs();loadDiagnostics();loadTraces();loadAudit();
 $("patSourceFilter").onchange=()=>{loadTrainPatterns();};
 $("catSaveBtn").onclick=async()=>{
 const editId=$("catEditId").value.trim();
@@ -554,7 +631,7 @@ const name=$("catName").value.trim();const desc=$("catDesc").value.trim();const 
 const raw=$("catManifest").value.trim();
 if(!name||!desc||!cat||!raw)return show("Name, description, category aur manifest — sab likho.",false);
 let manifest;try{manifest=JSON.parse(raw);}catch(e){manifest=raw;}
-if(!confirm(editId?("Save changes to "+editId+"?"):("Add catalog skill cat-"+name+"?")))return;
+if(!(await askConfirm("Save catalog skill?",editId?("Save changes to "+editId+"?"):("Add catalog skill cat-"+name+"?"))))return;
 const r=editId
 ?await post("/api/admin/skills/catalog/"+encodeURIComponent(editId),{name,description:desc,category:cat,tier,manifest})
 :await post("/api/admin/skills/catalog",{name,description:desc,category:cat,tier,manifest});
@@ -568,23 +645,25 @@ const versionCode=Number($("relVersionCode").value);const sizeBytes=Number($("re
 const sizeLabel=$("relSizeLabel").value.trim();const sha=$("relSha").value.trim();const driveId=$("relDriveId").value.trim();
 const changelog=$("relChangelog").value.split("\n").map(s=>s.trim()).filter(Boolean);
 if(!version||!versionName||!versionCode||!sizeBytes||!sizeLabel||!sha||!driveId||!changelog.length)return show("Version, version name, code, size, SHA-256, Drive file ID aur changelog — sab likho.",false);
-if(!confirm("Add release "+version+"? Ye current NAHI banega — add ke baad 'Set current' dabana hoga."))return;
+if(!(await askConfirm("Add release?","Add release "+version+"? Ye current NAHI banega — add ke baad 'Set current' dabana hoga.")))return;
 const r=await post("/api/admin/releases",{version,version_name:versionName,version_code:versionCode,size_bytes:sizeBytes,size_label:sizeLabel,sha256:sha,drive_file_id:driveId,changelog});
 if(r.status===200){show("Release "+version+" added — ab 'Set current' dabao to publish hoga.",true);
 $("relVersion").value="";$("relVersionName").value="";$("relVersionCode").value="";$("relSizeBytes").value="";$("relSizeLabel").value="";$("relSha").value="";$("relDriveId").value="";$("relChangelog").value="";loadReleases();}
 else show("Error: "+(r.body.error||r.status)+(r.body.detail?" — "+r.body.detail:""),false);
 };
 $("backupNowBtn").onclick=async()=>{
-if(!window.__tenantId)return show("Tenant id load nahi hua — page reload karo.",false);
-if(!confirm("Owner tenant ka backup abhi chalana hai?"))return;
-const r=await post("/api/billing/admin/backup",{tenant_id:window.__tenantId});
+const ov=await ensureOverview();
+if(!ov||!ov.usage.tenant_id)return show("Tenant id load nahi hua — page reload karo.",false);
+if(!(await askConfirm("Run backup now?","Owner tenant ka backup abhi chalana hai?")))return;
+const r=await post("/api/billing/admin/backup",{tenant_id:ov.usage.tenant_id});
 $("backupOut").textContent=r.status===200?(" Backup OK: "+r.body.backup_id+" ("+r.body.size_bytes+" B)."):(" Error: "+(r.body.error||r.status));
 if(r.status===200)loadBackups();
 };
 $("trainBtn").onclick=async()=>{const lines=$("trainText").value.split("\\n").map(s=>s.trim()).filter(Boolean);
 if(!lines.length)return show("Ek instruction likho.",false);
-if(!window.__tenantId)return show("Tenant id load nahi hua — page reload karo.",false);
-const r=await post("/api/admin/train",{tenant_id:window.__tenantId,instructions:lines.map(t=>({text:t}))});
+const ov=await ensureOverview();
+if(!ov||!ov.usage.tenant_id)return show("Tenant id load nahi hua — page reload karo.",false);
+const r=await post("/api/admin/train",{tenant_id:ov.usage.tenant_id,instructions:lines.map(t=>({text:t}))});
 $("trainOut").textContent=r.status===200?(" Trained: "+r.body.patterns_added+" patterns, "+r.body.memories_added+" memories."):(" Error: "+(r.body.error||r.status));
 if(r.status===200){loadTrainPatterns();loadTrainDocs();loadTrainRuns();}
 };
@@ -593,7 +672,7 @@ const id=$("patEditId").value.trim();
 if(!id)return show("Pehle list me Edit dabao.",false);
 const template=$("patTemplate").value.trim();
 if(!template)return show("Template likho.",false);
-if(!confirm("Save pattern "+id+"?"))return;
+if(!(await askConfirm("Save pattern?","Save pattern "+id+"?")))return;
 const r=await post("/api/admin/training/patterns/"+encodeURIComponent(id),{template,approved:$("patApproved").checked});
 if(r.status===200){show("Pattern saved.",true);$("patEditId").value="";$("patTemplate").value="";$("patApproved").checked=false;$("patCancelBtn").style.display="none";loadTrainPatterns();}
 else if(r.status===409)show("Ye pattern pehle se hai — duplicate template save nahi hoga.",false);
@@ -601,16 +680,17 @@ else show("Error: "+(r.body.error||r.status),false);
 };
 $("patCancelBtn").onclick=()=>{$("patEditId").value="";$("patTemplate").value="";$("patApproved").checked=false;$("patCancelBtn").style.display="none";};
 $("jobRunBtn").onclick=async()=>{
-if(!window.__tenantId)return show("Tenant id load nahi hua — page reload karo.",false);
+const ov=await ensureOverview();
+if(!ov||!ov.usage.tenant_id)return show("Tenant id load nahi hua — page reload karo.",false);
 const ask=$("jobAsk").value.trim();const repo=$("jobRepo").value.trim();
 if(!ask||!repo)return show("Ask aur repo dono likho.",false);
-if(!confirm("Run Main job on "+repo+"? Pehle 3 steps abhi chalenge."))return;
-const r=await post("/api/main/run",{tenant_id:window.__tenantId,ask,repo});
+if(!(await askConfirm("Run Main job?","Run Main job on "+repo+"? Pehle 3 steps abhi chalenge.")))return;
+const r=await post("/api/main/run",{tenant_id:ov.usage.tenant_id,ask,repo});
 if(r.status===200){show("Job "+r.body.job_id+" — status: "+r.body.status+".",true);$("jobAsk").value="";$("jobRepo").value="";loadJobs();}
 else show("Error: "+(r.body.error||r.status)+(r.body.detail?" — "+r.body.detail:""),false);
 };
 $("fcmTestBtn").onclick=async()=>{
-if(!confirm("Owner ke phone par test push bhejna hai?"))return;
+if(!(await askConfirm("Send test push?","Owner ke phone par test push bhejna hai?")))return;
 const r=await post("/api/admin/fcm/test",{});
 if(r.status===200&&r.body.ok){show("Push bhej diya ("+r.body.message_id+") — phone par notification check karo.",true);}
 else if(r.body.error==="not_configured")show("FCM configure nahi hai (service account secret) — deploy script se set karna hoga.",false);
@@ -619,15 +699,49 @@ else if(r.body.error==="no_device")show("Owner tenant ka koi paired device nahi 
 else show("Error: "+(r.body.error||r.status),false);
 };
 $("traceLoadBtn").onclick=()=>{loadTraces();};
+// Hub v43: tabs — lazy per-tab loading. Only the active tab loads on
+// page load (Overview first); every other tab loads on first activation.
+// The old page fired 16 fetches at once; now it fires 1-2.
+const TABS=["overview","profile","training","skills","releases","billing","jobs","keys","system","users"];
+const TAB_LOADERS={
+overview:()=>{ensureOverview();},
+profile:loadProfile,
+training:()=>{loadTrainPatterns();loadTrainDocs();loadTrainRuns();},
+skills:()=>{loadSkillsQueue();loadCatalog();},
+releases:loadReleases,
+billing:()=>{loadPayments();loadGates();loadBillingSettings();loadTelemetry();},
+jobs:loadJobs,
+keys:loadKeys,
+system:()=>{loadDiagnostics();loadTraces();loadAudit();loadBackups();},
+users:()=>{ensureOverview();},
+};
+const loadedTabs=new Set();
+function showTab(name){
+for(const t of TABS){
+const btn=document.querySelector('.tabbtn[data-tab="'+t+'"]');
+const pane=$("tab-"+t);
+if(btn)btn.classList.toggle("active",t===name);
+if(pane)pane.classList.toggle("active",t===name);
+}
+if(!loadedTabs.has(name)){loadedTabs.add(name);const fn=TAB_LOADERS[name];if(fn)fn();}
+try{history.replaceState(null,"","#tab-"+name);}catch(e){}
+}
+document.querySelectorAll(".tabbtn").forEach(b=>{b.onclick=()=>{showTab(b.getAttribute("data-tab"));};});
 // Slice 6 (hub v28): app deep link — every section has an id; open
 // /admin#<section> or /admin?section=<section> to land on it. The app
 // opens this URL in its Browser tab (DWebView); there is no custom app
 // scheme yet, so no "back to app" link exists.
+// Hub v43: the deep link first activates the tab that holds the section,
+// then scrolls to it. A #tab-<name> hash selects the tab directly.
+const SEC_TO_TAB={"sec-applink":"overview","sec-dashboard":"overview","sec-profile":"profile","sec-training":"training","sec-patterns":"training","sec-docs":"training","sec-runs":"training","sec-skills-queue":"skills","sec-catalog":"skills","sec-releases":"releases","sec-payments":"billing","sec-gates":"billing","sec-billing":"billing","sec-telemetry":"billing","sec-jobs":"jobs","sec-keys":"keys","sec-diagnostics":"system","sec-traces":"system","sec-audit":"system","sec-backups":"system","sec-licences":"users"};
 function scrollToSection(){
 const fromHash=(location.hash||"").replace(/^#/,"");
 const fromQuery=new URLSearchParams(location.search).get("section")||"";
 const id=fromHash||fromQuery;
 if(!id)return;
+if(id.startsWith("tab-")&&TABS.includes(id.slice(4))){showTab(id.slice(4));return;}
+const tab=SEC_TO_TAB[id];
+if(tab)showTab(tab);
 const el=document.getElementById(id);
 if(el)el.scrollIntoView();
 }
@@ -635,6 +749,8 @@ scrollToSection();
 window.addEventListener("hashchange",scrollToSection);
 $("deepLinkUrl").textContent=location.origin+"/admin";
 $("copyLinkBtn").onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+"/admin");show("Link copied.",true);}catch(e){show("Copy nahi hua — link upar se copy karo.",false);}};
+// Default tab: if no deep link selected one, load Overview.
+if(!loadedTabs.size){showTab("overview");}
 </script>`,
   );
 }

@@ -137,7 +137,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "42"; // 42: /download + releases registry updated to 1.36.15 (migration 0032: 1.36.15 current, all others history; site fallback constants + What changed bullets + footer v42); 41: Qdrant actually used for memory/search (mirror on every write path + POST /api/memory/search Qdrant-first with D1 fallback + POST /api/memory/backfill + Main Executor semantic recall top-5); 40: /download + releases registry updated to 1.36.10 (migration 0031: 1.36.10 current, all others history; site fallback constants + What changed bullets + footer v40) + catalog 48 -> 50 (cat-browser-cookies + cat-chat-export; cat-task-control manifest corrected — RESUME_TASK); 39: POST /api/google/native-code (native Google Sign-In, app 1.36.4 — Android Authorization API server auth code exchanged WITHOUT redirect_uri); 38: hub v38 admin/licence/buy fixes (R1 Cache-Control: no-store on every session-gated page + the /licence/dashboard 302, redirect-if-authed on /licence/login; R3 web buy flow POST /api/billing/web/subscribe + POST /api/billing/web/utr, pricing-page buy buttons with UPI link + UTR form); 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "43"; // 43: admin panel hub v43 (owner-only gate: /admin no-session 302 /licence/login, non-owner 404 generic, panel APIs 404 not_found, adminLoginPage() deleted, Admin nav link owner-only; 10 lazy tabs + Profile tab GET /api/admin/profile; zero JS dialogs - in-page modal + toast; adminOverview parallelised; deploy script sets FIREBASE_SERVICE_ACCOUNT_JSON); 42: /download + releases registry updated to 1.36.15 (migration 0032: 1.36.15 current, all others history; site fallback constants + What changed bullets + footer v42); 41: Qdrant actually used for memory/search (mirror on every write path + POST /api/memory/search Qdrant-first with D1 fallback + POST /api/memory/backfill + Main Executor semantic recall top-5); 40: /download + releases registry updated to 1.36.10 (migration 0031: 1.36.10 current, all others history; site fallback constants + What changed bullets + footer v40) + catalog 48 -> 50 (cat-browser-cookies + cat-chat-export; cat-task-control manifest corrected — RESUME_TASK); 39: POST /api/google/native-code (native Google Sign-In, app 1.36.4 — Android Authorization API server auth code exchanged WITHOUT redirect_uri); 38: hub v38 admin/licence/buy fixes (R1 Cache-Control: no-store on every session-gated page + the /licence/dashboard 302, redirect-if-authed on /licence/login; R3 web buy flow POST /api/billing/web/subscribe + POST /api/billing/web/utr, pricing-page buy buttons with UPI link + UTR form); 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, issuePairingToken, registerDevice, resolveTenantIdForLicence, unpairDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -170,7 +170,6 @@ import {
 import {
   OWNER_ADMIN_EMAIL,
   adminDashboardPage,
-  adminLoginPage,
   adminOverview,
   ensureOwnerAdmin,
   isAdminUser,
@@ -445,6 +444,18 @@ function htmlPage(body: string, status = 200): Response {
  */
 function adminUnauthorized(detail: string): Response {
   return json({ error: "unauthorized", detail }, 401);
+}
+
+/**
+ * Hub v43 (owner-only admin gate): a signed-in non-owner or a signed-out
+ * caller hitting a PANEL route (the /admin page or a /api/admin/* /
+ * /api/billing/admin/* panel API) gets a bare 404 {"error":"not_found"}
+ * — the same shape as an unknown route — so nothing about the admin
+ * console leaks. Machine-only routes (x-admin-token / x-internal-secret
+ * / x-cron-secret) keep their 401s above.
+ */
+function adminNotFound(): Response {
+  return json({ error: "not_found" }, 404);
 }
 
 /**
@@ -1013,7 +1024,7 @@ export async function handleRequest(
       // /admin page (which has no token to send).
       const trainAuth = await isAdminAuthed(env, request);
       if (!trainAuth.ok) {
-        return adminUnauthorized("Requires x-admin-token or an admin session");
+        return adminNotFound();
       }
       const body = await readJson(request);
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
@@ -1838,7 +1849,7 @@ export async function handleRequest(
       // session is the alternative, the Slice 1 back-office pattern.
       const runAuth = await isAdminAuthed(env, request);
       if (!runAuth.ok) {
-        return adminUnauthorized("Requires x-admin-token or an admin session");
+        return adminNotFound();
       }
       const body = await readJson(request);
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
@@ -2617,7 +2628,7 @@ export async function handleRequest(
       // Slice 1 (hub v23): session-gated — the /admin page sends its
       // session cookie; the token gate stays for API callers.
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const body = await readJson(request);
       const skillId = typeof body.skill_id === "string" ? body.skill_id : "";
       const decision = typeof body.decision === "string" ? body.decision : "";
@@ -3545,7 +3556,7 @@ export async function handleRequest(
       // Slice 1 (hub v23): session-gated — the /admin page sends its
       // session cookie; the token gate stays for API callers.
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const body = await readJson(request);
       const paymentId = typeof body.payment_id === "string" ? body.payment_id : "";
       // Session-authed: the session email IS the actor (body.admin is
@@ -3577,7 +3588,7 @@ export async function handleRequest(
     if (path === "/api/billing/admin/reject" && method === "POST") {
       // Slice 1 (hub v23): session-gated — see approve above.
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const body = await readJson(request);
       const paymentId = typeof body.payment_id === "string" ? body.payment_id : "";
       const reason = typeof body.reason === "string" ? body.reason : "";
@@ -3875,7 +3886,7 @@ export async function handleRequest(
     // --- Admin panel (API — no HTML UI; server-only scope) ---
     if (path === "/api/billing/admin/pending" && method === "GET") {
       // Slice 1 (hub v23): session-gated.
-      if (!(await isAdminAuthed(env, request)).ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!(await isAdminAuthed(env, request)).ok) return adminNotFound();
       const rows = await env.DB
         .prepare("SELECT id, subscription_id, tenant_id, utr, amount_paise, method, status, admin_note, created_at FROM payments WHERE status = ? ORDER BY created_at ASC")
         .bind("submitted")
@@ -3899,7 +3910,7 @@ export async function handleRequest(
 
     if (path === "/api/billing/admin/telemetry" && method === "GET") {
       // Slice 1 (hub v23): session-gated.
-      if (!(await isAdminAuthed(env, request)).ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!(await isAdminAuthed(env, request)).ok) return adminNotFound();
       const tenants = await env.DB
         .prepare("SELECT id, owner_email, plan_tier FROM tenants ORDER BY id ASC")
         .bind()
@@ -3951,13 +3962,13 @@ export async function handleRequest(
 
     if (path === "/api/billing/admin/launch-gates" && method === "GET") {
       // Slice 1 (hub v23): session-gated.
-      if (!(await isAdminAuthed(env, request)).ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!(await isAdminAuthed(env, request)).ok) return adminNotFound();
       return json({ ok: true, gates: await getLaunchGates(env.DB), launch: "GATED" });
     }
 
     if (path === "/api/billing/admin/settings" && method === "GET") {
       // Slice 1 (hub v23): session-gated.
-      if (!(await isAdminAuthed(env, request)).ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!(await isAdminAuthed(env, request)).ok) return adminNotFound();
       const rows = await env.DB
         .prepare("SELECT key, value FROM admin_settings ORDER BY key ASC")
         .bind()
@@ -3970,7 +3981,7 @@ export async function handleRequest(
     if (path === "/api/billing/admin/settings" && method === "POST") {
       // Slice 1 (hub v23): session-gated.
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const body = await readJson(request);
       // Audit records key NAMES only, never values (the VPA is a
       // payment address — it stays out of the audit row too).
@@ -4021,7 +4032,7 @@ export async function handleRequest(
     if (path === "/api/billing/admin/backup" && method === "POST") {
       // Slice 1 (hub v23): session-gated.
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const body = await readJson(request);
       const tenantId = typeof body.tenant_id === "string" ? body.tenant_id : "";
       if (!tenantId) return json({ error: "bad_request" }, 400);
@@ -4039,7 +4050,7 @@ export async function handleRequest(
     if (path === "/api/billing/admin/backup/restore-test" && method === "POST") {
       // Slice 1 (hub v23): session-gated.
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const body = await readJson(request);
       const backupId = typeof body.backup_id === "string" ? body.backup_id : "";
       if (!backupId) return json({ error: "bad_request" }, 400);
@@ -4056,7 +4067,7 @@ export async function handleRequest(
 
     if (path === "/api/billing/admin/backups" && method === "GET") {
       // Slice 1 (hub v23): session-gated.
-      if (!(await isAdminAuthed(env, request)).ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!(await isAdminAuthed(env, request)).ok) return adminNotFound();
       const url = new URL(request.url);
       const tenantId = url.searchParams.get("tenant_id") ?? undefined;
       const rows = await listBackups(env.DB, tenantId);
@@ -4742,7 +4753,7 @@ export async function handleRequest(
     // Licence keys are NEVER logged/traced — only the generate response
     // to the verified owner carries a fresh key, once.
     const licenceWorkerUrl = (env.LICENCE_WORKER_URL ?? LICENCE_WORKER_URL_DEFAULT).replace(/\/+$/, "");
-    const licenceWebSession = async (): Promise<{ email: string } | null> => {
+    const licenceWebSession = async (): Promise<{ email: string; expires_at: number } | null> => {
       const cookie = request.headers.get("cookie") ?? "";
       const m = cookie.match(new RegExp(`(?:^|;\\s*)${LICENCE_SESSION_COOKIE}=([^;]+)`));
       if (!m) return null;
@@ -4754,7 +4765,7 @@ export async function handleRequest(
       await env.DB.prepare("UPDATE licence_web_sessions SET last_seen_at = ? WHERE token_hash = ?")
         .bind(Date.now(), tokenHash)
         .run();
-      return { email: row.email };
+      return { email: row.email, expires_at: row.expires_at };
     };
     const licenceWebOriginOk = (): boolean => {
       const origin = request.headers.get("origin");
@@ -4837,9 +4848,19 @@ export async function handleRequest(
       const sess = await licenceWebSession();
       if (!sess) return new Response(null, { status: 302, headers: { Location: "/licence/login", ...NO_STORE_HEADERS } });
       const lic = await licenceWebLicenceFor(sess.email);
-      return htmlPage(licenceDashboardPage(sess.email, lic));
+      // Hub v43: the owner sees an "Admin console" link on the dashboard;
+      // nobody else does.
+      return htmlPage(licenceDashboardPage(sess.email, lic, await isAdminUser(env.DB, sess.email)));
     }
     if (path === "/licence/admin" && method === "GET") {
+      // Hub v43: same owner-only gate as /admin — no admin-token form for
+      // anyone but the owner (no-session 302, non-owner generic 404).
+      const sess = await licenceWebSession();
+      if (!sess) return new Response(null, { status: 302, headers: { Location: "/licence/login", ...NO_STORE_HEADERS } });
+      await ensureOwnerAdmin(env.DB, sess.email);
+      if (!(await isAdminUser(env.DB, sess.email))) {
+        return new Response("Page not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", ...NO_STORE_HEADERS } });
+      }
       return htmlPage(licenceAdminPage());
     }
 
@@ -4852,11 +4873,15 @@ export async function handleRequest(
     // from inside the Worker (Worker secrets come from the Cloudflare
     // API outside) — the page shows status + the owner-side step.
     if (path === "/admin" && method === "GET") {
+      // Hub v43 (owner-only gate): the admin login page is gone — it
+      // named the console and the owner email to every visitor. A
+      // signed-out visitor is sent to /licence/login; a signed-in
+      // non-owner gets a generic 404 that says nothing about admin.
       const sess = await licenceWebSession();
-      if (!sess) return htmlPage(adminLoginPage());
+      if (!sess) return new Response(null, { status: 302, headers: { Location: "/licence/login", ...NO_STORE_HEADERS } });
       await ensureOwnerAdmin(env.DB, sess.email);
       if (!(await isAdminUser(env.DB, sess.email))) {
-        return htmlPage(adminLoginPage());
+        return new Response("Page not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", ...NO_STORE_HEADERS } });
       }
       return htmlPage(adminDashboardPage(sess.email));
     }
@@ -4868,7 +4893,7 @@ export async function handleRequest(
     // skills are never listed.
     if (path === "/api/admin/skills/pending" && method === "GET") {
       const sess = await licenceWebSession();
-      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminUnauthorized("Requires an admin session — sign in on /admin");
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminNotFound();
       const rows = await listQuarantinedSkills(env.DB);
       const pending: Array<Record<string, unknown>> = [];
       for (const s of rows) {
@@ -4899,7 +4924,7 @@ export async function handleRequest(
     // API callers via isAdminAuthed.
     if (path === "/api/admin/skills/list" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const res = await listAdminCatalogSkills(env.DB);
       return json({ ok: true, skills: res.skills, count: res.count });
     }
@@ -4915,7 +4940,7 @@ export async function handleRequest(
       !path.endsWith("/disable")
     ) {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const skillId = decodeURIComponent(path.slice("/api/admin/skills/catalog/".length));
       if (!skillId || skillId.includes("/")) return json({ error: "bad_request" }, 400);
       const found = await getAdminCatalogSkill(env.DB, skillId);
@@ -4931,7 +4956,7 @@ export async function handleRequest(
     // Errors name the field only, never manifest content.
     if (path === "/api/admin/skills/catalog" && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const body = await readJson(request);
       const res = await createCatalogSkill(env.DB, {
         name: typeof body.name === "string" ? body.name : "",
@@ -4962,7 +4987,7 @@ export async function handleRequest(
       (path.endsWith("/enable") || path.endsWith("/disable"))
     ) {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const rest = path.slice("/api/admin/skills/catalog/".length);
       const skillId = decodeURIComponent(rest.slice(0, rest.lastIndexOf("/")));
       if (!skillId || skillId.includes("/")) return json({ error: "bad_request" }, 400);
@@ -4986,7 +5011,7 @@ export async function handleRequest(
     // (a manifest is long text).
     if (path.startsWith("/api/admin/skills/catalog/") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const skillId = decodeURIComponent(path.slice("/api/admin/skills/catalog/".length));
       if (!skillId || skillId.includes("/")) return json({ error: "bad_request" }, 400);
       const body = await readJson(request);
@@ -5016,14 +5041,14 @@ export async function handleRequest(
     // are public identifiers, not secrets.
     if (path === "/api/admin/releases/list" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const releases = await listReleases(env.DB);
       return json({ ok: true, count: releases.length, releases });
     }
 
     if (path === "/api/admin/releases/current" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const release = await getCurrentRelease(env.DB);
       return json({ ok: true, release });
     }
@@ -5034,7 +5059,7 @@ export async function handleRequest(
     // code only (identifiers, never values).
     if (path === "/api/admin/releases" && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const body = await readJson(request);
       const res = await createRelease(env.DB, {
         version: typeof body.version === "string" ? body.version : "",
@@ -5060,7 +5085,7 @@ export async function handleRequest(
     // the UI; audit-logged.
     if (path.startsWith("/api/admin/releases/") && path.endsWith("/set-current") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const releaseId = decodeURIComponent(path.slice("/api/admin/releases/".length, -"/set-current".length));
       if (!releaseId || releaseId.includes("/")) return json({ error: "bad_request" }, 400);
       const res = await setCurrentRelease(env.DB, releaseId);
@@ -5078,7 +5103,7 @@ export async function handleRequest(
     // content is never in a response (see training.ts).
     if (path === "/api/admin/training/patterns" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       // 1.34.0 (§5.2): source filter — phone vs admin vs user. Unknown
       // source fails closed (400) so a typo never silently shows all.
       const sourceParam = url.searchParams.get("source") ?? "";
@@ -5091,7 +5116,7 @@ export async function handleRequest(
 
     if (path.startsWith("/api/admin/training/patterns/") && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const patternId = decodeURIComponent(path.slice("/api/admin/training/patterns/".length));
       if (!patternId || patternId.includes("/")) return json({ error: "bad_request" }, 400);
       const pattern = await getPattern(env.DB, patternId);
@@ -5104,7 +5129,7 @@ export async function handleRequest(
     // same prefix, so a .../delete POST would otherwise land there.
     if (path.startsWith("/api/admin/training/patterns/") && path.endsWith("/delete") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const patternId = decodeURIComponent(
         path.slice("/api/admin/training/patterns/".length, -"/delete".length),
       );
@@ -5120,7 +5145,7 @@ export async function handleRequest(
     // template text.
     if (path.startsWith("/api/admin/training/patterns/") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const patternId = decodeURIComponent(path.slice("/api/admin/training/patterns/".length));
       if (!patternId || patternId.includes("/")) {
         return json({ error: "bad_request" }, 400);
@@ -5145,7 +5170,7 @@ export async function handleRequest(
 
     if (path === "/api/admin/training/memories" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const tenant = await resolveTrainingTenant(
         env.DB,
         new URL(request.url).searchParams.get("tenant_id") ?? "",
@@ -5160,7 +5185,7 @@ export async function handleRequest(
     // comes from ?tenant_id=, defaulting to the owner tenant.
     if (path.startsWith("/api/admin/training/memories/") && path.endsWith("/delete") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const memoryId = Number(
         decodeURIComponent(path.slice("/api/admin/training/memories/".length, -"/delete".length)),
       );
@@ -5183,7 +5208,7 @@ export async function handleRequest(
     // becomes searchable again. Content is never changed or returned.
     if (path.startsWith("/api/admin/training/memories/") && path.endsWith("/resync") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const memoryId = Number(
         decodeURIComponent(path.slice("/api/admin/training/memories/".length, -"/resync".length)),
       );
@@ -5220,7 +5245,7 @@ export async function handleRequest(
     // run changed (patterns_added / memories_added), newest first.
     if (path === "/api/admin/training/runs" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const tenant = await resolveTrainingTenant(
         env.DB,
         new URL(request.url).searchParams.get("tenant_id") ?? "",
@@ -5237,7 +5262,7 @@ export async function handleRequest(
     // carries the full ask + plan + transcript.
     if (path === "/api/admin/jobs/list" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const statusParam = url.searchParams.get("status") ?? "";
       if (statusParam && !(JOB_STATUSES as string[]).includes(statusParam)) {
         return json({ error: "invalid_status", detail: `unknown job status: ${statusParam}` }, 400);
@@ -5259,7 +5284,7 @@ export async function handleRequest(
     // transcript entries). Explicit drill-down only.
     if (path.startsWith("/api/admin/jobs/") && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const jobId = decodeURIComponent(path.slice("/api/admin/jobs/".length));
       if (!jobId || jobId.includes("/")) return json({ error: "bad_request" }, 400);
       const job = await getMainJob(env.DB, jobId);
@@ -5280,7 +5305,7 @@ export async function handleRequest(
       (path.endsWith("/cancel") || path.endsWith("/pause") || path.endsWith("/resume") || path.endsWith("/retry"))
     ) {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const action = path.endsWith("/cancel")
         ? "cancel"
         : path.endsWith("/pause")
@@ -5322,7 +5347,7 @@ export async function handleRequest(
     // terminal/paused/parked/partial jobs answer 409, not 200.
     if (path.startsWith("/api/admin/jobs/") && path.endsWith("/step") && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const jobId = decodeURIComponent(path.slice("/api/admin/jobs/".length, -"/step".length));
       if (!jobId || jobId.includes("/")) return json({ error: "bad_request" }, 400);
       const body = await readJson(request);
@@ -5353,7 +5378,7 @@ export async function handleRequest(
     // metadata only (see jobs-admin.ts adminDiagnostics).
     if (path === "/api/admin/diagnostics" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const diagnostics = await adminDiagnostics(env.DB, env, VERSION);
       return json({ ok: true, diagnostics });
     }
@@ -5363,7 +5388,7 @@ export async function handleRequest(
     // truncated in the list (see jobs-admin.ts listAdminTraces).
     if (path === "/api/admin/traces" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       // Number("") is 0, so a missing ?limit= must not become limit 0
       // (listAdminTraces clamps 0 up to 1 — the list would show 1 row).
       const limitParam = url.searchParams.get("limit");
@@ -5381,7 +5406,7 @@ export async function handleRequest(
     // only by construction (no secret value is ever written there).
     if (path === "/api/admin/audit" && method === "GET") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       // Number("") is 0, so a missing ?limit= must not become limit 0
       // (listAdminAudit clamps 0 up to 1 — the list would show 1 row).
       const limitParam = url.searchParams.get("limit");
@@ -5399,7 +5424,7 @@ export async function handleRequest(
     // fcm_send rate limit applies, same as the internal route.
     if (path === "/api/admin/fcm/test" && method === "POST") {
       const adminAuth = await isAdminAuthed(env, request);
-      if (!adminAuth.ok) return adminUnauthorized("Requires x-admin-token or an admin session");
+      if (!adminAuth.ok) return adminNotFound();
       const tenant = await getTenantByOwnerEmail(env.DB);
       if (!tenant) return json({ error: "tenant_not_found" }, 404);
       const deviceId = await ownerTestDevice(env.DB, tenant.id);
@@ -5436,15 +5461,40 @@ export async function handleRequest(
       return json({ ok: true, device_id: deviceId, message_id: result.message_id, fcm_send_id: result.fcm_send_id });
     }
 
+    // Hub v43: Profile tab — owner account at a glance. Session-gated
+    // like the other panel APIs; the licence key is masked, never raw.
+    if (path === "/api/admin/profile" && method === "GET") {
+      const sess = await licenceWebSession();
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminNotFound();
+      const tenant = await getTenantByOwnerEmail(env.DB);
+      const licence = await licenceWebLicenceFor(sess.email);
+      const deviceCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM devices").bind().first<{ n: number }>();
+      const deviceRows = await env.DB.prepare(
+        "SELECT device_id, last_seen, enabled FROM devices ORDER BY last_seen DESC LIMIT 5",
+      ).all<{ device_id: string; last_seen: number; enabled: number }>();
+      return json({
+        ok: true,
+        email: sess.email,
+        is_admin: true,
+        tenant: tenant ? { id: tenant.id, plan_tier: tenant.plan_tier } : null,
+        licence: licence ? { key_masked: licence.key_masked, status: licence.status } : null,
+        devices: {
+          count: deviceCount?.n ?? 0,
+          recent: (deviceRows.results ?? []).map((d) => ({ device_id: d.device_id, last_seen: d.last_seen, enabled: !!d.enabled })),
+        },
+        session: { expires_at: sess.expires_at },
+      });
+    }
+
     if (path === "/api/admin/overview" && method === "GET") {
       const sess = await licenceWebSession();
-      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminUnauthorized("Requires an admin session — sign in on /admin");
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminNotFound();
       return json({ ok: true, ...(await adminOverview(env.DB, VERSION)) });
     }
 
     if (path === "/api/admin/keys" && method === "GET") {
       const sess = await licenceWebSession();
-      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminUnauthorized("Requires an admin session — sign in on /admin");
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminNotFound();
       const tenant = await getTenantByOwnerEmail(env.DB);
       return json({
         ok: true,
@@ -5458,7 +5508,7 @@ export async function handleRequest(
 
     if (path === "/api/admin/keys/gemini" && method === "POST") {
       const sess = await licenceWebSession();
-      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminUnauthorized("Requires an admin session — sign in on /admin");
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminNotFound();
       const body = await readJson(request);
       const key = typeof body.gemini_key === "string" ? body.gemini_key : "";
       if (!key) return json({ error: "bad_request" }, 400);
@@ -5481,7 +5531,7 @@ export async function handleRequest(
     // stored plaintext — same rule as the Gemini route.
     if (path === "/api/admin/keys/groq" && method === "POST") {
       const sess = await licenceWebSession();
-      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminUnauthorized("Requires an admin session — sign in on /admin");
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminNotFound();
       const body = await readJson(request);
       const key = typeof body.groq_key === "string" ? body.groq_key : "";
       if (!key) return json({ error: "bad_request" }, 400);

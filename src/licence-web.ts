@@ -162,7 +162,12 @@ export interface DashboardLicence {
   created_at: string | null;
 }
 
-export function licenceDashboardPage(email: string, licence: DashboardLicence | null, justIssuedKey?: string): string {
+export function licenceDashboardPage(email: string, licence: DashboardLicence | null, justIssuedKeyOrIsAdmin?: string | boolean): string {
+  // Hub v43: the 3rd arg is either the just-issued key (string, old
+  // callers) or isAdmin (boolean, hub /licence/dashboard route). The
+  // "Admin console" link renders ONLY for the owner.
+  const justIssuedKey = typeof justIssuedKeyOrIsAdmin === "string" ? justIssuedKeyOrIsAdmin : undefined;
+  const isAdmin = typeof justIssuedKeyOrIsAdmin === "boolean" ? justIssuedKeyOrIsAdmin : false;
   const licBlock = justIssuedKey
     ? `<p>Your licence key (shown ONCE — copy it now, it will be masked afterwards):</p><p class="key"><code>${justIssuedKey}</code></p>`
     : licence
@@ -172,6 +177,7 @@ export function licenceDashboardPage(email: string, licence: DashboardLicence | 
     "Dashboard",
     `<h1>Your licence</h1>
 <p>Signed in as <strong>${esc(email)}</strong></p>
+${isAdmin ? `<p><a href="/admin">Admin console</a></p>` : ""}
 ${licBlock}
 <button id="gen">Generate my licence</button>
 <button id="rel" class="secondary">Release device</button>

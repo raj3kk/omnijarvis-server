@@ -98,14 +98,14 @@ describe("GET /api/main/jobs/:id", () => {
 });
 
 describe("POST /api/main/run + /api/main/step", () => {
-  it("run without admin token -> 401; bad repo -> 400", async () => {
+  it("run without admin token -> 404; bad repo -> 400", async () => {
     const db = new FakeD1();
     await seedTenant(db, "t-1");
     const noAuth = await handleRequest(
       post("/api/main/run", { tenant_id: "t-1", ask: "x", repo: "raj3kk/omnijarvis-server" }),
       fakeEnv(db),
     );
-    expect(noAuth.status).toBe(401);
+    expect(noAuth.status).toBe(404);
     const badRepo = await handleRequest(
       post("/api/main/run", { tenant_id: "t-1", ask: "x", repo: "nope" }, ADMIN),
       fakeEnv(db),

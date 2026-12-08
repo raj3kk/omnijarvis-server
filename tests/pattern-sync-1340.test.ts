@@ -474,7 +474,7 @@ describe("admin source filter + approve toggle", () => {
     return `${LICENCE_SESSION_COOKIE}=${token}`;
   }
 
-  it("?source= filters; unknown source -> 400; no auth -> 401", async () => {
+  it("?source= filters; unknown source -> 400; no auth -> 404", async () => {
     const db = new FakeD1();
     await seedTenant(db, "t-admin", OWNER_ADMIN_EMAIL);
     await seedPattern(db, "pat-p1", "phone one", "phone", false, 1);
@@ -494,7 +494,7 @@ describe("admin source filter + approve toggle", () => {
     expect(bogus.status).toBe(400);
     expect(bogus.body.error).toBe("invalid_source");
     const noAuth = await callHub(db, "GET", "/api/admin/training/patterns?source=phone");
-    expect(noAuth.status).toBe(401);
+    expect(noAuth.status).toBe(404);
   });
 
   it("approving a phone row makes it flow back on the pull", async () => {

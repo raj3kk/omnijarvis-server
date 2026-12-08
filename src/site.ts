@@ -118,8 +118,8 @@ button:disabled{opacity:.55;cursor:wait}
 
 export type SiteNav = "home" | "pricing" | "download" | "docs" | "licence" | "admin" | "";
 
-/** Shared shell for every hub-served page. `narrow` = form-style pages (licence/admin login). */
-export function siteShell(title: string, body: string, opts: { active?: SiteNav; description?: string; narrow?: boolean } = {}): string {
+/** Shared shell for every hub-served page. `narrow` = form-style pages (licence/admin login). `showAdmin` = render the Admin nav link — default FALSE (hub v43: the Admin console is owner-only, so no visitor or non-owner ever sees the link; only the owner dashboard passes showAdmin: true). */
+export function siteShell(title: string, body: string, opts: { active?: SiteNav; description?: string; narrow?: boolean; showAdmin?: boolean } = {}): string {
   const active = opts.active ?? "";
   const link = (href: string, label: string, key: SiteNav) =>
     `<a href="${href}"${active === key ? ' class="active"' : ""}>${label}</a>`;
@@ -130,7 +130,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 </head><body>
 <header class="site"><div class="navwrap">
 <a class="brand" href="/">Omni<span>Jarvis</span></a>
-<nav class="main">${link("/", "Home", "home")}${link("/pricing", "Pricing", "pricing")}${link("/download", "Download", "download")}${link("/docs", "Docs", "docs")}${link("/licence", "Licence", "licence")}${link("/admin", "Admin", "admin")}</nav>
+<nav class="main">${link("/", "Home", "home")}${link("/pricing", "Pricing", "pricing")}${link("/download", "Download", "download")}${link("/docs", "Docs", "docs")}${link("/licence", "Licence", "licence")}${opts.showAdmin ? link("/admin", "Admin", "admin") : ""}</nav>
 <a class="btn small navcta" href="/licence">Get free licence</a>
 </div></header>
 <main class="${opts.narrow ? "narrow" : "wrap"}">${body}</main>
@@ -139,7 +139,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v42</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v43</div></footer>
 </body></html>`;
 }
 
@@ -297,7 +297,7 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "42"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "43"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;

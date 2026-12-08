@@ -17,7 +17,7 @@ import {
   refundPage,
   termsPage,
 } from "../src/site";
-import { adminDashboardPage, adminLoginPage } from "../src/admin";
+import { adminDashboardPage } from "../src/admin";
 import type { ReleaseItem } from "../src/releases";
 import { licenceLandingPage, licenceLoginPage } from "../src/licence-web";
 
@@ -107,9 +107,10 @@ describe("public site pages (site.ts)", () => {
   });
 
   it("admin pages kept their contracts after the redesign", () => {
-    expect(adminLoginPage()).toContain('id="email"');
-    expect(adminLoginPage()).toContain("/api/licence-web/login");
-    expect(adminLoginPage()).toContain("/api/licence-web/verify");
+    // Hub v43: adminLoginPage() is deleted — /admin no longer shows any
+    // admin login page (no-session 302s to /licence/login, non-owner
+    // gets a generic 404). The dashboard keeps its contracts and gains
+    // tabs + the Profile tab + the in-page confirm modal.
     const dash = adminDashboardPage("flipify.com@gmail.com");
     expect(dash).toContain("flipify.com@gmail.com");
     expect(dash).toContain('id="overview"');
@@ -120,6 +121,12 @@ describe("public site pages (site.ts)", () => {
     expect(dash).toContain("/api/admin/overview");
     expect(dash).toContain("/api/admin/keys");
     expect(dash).toContain("/api/admin/train");
+    expect(dash).toContain('id="profile"');
+    expect(dash).toContain("/api/admin/profile");
+    expect(dash).toContain('id="confirmModal"');
+    expect(dash).toContain("askConfirm");
+    expect(dash).not.toContain("confirm(");
+    expect(dash).not.toContain("prompt(");
     expect(dash).not.toContain("Loading…");
   });
 });
@@ -156,7 +163,7 @@ describe("download + landing read the releases registry (Slice 3)", () => {
     const html = downloadPage();
     expect(html).toContain("1.36.15");
     expect(html).toContain("17.14 MiB");
-    expect(html).toContain("The current hub version is v42.");
+    expect(html).toContain("The current hub version is v43.");
     expect(landingPage()).toContain("App v1.36.15 · 17.14 MiB");
   });
 });
