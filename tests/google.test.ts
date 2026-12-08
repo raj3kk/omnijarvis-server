@@ -11,12 +11,14 @@ import { FakeD1 } from "./fake-d1";
 import { genDeviceKey } from "./helpers";
 import { canonicalString } from "../src/crypto";
 import { resetRateLimitFallback } from "../src/ratelimit";
+import { sortedJson } from "../src/docs";
 import {
   GOOGLE_SCOPES,
   buildAuthUrl,
   consumeOAuthState,
   driveReadFile,
   exchangeCodeForTokens,
+  exchangeNativeCodeForTokens,
   getValidAccessToken,
   gmailListMessages,
   gmailSend,
@@ -81,6 +83,18 @@ async function signedGetHeaders(
   const ts = Date.now();
   const sig = await key.sign(canonicalString(deviceId, nonce, ts, pathAndQuery));
   return { "x-device-id": deviceId, "x-nonce": nonce, "x-ts": String(ts), "x-signature": sig };
+}
+
+/** Signed headers for a POST route (payloadRaw = sortedJson(body)). */
+async function signedPostHeaders(
+  key: Awaited<ReturnType<typeof genDeviceKey>>,
+  deviceId: string,
+  body: Record<string, unknown>,
+) {
+  const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const ts = Date.now();
+  const sig = await key.sign(canonicalString(deviceId, nonce, ts, sortedJson(body)));
+  return { "x-device-id": deviceId, "x-nonce": nonce, "x-ts": String(ts), "x-signature": sig, "Content-Type": "application/json" };
 }
 
 /** Mock fetch routing by URL (token exchange / userinfo / gmail / drive). */
@@ -190,6 +204,59 @@ describe("exchangeCodeForTokens (mocked fetch)", () => {
       { match: (u) => u.includes("oauth2.googleapis.com/token"), response: () => ({ status: 200, body: { access_token: "ya29.a", expires_in: 3600 } }) },
     ]);
     await expect(exchangeCodeForTokens(GOOGLE_ENV, "code", "https://hub.example", fetchFn)).rejects.toMatchObject({ code: "google_no_refresh_token" });
+  });
+});
+
+describe("exchangeNativeCodeForTokens (mocked fetch) — app 1.36.4 native sign-in", () => {
+  it("success returns access + refresh + expiry; token POST has NO redirect_uri", async () => {
+    let capturedBody = "";
+    const fetchFn = mockGoogleFetch([
+      {
+        match: (u) => u.includes("oauth2.googleapis.com/token"),
+        response: (_u, init) => {
+          capturedBody = String(init?.body ?? "");
+          return { status: 200, body: { access_token: "ya29.nat", refresh_token: "1//nat", expires_in: 3599, scope: GOOGLE_SCOPES.join(" ") } };
+        },
+      },
+    ]);
+    const tokens = await exchangeNativeCodeForTokens(GOOGLE_ENV, "4/0native-code", fetchFn);
+    expect(tokens.accessToken).toBe("ya29.nat");
+    expect(tokens.refreshToken).toBe("1//nat");
+    expect(tokens.expiresAt).toBeGreaterThan(Date.now());
+    // The whole point: Android-issued codes reject the web callback
+    // URI (redirect_uri_mismatch), so it must not be sent at all.
+    expect(capturedBody).not.toContain("redirect_uri");
+    expect(capturedBody).toContain("grant_type=authorization_code");
+    expect(capturedBody).toContain("code=4%2F0native-code");
+  });
+  it("web exchange DOES send redirect_uri (the two shapes differ only there)", async () => {
+    let capturedBody = "";
+    const fetchFn = mockGoogleFetch([
+      {
+        match: (u) => u.includes("oauth2.googleapis.com/token"),
+        response: (_u, init) => {
+          capturedBody = String(init?.body ?? "");
+          return { status: 200, body: { access_token: "ya29.w", refresh_token: "1//w", expires_in: 3600 } };
+        },
+      },
+    ]);
+    await exchangeCodeForTokens(GOOGLE_ENV, "web-code", "https://hub.example", fetchFn);
+    expect(capturedBody).toContain("redirect_uri=https%3A%2F%2Fhub.example%2Foauth%2Fgoogle%2Fcallback");
+  });
+  it("Google 400 -> google_token_exchange_failed", async () => {
+    const fetchFn = mockGoogleFetch([
+      { match: (u) => u.includes("oauth2.googleapis.com/token"), response: () => ({ status: 400, body: { error: "invalid_grant" } }) },
+    ]);
+    await expect(exchangeNativeCodeForTokens(GOOGLE_ENV, "bad-code", fetchFn)).rejects.toMatchObject({ code: "google_token_exchange_failed" });
+  });
+  it("no refresh token in response -> google_no_refresh_token", async () => {
+    const fetchFn = mockGoogleFetch([
+      { match: (u) => u.includes("oauth2.googleapis.com/token"), response: () => ({ status: 200, body: { access_token: "ya29.nat", expires_in: 3600 } }) },
+    ]);
+    await expect(exchangeNativeCodeForTokens(GOOGLE_ENV, "code", fetchFn)).rejects.toMatchObject({ code: "google_no_refresh_token" });
+  });
+  it("no client id/secret -> google_oauth_not_configured", async () => {
+    await expect(exchangeNativeCodeForTokens({}, "code", mockGoogleFetch([]))).rejects.toMatchObject({ code: "google_oauth_not_configured", status: 503 });
   });
 });
 
@@ -451,5 +518,112 @@ describe("hub routes (handleRequest, mocked global fetch)", () => {
     expect(await loadGoogleTokens(db, GOOGLE_ENV, "t-revoke-1")).toBeNull();
     const again = await handleRequest(mkReq(), env);
     expect(again.status).toBe(200);
+  });
+
+  it("POST /api/google/native-code signed -> 200 {ok, connected, email} + tokens stored; unsigned -> 401; missing code -> 400", async () => {
+    const db = new FakeD1();
+    const key = await genDeviceKey();
+    await seedDevice(db, "dev-1", "t-native-1", key.publicKeyB64);
+    vi.stubGlobal("fetch", mockGoogleFetch([
+      { match: (u) => u.includes("oauth2.googleapis.com/token"), response: () => ({ status: 200, body: { access_token: "ya29.nat", refresh_token: "1//nat", expires_in: 3600, scope: GOOGLE_SCOPES.join(" ") } }) },
+      { match: (u) => u.includes("oauth2/v2/userinfo"), response: () => ({ status: 200, body: { email: "native@example.com" } }) },
+    ]));
+    const env = fakeEnv(db);
+    const body = { device_id: "dev-1", code: "4/0native-code" };
+    const res = await handleRequest(
+      new Request("https://hub.example/api/google/native-code", {
+        method: "POST",
+        headers: await signedPostHeaders(key, "dev-1", body),
+        body: JSON.stringify(body),
+      }),
+      env,
+    );
+    expect(res.status).toBe(200);
+    const resBody = (await res.json()) as Record<string, unknown>;
+    expect(resBody).toEqual({ ok: true, connected: true, email: "native@example.com" });
+    expect(JSON.stringify(resBody)).not.toContain("ya29.");
+    expect(JSON.stringify(resBody)).not.toContain("1//nat");
+    const stored = await loadGoogleTokens(db, GOOGLE_ENV, "t-native-1");
+    expect(stored?.accessToken).toBe("ya29.nat");
+    expect(stored?.refreshToken).toBe("1//nat");
+    expect(stored?.google_email).toBe("native@example.com");
+
+    const unsigned = await handleRequest(
+      new Request("https://hub.example/api/google/native-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      env,
+    );
+    expect(unsigned.status).toBe(401);
+
+    const noCode = { device_id: "dev-1" };
+    const missing = await handleRequest(
+      new Request("https://hub.example/api/google/native-code", {
+        method: "POST",
+        headers: await signedPostHeaders(key, "dev-1", noCode),
+        body: JSON.stringify(noCode),
+      }),
+      env,
+    );
+    expect(missing.status).toBe(400);
+    expect(((await missing.json()) as Record<string, unknown>).error).toBe("bad_request");
+  });
+
+  it("POST /api/google/native-code: Google exchange 400 -> 502 google_token_exchange_failed; no refresh token -> 502 google_no_refresh_token; unconfigured env -> 503", async () => {
+    const mkSigned = async (
+      db: FakeD1,
+      key: Awaited<ReturnType<typeof genDeviceKey>>,
+      deviceId: string,
+      tenantId: string,
+      env: Env,
+    ) => {
+      const body = { device_id: deviceId, code: "4/0bad" };
+      return handleRequest(
+        new Request("https://hub.example/api/google/native-code", {
+          method: "POST",
+          headers: await signedPostHeaders(key, deviceId, body),
+          body: JSON.stringify(body),
+        }),
+        env,
+      );
+    };
+    // Exchange 400
+    {
+      const db = new FakeD1();
+      const key = await genDeviceKey();
+      await seedDevice(db, "dev-1", "t-native-2", key.publicKeyB64);
+      vi.stubGlobal("fetch", mockGoogleFetch([
+        { match: (u) => u.includes("oauth2.googleapis.com/token"), response: () => ({ status: 400, body: { error: "invalid_grant" } }) },
+      ]));
+      const res = await mkSigned(db, key, "dev-1", "t-native-2", fakeEnv(db));
+      expect(res.status).toBe(502);
+      expect(((await res.json()) as Record<string, unknown>).error).toBe("google_token_exchange_failed");
+      expect(await loadGoogleTokens(db, GOOGLE_ENV, "t-native-2")).toBeNull();
+    }
+    // No refresh token
+    {
+      const db = new FakeD1();
+      const key = await genDeviceKey();
+      await seedDevice(db, "dev-1", "t-native-3", key.publicKeyB64);
+      vi.stubGlobal("fetch", mockGoogleFetch([
+        { match: (u) => u.includes("oauth2.googleapis.com/token"), response: () => ({ status: 200, body: { access_token: "ya29.nat", expires_in: 3600 } }) },
+      ]));
+      const res = await mkSigned(db, key, "dev-1", "t-native-3", fakeEnv(db));
+      expect(res.status).toBe(502);
+      expect(((await res.json()) as Record<string, unknown>).error).toBe("google_no_refresh_token");
+      expect(await loadGoogleTokens(db, GOOGLE_ENV, "t-native-3")).toBeNull();
+    }
+    // Unconfigured env
+    {
+      const db = new FakeD1();
+      const key = await genDeviceKey();
+      await seedDevice(db, "dev-1", "t-native-4", key.publicKeyB64);
+      vi.stubGlobal("fetch", mockGoogleFetch([]));
+      const res = await mkSigned(db, key, "dev-1", "t-native-4", fakeEnv(db, { GOOGLE_OAUTH_CLIENT_ID: undefined, GOOGLE_OAUTH_CLIENT_SECRET: undefined }));
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as Record<string, unknown>).error).toBe("google_oauth_not_configured");
+    }
   });
 });
