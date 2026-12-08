@@ -53,19 +53,37 @@ describe("public site pages (site.ts)", () => {
     expect(html).toContain("1.36.2");
     expect(html).toContain("16.74 MiB");
     expect(html).toContain("1kGd8e3XHRoBxpX1FHnRSvQCKT9_gqS_2");
-    expect(html).toContain("Multi-tab browser");
+    expect(html).toContain("Cookies permanent");
     expect(html).toContain("Never uninstall");
     expect(html).toContain("drive.google.com");
   });
 
-  it("docs: pairing + Talker/Executor + browser + troubleshooting", () => {
+  it("landing: skills library + chat sections on the home page", () => {
+    const html = landingPage();
+    expect(html).toContain("Skills library");
+    expect(html).toContain("48 skills");
+    expect(html).toContain("Chat sections");
+    expect(html).toContain("5 live tabs");
+    expect(html).toContain("full skill library (48 skills)");
+  });
+
+  it("docs: skills + chat sections + browser tabs/cookies + troubleshooting", () => {
     const html = docsPage();
-    expect(html).toContain("Pair your device");
-    expect(html).toContain("Talker");
-    expect(html).toContain("Executor");
-    expect(html).toContain("in-app browser");
-    expect(html).toContain("Trained Jarvis");
-    expect(html).toContain("Troubleshooting");
+    expect(html).toContain("Skills");
+    expect(html).toContain("48 skills");
+    expect(html).toContain("Chat sections");
+    expect(html).toContain("5 live tabs");
+    expect(html).toContain("Cookies button");
+    expect(html).toContain("Skills don’t show");
+    expect(html).toContain("replies to its own voice");
+    expect(html).toContain("about 16.7 MB");
+  });
+
+  it("pricing: buy buttons + full skill library on the Pro card", () => {
+    const html = pricingPage();
+    expect(html).toContain("Buy Pro");
+    expect(html).toContain("Buy Business");
+    expect(html).toContain("full skill library (48 skills)");
   });
 
   it("legal: privacy (DPDP wipe + grievance placeholder) / terms / refund (UPI)", () => {
