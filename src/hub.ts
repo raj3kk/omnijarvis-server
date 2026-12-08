@@ -81,8 +81,11 @@
  *   (Gmail read/send + Drive read) — the Nango-free Layer 8 path.
  *   start: signed device, returns {auth_url} (app opens in browser);
  *   callback: one-time D1 state row, exchanges code, stores encrypted
- *   tokens in D1 google_tokens. API routes: paired device + Ed25519
- *   (GET signs path+query, POST signs sortedJson(body)) OR
+ *   tokens in D1 google_tokens. /api/google/native-code (app 1.36.4):
+ *   same connect, but the code comes from the Android Authorization
+ *   API (native Credential Manager sign-in, no browser) and is
+ *   exchanged WITHOUT redirect_uri. API routes: paired device +
+ *   Ed25519 (GET signs path+query, POST signs sortedJson(body)) OR
  *   x-internal-secret + explicit tenant_id. Env-gated on
  *   GOOGLE_OAUTH_CLIENT_ID/SECRET — unset = google_oauth_not_configured.
  */
@@ -134,7 +137,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "38"; // 38: hub v38 admin/licence/buy fixes (R1 Cache-Control: no-store on every session-gated page + the /licence/dashboard 302, redirect-if-authed on /licence/login; R3 web buy flow POST /api/billing/web/subscribe + POST /api/billing/web/utr, pricing-page buy buttons with UPI link + UTR form); 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "39"; // 39: POST /api/google/native-code (native Google Sign-In, app 1.36.4 — Android Authorization API server auth code exchanged WITHOUT redirect_uri); 38: hub v38 admin/licence/buy fixes (R1 Cache-Control: no-store on every session-gated page + the /licence/dashboard 302, redirect-if-authed on /licence/login; R3 web buy flow POST /api/billing/web/subscribe + POST /api/billing/web/utr, pricing-page buy buttons with UPI link + UTR form); 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, issuePairingToken, registerDevice, resolveTenantIdForLicence, unpairDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -338,6 +341,7 @@ import {
   driveReadFile,
   driveUploadFile,
   exchangeCodeForTokens,
+  exchangeNativeCodeForTokens,
   fetchGoogleEmail,
   gmailListMessages,
   gmailSend,
@@ -4342,6 +4346,49 @@ export async function handleRequest(
         if (e instanceof GoogleError) {
           return htmlPage("Google connect fail", `(${e.code}) ${e.message}`, e.status === 503 ? 503 : 502);
         }
+        throw e;
+      }
+    }
+
+    // POST /api/google/native-code (app 1.36.4): native Google
+    // Sign-In — the app posts the server auth code from the Android
+    // Authorization API (Credential Manager, no browser/Chrome).
+    // Same connect as the web callback (exchange -> userinfo email
+    // -> encrypted store -> google_connected trace), except the
+    // exchange sends NO redirect_uri (Android-issued codes reject
+    // the web callback URI with redirect_uri_mismatch). Body
+    // {device_id, code}; device-signed like every /api/google/*
+    // POST. Response {ok: true, connected: true, email}; failures
+    // are the existing GoogleError codes with the same details the
+    // app already maps (google_token_exchange_failed,
+    // google_no_refresh_token, google_oauth_not_configured).
+    // No new D1 migration — the google_tokens row shape is unchanged.
+    if (path === "/api/google/native-code" && method === "POST") {
+      const body = await readJson(request);
+      const auth = await authorizeDocsRequest(env.DB, {
+        internalSecret: env.INTERNAL_SECRET,
+        internalHeader: request.headers.get("x-internal-secret"),
+        deviceId: request.headers.get("x-device-id") ?? (typeof body.device_id === "string" ? body.device_id : ""),
+        nonce: request.headers.get("x-nonce"),
+        ts: request.headers.get("x-ts") ? Number(request.headers.get("x-ts")) : null,
+        sig: request.headers.get("x-signature"),
+        payloadRaw: sortedJson(body),
+      });
+      if (!auth.ok) return json({ error: auth.error ?? "unauthorized" }, auth.error === "device_not_paired" ? 403 : 401);
+      const tenantId = auth.tenant_id ?? (typeof body.tenant_id === "string" ? body.tenant_id : "");
+      if (!tenantId) return json({ error: "bad_request" }, 400);
+      const code = typeof body.code === "string" ? body.code.trim() : "";
+      if (!code) return json({ error: "bad_request", detail: "server auth code is required" }, 400);
+      const rl = await checkRateLimit(env, "googleApi", tenantId);
+      if (!rl.allowed) return rateLimited(rl);
+      try {
+        const tokens = await exchangeNativeCodeForTokens(env, code);
+        const email = await fetchGoogleEmail(tokens.accessToken);
+        await storeGoogleTokens(env.DB, env, tenantId, email, tokens);
+        await insertTrace(env.DB, tenantId, auth.device_id ?? "", "google_connected", { scopes: "gmail_read_send_drive_read_write_calendar", via: "native-code" });
+        return json({ ok: true, connected: true, email });
+      } catch (e) {
+        if (e instanceof GoogleError) return json({ error: e.code, detail: e.message }, e.status);
         throw e;
       }
     }

@@ -179,21 +179,8 @@ async function postForm(
   return { status: res.status, json: parsed };
 }
 
-/** Authorization-code exchange. Throws on any non-2xx (no partial state). */
-export async function exchangeCodeForTokens(
-  env: GoogleEnv,
-  code: string,
-  origin: string,
-  fetchFn: typeof fetch = fetch,
-): Promise<TokenSet> {
-  if (!isGoogleOAuthConfigured(env)) throw notConfigured();
-  const { status, json } = await postForm(fetchFn, GOOGLE_TOKEN_URL, {
-    code,
-    client_id: env.GOOGLE_OAUTH_CLIENT_ID as string,
-    client_secret: env.GOOGLE_OAUTH_CLIENT_SECRET as string,
-    redirect_uri: googleRedirectUri(origin),
-    grant_type: "authorization_code",
-  });
+/** Shared token-response validation for both exchange shapes (web + native). */
+function tokensFromExchangeResponse(status: number, json: Record<string, unknown>): TokenSet {
   if (status < 200 || status >= 300 || typeof json.access_token !== "string") {
     throw new GoogleError(
       "google_token_exchange_failed",
@@ -218,6 +205,47 @@ export async function exchangeCodeForTokens(
     expiresAt: Date.now() + expiresIn * 1000,
     scopes: typeof json.scope === "string" ? json.scope : GOOGLE_SCOPES.join(" "),
   };
+}
+
+/** Authorization-code exchange. Throws on any non-2xx (no partial state). */
+export async function exchangeCodeForTokens(
+  env: GoogleEnv,
+  code: string,
+  origin: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<TokenSet> {
+  if (!isGoogleOAuthConfigured(env)) throw notConfigured();
+  const { status, json } = await postForm(fetchFn, GOOGLE_TOKEN_URL, {
+    code,
+    client_id: env.GOOGLE_OAUTH_CLIENT_ID as string,
+    client_secret: env.GOOGLE_OAUTH_CLIENT_SECRET as string,
+    redirect_uri: googleRedirectUri(origin),
+    grant_type: "authorization_code",
+  });
+  return tokensFromExchangeResponse(status, json);
+}
+
+/**
+ * Android server-auth-code exchange (native Credential Manager +
+ * Authorization API, app 1.36.4 — POST /api/google/native-code).
+ * Same as exchangeCodeForTokens but WITHOUT redirect_uri:
+ * Android-issued server auth codes are exchanged with redirect_uri
+ * omitted — sending the web callback URI returns
+ * redirect_uri_mismatch from Google. Same GoogleError codes.
+ */
+export async function exchangeNativeCodeForTokens(
+  env: GoogleEnv,
+  code: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<TokenSet> {
+  if (!isGoogleOAuthConfigured(env)) throw notConfigured();
+  const { status, json } = await postForm(fetchFn, GOOGLE_TOKEN_URL, {
+    code,
+    client_id: env.GOOGLE_OAUTH_CLIENT_ID as string,
+    client_secret: env.GOOGLE_OAUTH_CLIENT_SECRET as string,
+    grant_type: "authorization_code",
+  });
+  return tokensFromExchangeResponse(status, json);
 }
 
 export async function fetchGoogleEmail(accessToken: string, fetchFn: typeof fetch = fetch): Promise<string> {
