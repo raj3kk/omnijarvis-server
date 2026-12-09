@@ -1,0 +1,1 @@
+{"properties":{"city":{"description":"City name (blank = saved city, else ask)","type":"string"}},"required":[],"type":"object"}
