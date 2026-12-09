@@ -273,15 +273,15 @@ describe("admin slice 6 — Keys label + app deep link (page HTML)", () => {
 });
 
 describe("admin slice 6 — version 29 (bumped by hub pairing-path fixes)", () => {
-  it("GET /health and /api/admin/overview report version 42", async () => {
+  it("GET /health and /api/admin/overview report version 45", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     const health = await callHub(db, "GET", "/health");
     expect(health.status).toBe(200);
-    expect(health.body.version).toBe("44");
+    expect(health.body.version).toBe("45");
     const cookie = await ownerCookie(db);
     const ov = await callHub(db, "GET", "/api/admin/overview", null, { cookie });
     expect(ov.status).toBe(200);
-    expect(ov.body.version).toBe("44");
+    expect(ov.body.version).toBe("45");
   });
 });

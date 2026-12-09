@@ -1192,3 +1192,56 @@ describe("D1 migration 0033 (hub v44: hub_deploys table + v43 seed row)", () => 
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL34 = readFileSync(
+	new URL("../d1/migrations/0034_13616_release.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0034 (1.36.16 current: registry row + every older release to history)", () => {
+	it("flips every current row to history and inserts exactly one row (1.36.16 current)", () => {
+		// Like 0029/0030/0031/0032, 0034 flips ALL current rows — 1.36.15 and
+		// any other history row that was ever marked current — so
+		// exactly one row stays current.
+		expect(SQL34).toContain("UPDATE releases SET is_current = 0 WHERE is_current = 1");
+		expect(SQL34.match(/INSERT INTO releases /g)).toHaveLength(1);
+		expect(SQL34).toContain("'rel-1.36.16', '1.36.16', '1.36.16-PRO', 98, 18009062, '17.17 MiB'");
+		expect(SQL34).toContain("'a18944539bce2d56e6464a05a2b787e3eb4eb464f2994a8b5d4c84112dc98f7a'");
+		expect(SQL34).toContain("'19IMTCSRoTdo92n2trGq7ZHERhgFcu7z0'");
+		// Exactly one current row (1.36.16, created_at 2026-12-09 ~10:29 UTC).
+		expect(SQL34.match(/, 1, 17968/g)).toHaveLength(1);
+		expect(SQL34).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0034_13616_release.sql'",
+		);
+	});
+
+	it("changelog is the 1.36.16 APP_NOTES bullets (10)", () => {
+		const m = SQL34.match(/'rel-1\.36\.16'[\s\S]*?'(\[.*?\]', 1, 1796812140000)/);
+		expect(m).not.toBeNull();
+		const bullets = JSON.parse(m![1].slice(0, m![1].lastIndexOf("]") + 1)) as string[];
+		expect(bullets).toHaveLength(10);
+		for (const phrase of [
+			"Skills now really run",
+			"A browser question no longer vanishes",
+			"Parked and cancelled work stay visible",
+			"Browser vision now goes to whichever provider is active",
+			"Pinch to zoom and long-press",
+			"Jarvis can work with files on your phone",
+			"Say screen dikhao",
+			"If a job stalls",
+			"Export finally lets you pick one section",
+			"The Dobara jud raha hoon pill is fixed",
+		]) {
+			expect(bullets.join(" ")).toContain(phrase);
+		}
+		expect(bullets.join(" ")).not.toContain("Everything else unchanged");
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL34.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});
