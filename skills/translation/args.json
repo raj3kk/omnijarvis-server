@@ -1,0 +1,1 @@
+{"type":"object","properties":{"text":{"type":"string","description":"Text to translate"},"source":{"type":"string","description":"Source language (auto-detected if not named)"},"target":{"type":"string","description":"Target language (Hindi by default)"}},"required":["text"]}

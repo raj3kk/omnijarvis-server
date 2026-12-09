@@ -1,9 +1,9 @@
 /**
- * Skills catalog tests (GAP-FILL: skills library) — C-T1–C-T12.
+ * Skills catalog tests (GAP-FILL: skills library) — C-T1–C-T13.
  *
  * C-T1 every starter manifest validates (frozen schema) + carries
  * args + gate + origin catalog · C-T2 seed + tier-filtered list
- * (Free 17, Pro/Business 52) · C-T3 install happy path returns the
+ * (Free 19, Pro/Business 56) · C-T3 install happy path returns the
  * manifest · C-T4 Free=1 cap (second install 403 skills_install_cap)
  * + Pro uncapped · C-T5 tier gate (Free cannot install a Pro skill)
  * + skill_not_found + idempotent re-install · C-T6 migration 0018 SQL
@@ -20,6 +20,10 @@
  * migration 0036 SQL rows match STARTER_SKILLS[50..51] (P0 N1
  * weather-news + N2 music-media) + the SKILL.md files match their
  * manifests (steps excepted — see the test).
+ * manifests (steps excepted — see the test) · C-T13
+ * migration 0037 SQL rows match STARTER_SKILLS[52..55] + the 0037
+ * SKILL.md files match their manifests + the cat-saved-routines
+ * 1.1.0 manifest UPDATE (steps follow-skill-instructions -> ROUTINE).
  *
  * The handlers are tested directly (FakeD1, no hub.ts) — the hub
  * routes are the pages coordinator's piece (see BUILD_NOTES.md).
@@ -63,14 +67,14 @@ async function seedTenant(
 }
 
 describe("C-T1 starter manifests are real (validate + args + gate)", () => {
-	it("all 52 validate against the frozen manifest schema", () => {
-		expect(STARTER_SKILLS).toHaveLength(52);
+	it("all 56 validate against the frozen manifest schema", () => {
+		expect(STARTER_SKILLS).toHaveLength(56);
 		expect(validateStarterSkills()).toEqual([]);
 	});
 
 	it("ids are unique cat-<name>, tiers are free/pro, gates are set", () => {
 		const ids = STARTER_SKILLS.map((s) => s.id);
-		expect(new Set(ids).size).toBe(52);
+		expect(new Set(ids).size).toBe(56);
 		for (const s of STARTER_SKILLS) {
 			expect(s.id).toBe(`cat-${s.name}`);
 			expect(["free", "pro", "business"]).toContain(s.tier);
@@ -84,7 +88,7 @@ describe("C-T1 starter manifests are real (validate + args + gate)", () => {
 		}
 	});
 
-	it("Free sees 17 starters, Pro sees the other 35", () => {
+	it("Free sees 19 starters, Pro sees the other 37", () => {
 		expect(
 			STARTER_SKILLS.filter((s) => s.tier === "free").map((s) => s.name),
 		).toEqual([
@@ -106,8 +110,10 @@ describe("C-T1 starter manifests are real (validate + args + gate)", () => {
 			// 1.36.18 (P0): N1 weather-news + N2 music-media, both free.
 			"weather-news",
 			"music-media",
+			"navigation",
+			"translation",
 		]);
-		expect(STARTER_SKILLS.filter((s) => s.tier === "pro")).toHaveLength(35);
+		expect(STARTER_SKILLS.filter((s) => s.tier === "pro")).toHaveLength(37);
 	});
 
 	it("unknown tiers rank as free", () => {
@@ -119,19 +125,19 @@ describe("C-T1 starter manifests are real (validate + args + gate)", () => {
 });
 
 describe("C-T2 seed + tier-filtered list", () => {
-	it("seeds 52 rows and lists them tier-filtered with installed flags", async () => {
+	it("seeds 56 rows and lists them tier-filtered with installed flags", async () => {
 		const db = new FakeD1();
 		await seedTenant(db, { id: "t-free", plan: "free" });
 		await seedTenant(db, { id: "t-pro", plan: "pro" });
-		expect(await seedCatalogSkills(db)).toEqual({ count: 52 });
+		expect(await seedCatalogSkills(db)).toEqual({ count: 56 });
 		// Re-seed is a no-op (ON CONFLICT DO NOTHING).
-		expect(await seedCatalogSkills(db)).toEqual({ count: 52 });
+		expect(await seedCatalogSkills(db)).toEqual({ count: 56 });
 
 		const freeList = await listCatalogSkills(db, {
 			tenantId: "t-free",
 			planTier: "free",
 		});
-		expect(freeList.count).toBe(17);
+		expect(freeList.count).toBe(19);
 		expect(freeList.plan_tier).toBe("free");
 		expect(freeList.skills.map((s) => s.name)).toEqual([
 			"email-management",
@@ -152,6 +158,8 @@ describe("C-T2 seed + tier-filtered list", () => {
 			// 1.36.18 (P0): N1 weather-news + N2 music-media, both free.
 			"weather-news",
 			"music-media",
+			"navigation",
+			"translation",
 		]);
 		expect(freeList.skills.every((s) => s.installed === false)).toBe(true);
 
@@ -159,7 +167,7 @@ describe("C-T2 seed + tier-filtered list", () => {
 			tenantId: "t-pro",
 			planTier: "pro",
 		});
-		expect(proList.count).toBe(52);
+		expect(proList.count).toBe(56);
 		expect(proList.skills.map((s) => s.name)).toEqual(
 			STARTER_SKILLS.map((s) => s.name),
 		);
@@ -191,7 +199,7 @@ describe("C-T2 seed + tier-filtered list", () => {
 			planTier: "free",
 		});
 		expect(list.skills.map((s) => s.id)).not.toContain("cat-broken");
-		expect(list.count).toBe(17);
+		expect(list.count).toBe(19);
 		const traces = await db
 			.prepare("SELECT kind, detail FROM traces WHERE kind = ?")
 			.bind("skill_catalog_skip")
@@ -271,7 +279,7 @@ describe("C-T4 Free=1 cap, Pro uncapped", () => {
 			});
 			expect(res.ok).toBe(true);
 		}
-		expect(await countInstalledCatalogSkills(db, "t-pro")).toBe(52);
+		expect(await countInstalledCatalogSkills(db, "t-pro")).toBe(56);
 	});
 });
 
@@ -603,6 +611,11 @@ describe("C-T8 migration 0020 SQL matches STARTER_SKILLS[16..41] + SKILL.md file
 		);
 		rows.forEach((row, i) => {
 			const s = STARTER_SKILLS[16 + i];
+			// saved-routines is superseded by the 0037 UPDATE (1.1.0,
+			// steps ROUTINE): the 0020 row still carries the 1.0.0
+			// manifest, and C-T13 asserts the UPDATE carries the
+			// current one. The id list above still pins it.
+			if (s.id === "cat-saved-routines") return;
 			expect(row.name).toBe(s.name);
 			expect(row.description).toBe(s.description);
 			expect(row.category).toBe(s.category);
@@ -615,6 +628,9 @@ describe("C-T8 migration 0020 SQL matches STARTER_SKILLS[16..41] + SKILL.md file
 	it("each 0020 SKILL.md + args.json equals its STARTER_SKILLS manifest", () => {
 		for (let i = 0; i < WAVE2.length; i++) {
 			const name = WAVE2[i];
+			// saved-routines is covered by C-T13 (1.1.0, steps ROUTINE
+			// — the SKILL.md parser cannot express object steps).
+			if (name === "saved-routines") continue;
 			const md = readFileSync(
 				new URL(`../skills/${name}/SKILL.md`, import.meta.url),
 				"utf8",
@@ -999,5 +1015,166 @@ describe("C-T12 migration 0036 SQL matches STARTER_SKILLS[50..51] + SKILL.md fil
 				JSON.parse(JSON.stringify(STARTER_SKILLS[50 + i].manifest)),
 			);
 		}
+	});
+});
+
+describe("C-T13 migration 0037 SQL matches STARTER_SKILLS[52..55] + SKILL.md files match + saved-routines 1.1.0 UPDATE", () => {
+	const SQL37 = readFileSync(
+		new URL("../d1/migrations/0037_skills_p1.sql", import.meta.url),
+		"utf8",
+	);
+	const WAVE5 = [
+		"navigation",
+		"image-generation",
+		"translation",
+		"smart-home",
+	] as const;
+	const REAL_STEPS: Record<string, string> = {
+		navigation: "NAVIGATE_MAPS",
+		"image-generation": "GENERATE_IMAGE",
+		translation: "TRANSLATE",
+		"smart-home": "SMART_HOME",
+	};
+
+	function parseSqlRows(): Array<Record<string, unknown>> {
+		const rows: Array<Record<string, unknown>> = [];
+		const re =
+			/^INSERT INTO skill_catalog \(id, name, description, manifest, category, tier, created_at\) VALUES \('((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', (\d+)\) ON CONFLICT\(id\) DO NOTHING;$/;
+		for (const line of SQL37.split("\n")) {
+			const m = re.exec(line);
+			if (!m) continue;
+			const unesc = (s: string) => s.replaceAll("''", "'");
+			rows.push({
+				id: unesc(m[1]),
+				name: unesc(m[2]),
+				description: unesc(m[3]),
+				manifest: JSON.parse(unesc(m[4])) as Record<string, unknown>,
+				category: unesc(m[5]),
+				tier: unesc(m[6]),
+				created_at: Number(m[7]),
+			});
+		}
+		return rows;
+	}
+
+	// The SKILL.md frontmatter parser only reads string values / string
+	// lists, so it cannot express object steps. The parsed SKILL.md
+	// manifest therefore defaults steps to follow-skill-instructions,
+	// while the TS manifest names the real action. Compare every other
+	// manifest key from the file and assert the real steps from the TS
+	// manifest directly. The phone installs from the D1 row (migration
+	// SQL manifest), not from SKILL.md, so this affects nothing at runtime.
+	function expectSkillMdMatches(
+		name: string,
+		starterIndex: number,
+		realStep: string,
+	) {
+		const md = readFileSync(
+			new URL(`../skills/${name}/SKILL.md`, import.meta.url),
+			"utf8",
+		);
+		const parsed = parseAnthropicSkillMd(md);
+		expect(parsed.ok).toBe(true);
+		if (!parsed.ok) return;
+		const parsedManifest = parsed.manifest as Record<string, unknown>;
+		const args = JSON.parse(
+			readFileSync(
+				new URL(`../skills/${name}/args.json`, import.meta.url),
+				"utf8",
+			),
+		) as Record<string, unknown>;
+		const manifestKeys = [
+			"format",
+			"name",
+			"description",
+			"version",
+			"trigger",
+			"allowed_tools",
+			"instructions",
+			"gate",
+			"origin",
+		];
+		const fromFile: Record<string, unknown> = { args };
+		for (const k of manifestKeys) fromFile[k] = parsedManifest[k];
+		const tsManifest = JSON.parse(
+			JSON.stringify(STARTER_SKILLS[starterIndex].manifest),
+		) as Record<string, unknown>;
+		const { steps: _tsSteps, ...tsWithoutSteps } = tsManifest;
+		expect(fromFile).toEqual(tsWithoutSteps);
+		expect(tsManifest.steps).toEqual([{ action: realStep }]);
+	}
+
+	it("adds only rows (no CREATE TABLE) + the saved-routines UPDATE, and records itself", () => {
+		expect(SQL37).not.toContain("CREATE TABLE");
+		expect(SQL37.match(/INSERT INTO skill_catalog /g)).toHaveLength(4);
+		expect(SQL37).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0037_skills_p1.sql'",
+		);
+		expect(SQL37).toContain("UPDATE skill_catalog SET description = ");
+		expect(SQL37).toContain("WHERE id = 'cat-saved-routines';");
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM", () => {
+		const code = SQL37.replace(/--[^\n]*/g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+	});
+
+	it("the 4 SQL seed rows equal STARTER_SKILLS[52..55] field for field", () => {
+		const rows = parseSqlRows();
+		expect(rows).toHaveLength(4);
+		expect(rows.map((r) => r.id)).toEqual(
+			STARTER_SKILLS.slice(52, 56).map((s) => s.id),
+		);
+		rows.forEach((row, i) => {
+			const s = STARTER_SKILLS[52 + i];
+			expect(row.name).toBe(s.name);
+			expect(row.description).toBe(s.description);
+			expect(row.category).toBe(s.category);
+			expect(row.tier).toBe(s.tier);
+			expect(row.created_at).toBe(seedCreatedAt(52 + i));
+			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+		});
+	});
+
+	it("each 0037 SKILL.md + args.json equals its STARTER_SKILLS manifest (except steps)", () => {
+		for (let i = 0; i < WAVE5.length; i++) {
+			expectSkillMdMatches(WAVE5[i], 52 + i, REAL_STEPS[WAVE5[i]]);
+		}
+	});
+
+	it("the saved-routines SKILL.md + args.json equals its STARTER_SKILLS manifest (except steps)", () => {
+		const srIndex = STARTER_SKILLS.findIndex(
+			(s) => s.id === "cat-saved-routines",
+		);
+		expect(srIndex).toBeGreaterThanOrEqual(0);
+		expectSkillMdMatches("saved-routines", srIndex, "ROUTINE");
+	});
+
+	it("the cat-saved-routines UPDATE carries the 1.1.0 STARTER_SKILLS manifest", () => {
+		const re =
+			/^UPDATE skill_catalog SET description = '((?:[^']|'')*)', manifest = '((?:[^']|'')*)' WHERE id = 'cat-saved-routines';$/;
+		const line = SQL37.split("\n").find((l) =>
+			l.startsWith("UPDATE skill_catalog SET"),
+		);
+		expect(line).toBeDefined();
+		const m = re.exec(line!);
+		expect(m).not.toBeNull();
+		const unesc = (s: string) => s.replaceAll("''", "'");
+		const sr = STARTER_SKILLS.find((s) => s.id === "cat-saved-routines")!;
+		expect(unesc(m![1])).toBe(sr.description);
+		expect(JSON.parse(unesc(m![2]))).toEqual(
+			JSON.parse(JSON.stringify(sr.manifest)),
+		);
+		// The 1.1.0 upgrade: real ROUTINE executor, time/location/event
+		// triggers, exact-time alarms — the old playbook-only claims are gone.
+		const manifest = sr.manifest as Record<string, unknown>;
+		expect(manifest.version).toBe("1.1.0");
+		expect(manifest.steps).toEqual([{ action: "ROUTINE" }]);
+		expect(JSON.stringify(manifest)).toContain("exact alarms");
+		expect(JSON.stringify(manifest)).not.toContain(
+			"not exact-time alarms on their own",
+		);
 	});
 });

@@ -1,0 +1,1 @@
+{"type":"object","properties":{"destination":{"type":"string","description":"Place to go, as the user named it"},"mode":{"type":"string","enum":["driving","walking","bicycling","transit"],"description":"How to travel (driving by default)"}},"required":["destination"]}

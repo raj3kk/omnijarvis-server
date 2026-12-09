@@ -89,14 +89,18 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 52 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 56 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
  * history, background) and 2 follow-up skills (migration 0031:
  * browser-cookies, chat-export — the app executors landed in 1.36.8
  * and 1.36.10) and 2 P0 skills (migration 0036: weather-news,
- * music-media — the app executors landed in 1.36.18).
+ * music-media — the app executors landed in 1.36.18) and 4 Skills P1
+ * skills (migration 0037: navigation, image-generation, translation,
+ * smart-home — the app executors land in 1.42.0; saved-routines is
+ * upgraded to 1.1.0 in the same migration and now names its real
+ * ROUTINE executor instead of the follow-skill-instructions pointer).
  * Every manifest is a REAL Anthropic-normal-form v1 manifest: name,
  * description, version, trigger, steps (single follow-skill-instructions
  * pointer), allowed_tools, instructions (the playbook body), args (the
@@ -116,7 +120,8 @@ export function seedCreatedAt(index: number): number {
  * Tier split: Free sees 17 (the daily drivers — email, scheduling,
  * web research, reminders, morning briefing, FormMitra, health, tutor,
  * routines, trained memory, voice control, phone health, task control,
- * hub setup, chat export, weather-news, music-media) and may install 1 of them; the other 35 are Pro, i.e.
+ * hub setup, chat export, weather-news, music-media, navigation,
+ * translation) and may install 1 of them; the other 37 are Pro, i.e.
  * the library is the Pro selling point per the locked pricing.
  */
 export const STARTER_SKILLS: StarterSkill[] = [
@@ -1111,43 +1116,43 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-saved-routines",
 		name: "saved-routines",
 		description:
-			"Save and run repeating routines (\"har Monday ko X karo\") and reuse learned patterns. Use when the user asks Jarvis to do the same thing on a schedule or to remember a repeated task.",
+			"Save and run repeating routines on a time, place, or event trigger (\"roz subah 7 baje X karo\", \"ghar pahunchte hi Y karo\") and reuse learned patterns. Use when the user asks Jarvis to do the same thing on a schedule or to remember a repeated task.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "saved-routines",
 			description:
-			"Save and run repeating routines (\"har Monday ko X karo\") and reuse learned patterns. Use when the user asks Jarvis to do the same thing on a schedule or to remember a repeated task.",
-			version: "1.0.0",
+			"Save and run repeating routines on a time, place, or event trigger (\"roz subah 7 baje X karo\", \"ghar pahunchte hi Y karo\") and reuse learned patterns. Use when the user asks Jarvis to do the same thing on a schedule or to remember a repeated task.",
+			version: "1.1.0",
 			trigger: "saved-routines",
-			steps: [{ action: "follow-skill-instructions" }],
+			steps: [{ action: "ROUTINE" }],
 			allowed_tools: ["routine-store", "routine-run", "web-search"],
 			instructions:
-			"# Saved Routines\n\nUse this skill when the user says \"har Monday ko ye karo\", \"roz subah ye sab karo\", or asks Jarvis to remember a task he repeats, and when he asks to run, list, or stop a saved routine.\n\n## Steps\n\n1. Understand the routine: what steps it has, and when it repeats (daily, weekly on a day, or on demand). Repeat the routine back to the user and confirm it before saving.\n2. Save the routine with its trigger phrase, its steps, and its schedule. A routine is only a saved list of steps; it runs each step through the skill that owns that step.\n3. To run a routine, execute its steps in order, reporting progress after each step. If a step fails, stop, report the failure, and do not silently skip it.\n4. To list routines, show each routine's trigger phrase and schedule. To stop one, confirm with the user first, then disable it and say so.\n5. Learned patterns count here too: if Jarvis has learned a repeated sequence from the user's own past commands, offer it as a routine to save instead of running it unasked.\n\n## Limits\n\n- A routine never runs a step its own skill would refuse. A routine that includes a send, a purchase, or a delete still needs that step's own approval at run time.\n- Routines are not exact-time alarms on their own: exact-time firing needs the reminders skill (AlarmManager) or a hub cron job. If the phone is off at the scheduled time, the routine runs on the next catch-up check and says it is late.\n- Destructive file actions inside a routine are held in the 24-hour undo window (trash hold) where that platform safety net exists; without it, the routine must ask before deleting.\n- Never save a routine the user did not ask for, and never run a routine outside its schedule without being asked.",
+			"# Saved Routines\n\nUse this skill when the user says \"roz subah 7 baje ye karo\", \"har Monday ko ye karo\", \"ghar pahunchte hi ye karo\", \"battery low hote hi ye karo\", or asks Jarvis to remember a task he repeats, and when he asks to run, list, or stop a saved routine.\n\n## Steps\n\n1. Understand the routine: what it does (the user's own words) and when it fires — a time (\"roz subah 7 baje\", \"har Monday 9 baje\", \"kal 6 baje ek baar\"), a place (\"ghar pahunchte hi\", with coordinates or a saved home address), or an event (\"battery low hote hi\"). Repeat the routine back to the user and confirm it before saving.\n2. Save the routine with its name, its trigger, and its command. A routine is one command + one trigger; when it fires, Jarvis replays that command through the normal chain, so every gate and approval applies unchanged.\n3. To run a routine, replay its command and report the result. If a step needs the user's approval (a payment, an OTP, a captcha, a lock), it asks at run time — a routine never completes a sensitive step silently.\n4. To list routines, show each routine's name, trigger, and command. To stop or delete one, confirm with the user first, then disable or delete it and say so.\n5. Learned patterns count here too: if Jarvis has learned a repeated sequence from the user's own past commands, offer it as a routine to save instead of running it unasked.\n\n## Limits\n\n- Creation validates structure only (name, trigger, command present and the trigger parseable). A keyword refusal at creation would false-positive on reminders (\"UPI payment yaad dilao\" is a reminder, not a payment) — the run-time gate is the real safety.\n- Time routines fire on exact alarms on the phone. If the phone is off at the scheduled time, the routine runs on the next catch-up check and says it is late.\n- A location routine needs the location permission, asked once at creation. \"Home\" needs a saved home address or explicit coordinates; if geocoding fails, say so honestly instead of saving a broken routine.\n- A routine firing during an active Live session is skipped (the phone cannot take a text command while live); the alarm does not retry.\n- Never save a routine the user did not ask for, and never run a routine outside its schedule without being asked.",
 			args: {
-			type: "object",
-			properties: {
-			action: {
-			type: "string",
-			enum: ["save", "run", "list", "stop"],
-			description: "Which routine action to run",
-		},
-			trigger: {
-			type: "string",
-			description: "Trigger phrase for the routine",
-		},
-			schedule: {
-			type: "string",
-			description: "Repeat schedule, for example daily or every Monday",
-		},
-			steps: {
-			type: "string",
-			description: "Steps of the routine, for saving",
-		},
-		},
-			required: ["action"],
-		},
+				type: "object",
+				properties: {
+					action: {
+						type: "string",
+						enum: ["create", "list", "run", "stop", "delete"],
+						description: "Which routine action to run",
+					},
+					name: {
+						type: "string",
+						description: "Routine name, for creating, running, stopping, or deleting",
+					},
+					trigger: {
+						type: "string",
+						description: "Trigger: a time (\"roz subah 7 baje\"), a place (\"ghar pahunchte hi\"), or an event (\"battery low\")",
+					},
+					command: {
+						type: "string",
+						description: "What the routine does, in the user's own words, for creating",
+					},
+				},
+				required: ["action"],
+			},
 			gate: "confirm",
 			origin: "catalog",
 		} as SkillManifest,
@@ -2103,6 +2108,156 @@ export const STARTER_SKILLS: StarterSkill[] = [
 				required: ["action"],
 			},
 			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-navigation",
+		name: "navigation",
+		description:
+			"Open a route in Google Maps (or the browser) for a place the user names. Use when the user says \"Patna Junction ka rasta dikhao\" or asks how to get somewhere.",
+		category: "travel",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "navigation",
+			description:
+			"Open a route in Google Maps (or the browser) for a place the user names. Use when the user says \"Patna Junction ka rasta dikhao\" or asks how to get somewhere.",
+			version: "1.0.0",
+			trigger: "navigation",
+			steps: [{ action: "NAVIGATE_MAPS" }],
+			allowed_tools: ["maps-open", "web-search"],
+			instructions:
+			"# Navigation\n\nUse this skill when the user asks Jarvis to show the way somewhere: \"Patna Junction ka rasta dikhao\", \"airport ka route dikhao\", or any \"kaise pahunche\" question.\n\n## Steps\n\n1. Work out the destination from the user's words. If it is unclear, ask once instead of guessing a place.\n2. Work out the mode: driving by default, or walking, cycling, or bus/train if he named one.\n3. Open the route in Google Maps on the phone (driving, walking, and cycling open the turn-by-turn view; bus/train opens the Maps directions page). If Maps is not installed, open the route in the browser instead.\n4. Name the place and the mode in chat. Never promise an arrival time — Jarvis does not know live traffic.\n\n## Limits\n\n- Jarvis opens the route; it does not drive the navigation. Turn-by-turn voice guidance is the Maps app's own job.\n- A vague destination (\"wahan\", \"us jagah\") gets a clarifying question, never a guessed place.\n- No live traffic or ETA: the skill never reports a travel time it did not read from Maps.",
+			args: {
+				type: "object",
+				properties: {
+					destination: {
+						type: "string",
+						description: "Place to go, as the user named it",
+					},
+					mode: {
+						type: "string",
+						enum: ["driving", "walking", "bicycling", "transit"],
+						description: "How to travel (driving by default)",
+					},
+				},
+				required: ["destination"],
+			},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-image-generation",
+		name: "image-generation",
+		description:
+			"Make an image from a text description and save it to the Gallery. Use when the user says \"ek sunset wali photo banao\" or asks for an image.",
+		category: "productivity",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "image-generation",
+			description:
+			"Make an image from a text description and save it to the Gallery. Use when the user says \"ek sunset wali photo banao\" or asks for an image.",
+			version: "1.0.0",
+			trigger: "image-generation",
+			steps: [{ action: "GENERATE_IMAGE" }],
+			allowed_tools: ["image-generate", "gallery-save"],
+			instructions:
+			"# Image Generation\n\nUse this skill when the user asks Jarvis to make an image: \"ek sunset wali photo banao\", \"royal golden Jarvis emblem banao\", or any picture from a description.\n\n## Steps\n\n1. Work out the description from the user's words. If it is unclear, ask once instead of guessing what he wants pictured.\n2. Generate the image from the description (the tenant's own Gemini key — no new key, no new vendor).\n3. Save the image to the Gallery (Pictures/Jarvis/) and name the file in chat. The chat shows the file name, not the image itself.\n4. If generation fails, say so plainly with the reason instead of saving a broken file.\n\n## Limits\n\n- One image per request. Edits to an existing image are not supported in v1 — a new description makes a new image.\n- The image is generated by the provider model; Jarvis never claims it is a photograph of a real place or person.\n- Generated images are the user's own files on his phone. They are never uploaded anywhere unless he shares them himself.",
+			args: {
+				type: "object",
+				properties: {
+					prompt: {
+						type: "string",
+						description: "What the image should show, in the user's words",
+					},
+				},
+				required: ["prompt"],
+			},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-translation",
+		name: "translation",
+		description:
+			"Translate text between languages, on-device and offline once the language pack is there. Use when the user says \"ye Hindi me translate karo\" or asks what something means in another language.",
+		category: "communication",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "translation",
+			description:
+			"Translate text between languages, on-device and offline once the language pack is there. Use when the user says \"ye Hindi me translate karo\" or asks what something means in another language.",
+			version: "1.0.0",
+			trigger: "translation",
+			steps: [{ action: "TRANSLATE" }],
+			allowed_tools: ["translate-text"],
+			instructions:
+			"# Translation\n\nUse this skill when the user asks Jarvis to translate: \"ye Hindi me translate karo\", \"'good morning' ka Hindi kya hai\", or any text in one language that he wants in another.\n\n## Steps\n\n1. Work out the text and the target language. If either is unclear, ask once instead of guessing.\n2. Detect the source language on the phone if he did not name it.\n3. Translate on-device. The first use of a language downloads its pack once, on Wi-Fi only; if the pack is missing, say so honestly and offer the download instead of guessing.\n4. Report the translation exactly, with the language names. Never present a guess as a translation.\n\n## Limits\n\n- Translation is on-device and offline once the pack is there. It never sends the text to a server.\n- \"Hinglish\" has no model: if the user asks for Hinglish, say so honestly instead of silently translating to Hindi (Devanagari).\n- Long text is translated in pieces (500 characters at a time); a very long text is split and the skill says so.",
+			args: {
+				type: "object",
+				properties: {
+					text: {
+						type: "string",
+						description: "Text to translate",
+					},
+					source: {
+						type: "string",
+						description: "Source language (auto-detected if not named)",
+					},
+					target: {
+						type: "string",
+						description: "Target language (Hindi by default)",
+					},
+				},
+				required: ["text"],
+			},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-smart-home",
+		name: "smart-home",
+		description:
+			"Switch Home Assistant devices on/off or set them (lights, fans, climate, locks) once Home Assistant is connected. Use when the user says \"living room ki light on karo\". Dormant until connected — it never invents a device.",
+		category: "device",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "smart-home",
+			description:
+			"Switch Home Assistant devices on/off or set them (lights, fans, climate, locks) once Home Assistant is connected. Use when the user says \"living room ki light on karo\". Dormant until connected — it never invents a device.",
+			version: "1.0.0",
+			trigger: "smart-home",
+			steps: [{ action: "SMART_HOME" }],
+			allowed_tools: ["home-assistant-states", "home-assistant-service"],
+			instructions:
+			"# Smart Home\n\nUse this skill when the user asks Jarvis to switch something on or off at home: \"living room ki light on karo\", \"fan band karo\", \"AC 24 par set karo\".\n\n## Steps\n\n1. Work out the device and the action from the user's words. If either is unclear, ask once instead of guessing a device.\n2. If Home Assistant is not connected, say so honestly and say how to connect it (Settings → Home Assistant URL + long-lived token). Never invent a device or a state.\n3. Read the device list from Home Assistant and match the device the user named (exact id, then exact name, then a unique partial match). If two devices match, ask which one instead of picking.\n4. Confirm the action with the user (device + action named) before running it — a physical change always asks first.\n5. Run the action and report the result from Home Assistant. If it fails, say so plainly with the reason.\n\n## Limits\n\n- Dormant until connected: without Home Assistant, this skill does nothing except say how to connect it. Google Home is browser-only (home.google.com); there is no Home API path in v1.\n- A lock is a physical change like any other: it asks at run time (device + action named) before running, whether the command came from the user directly or from a routine firing. A routine can never lock the user out unattended.\n- The Home Assistant token is stored encrypted on the phone only. It is never read back, repeated, or sent anywhere except to the user's own Home Assistant server.",
+			args: {
+				type: "object",
+				properties: {
+					entity: {
+						type: "string",
+						description: "Device to control (entity id like light.living_room, or its friendly name)",
+					},
+					service: {
+						type: "string",
+						enum: ["turn_on", "turn_off", "toggle", "set_temperature"],
+						description: "What to do to the device",
+					},
+					value: {
+						type: "number",
+						description: "Value for set_temperature (degrees)",
+					},
+				},
+				required: ["entity", "service"],
+			},
+			gate: "approval",
 			origin: "catalog",
 		} as SkillManifest,
 	},
