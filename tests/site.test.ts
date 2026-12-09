@@ -50,10 +50,10 @@ describe("public site pages (site.ts)", () => {
 
   it("download: APK version + size + install-over rule", () => {
     const html = downloadPage();
-    expect(html).toContain("1.36.15");
-    expect(html).toContain("17.14 MiB");
-    expect(html).toContain("1g9Wlj11_QhGHYH4xRvRrnvhYYBJzvzsK");
-    expect(html).toContain("Jarvis now does website login");
+    expect(html).toContain("1.36.16");
+    expect(html).toContain("17.17 MiB");
+    expect(html).toContain("19IMTCSRoTdo92n2trGq7ZHERhgFcu7z0");
+    expect(html).toContain("Skills now really run");
     expect(html).toContain("Never uninstall");
     expect(html).toContain("drive.google.com");
   });
@@ -159,11 +159,11 @@ describe("download + landing read the releases registry (Slice 3)", () => {
     expect(landingPage(release)).toContain("App v1.31.0 · 16.30 MiB");
   });
 
-  it("downloadPage() with no release still falls back to the 1.36.15 constants", () => {
+  it("downloadPage() with no release still falls back to the 1.36.16 constants", () => {
     const html = downloadPage();
-    expect(html).toContain("1.36.15");
-    expect(html).toContain("17.14 MiB");
-    expect(html).toContain("The current hub version is v44.");
-    expect(landingPage()).toContain("App v1.36.15 · 17.14 MiB");
+    expect(html).toContain("1.36.16");
+    expect(html).toContain("17.17 MiB");
+    expect(html).toContain("The current hub version is v45.");
+    expect(landingPage()).toContain("App v1.36.16 · 17.17 MiB");
   });
 });
