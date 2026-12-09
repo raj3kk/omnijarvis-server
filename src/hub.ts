@@ -137,7 +137,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "43"; // 43: admin panel hub v43 (owner-only gate: /admin no-session 302 /licence/login, non-owner 404 generic, panel APIs 404 not_found, adminLoginPage() deleted, Admin nav link owner-only; 10 lazy tabs + Profile tab GET /api/admin/profile; zero JS dialogs - in-page modal + toast; adminOverview parallelised; deploy script sets FIREBASE_SERVICE_ACCOUNT_JSON); 42: /download + releases registry updated to 1.36.15 (migration 0032: 1.36.15 current, all others history; site fallback constants + What changed bullets + footer v42); 41: Qdrant actually used for memory/search (mirror on every write path + POST /api/memory/search Qdrant-first with D1 fallback + POST /api/memory/backfill + Main Executor semantic recall top-5); 40: /download + releases registry updated to 1.36.10 (migration 0031: 1.36.10 current, all others history; site fallback constants + What changed bullets + footer v40) + catalog 48 -> 50 (cat-browser-cookies + cat-chat-export; cat-task-control manifest corrected — RESUME_TASK); 39: POST /api/google/native-code (native Google Sign-In, app 1.36.4 — Android Authorization API server auth code exchanged WITHOUT redirect_uri); 38: hub v38 admin/licence/buy fixes (R1 Cache-Control: no-store on every session-gated page + the /licence/dashboard 302, redirect-if-authed on /licence/login; R3 web buy flow POST /api/billing/web/subscribe + POST /api/billing/web/utr, pricing-page buy buttons with UPI link + UTR form); 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "44"; // 44: POST /api/memory/delete (H2-2, tenant-scoped single-memory delete, D1 + Qdrant point delete) + hub_deploys table/history (H2-7, migration 0033, POST /api/admin/deploys/record + GET /api/admin/deploys + System-tab list + deploy-script record step) + licence-web.ts zero JS dialogs (H2-5, in-page modal like admin.ts) + skill version auto-bump on edit (S3-3/P3-5, updateCatalogSkill bumps the manifest patch version unless the admin typed a newer one; downgrade rejected); 43: admin panel hub v43 (owner-only gate: /admin no-session 302 /licence/login, non-owner 404 generic, panel APIs 404 not_found, adminLoginPage() deleted, Admin nav link owner-only; 10 lazy tabs + Profile tab GET /api/admin/profile; zero JS dialogs - in-page modal + toast; adminOverview parallelised; deploy script sets FIREBASE_SERVICE_ACCOUNT_JSON); 42: /download + releases registry updated to 1.36.15 (migration 0032: 1.36.15 current, all others history; site fallback constants + What changed bullets + footer v42); 41: Qdrant actually used for memory/search (mirror on every write path + POST /api/memory/search Qdrant-first with D1 fallback + POST /api/memory/backfill + Main Executor semantic recall top-5); 40: /download + releases registry updated to 1.36.10 (migration 0031: 1.36.10 current, all others history; site fallback constants + What changed bullets + footer v40) + catalog 48 -> 50 (cat-browser-cookies + cat-chat-export; cat-task-control manifest corrected — RESUME_TASK); 39: POST /api/google/native-code (native Google Sign-In, app 1.36.4 — Android Authorization API server auth code exchanged WITHOUT redirect_uri); 38: hub v38 admin/licence/buy fixes (R1 Cache-Control: no-store on every session-gated page + the /licence/dashboard 302, redirect-if-authed on /licence/login; R3 web buy flow POST /api/billing/web/subscribe + POST /api/billing/web/utr, pricing-page buy buttons with UPI link + UTR form); 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, issuePairingToken, registerDevice, resolveTenantIdForLicence, unpairDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -268,6 +268,7 @@ import {
 } from "./jobs-admin";
 import {
   MAX_MEMORY_CONTENT_CHARS,
+  deleteMemory,
   embedText,
   listMemoriesByKind,
   listMemoriesForBackfill,
@@ -275,6 +276,7 @@ import {
   mirrorMemoryToQdrant,
   parseDocExtractionFacts,
   qdrantDeleteByTenant,
+  qdrantDeletePoint,
   qdrantStatus,
   searchMemoriesSemantic,
   storeMemory,
@@ -330,6 +332,7 @@ import {
   E2B_MAX_RUN_MS,
   E2B_THRESHOLD_PAISE,
 } from "./e2b";
+import { listDeploys, recordDeploy } from "./deploys";
 import { getMonthUsage, currentPeriod } from "./metering";
 import { planLimits } from "./router";
 import { listEmailSends, sendEmail, sendEmailWithRecord, sendRenewalReminderEmail, sendVerificationEmail } from "./email";
@@ -3372,6 +3375,58 @@ export async function handleRequest(
       });
     }
 
+    // Hub v44 (H2-2): delete ONE memory by id. Same auth as the other
+    // /api/memory/* routes (device-signed or x-internal-secret).
+    // Tenant-scoped: the row must belong to this tenant (id + tenant
+    // match) or it is a 404 — a device can never delete another
+    // tenant's memory. D1 is the store of record (deleted first); the
+    // Qdrant point delete is best-effort like the wipe's — a Qdrant
+    // failure is traced + reported, never a rollback of the D1 delete.
+    if (path === "/api/memory/delete" && method === "POST") {
+      const body = await readJson(request);
+      const auth = await authorizeDocsRequest(env.DB, {
+        internalSecret: env.INTERNAL_SECRET,
+        internalHeader: request.headers.get("x-internal-secret"),
+        deviceId: request.headers.get("x-device-id") ?? (typeof body.device_id === "string" ? body.device_id : ""),
+        nonce: request.headers.get("x-nonce"),
+        ts: request.headers.get("x-ts") ? Number(request.headers.get("x-ts")) : null,
+        sig: request.headers.get("x-signature"),
+        payloadRaw: sortedJson(body),
+      });
+      if (!auth.ok) return json({ error: auth.error ?? "unauthorized" }, auth.error === "device_not_paired" ? 403 : 401);
+      const tenantId = auth.tenant_id ?? (typeof body.tenant_id === "string" ? body.tenant_id : "");
+      if (!tenantId) return json({ error: "bad_request" }, 400);
+      const memoryIdRaw = typeof body.memory_id === "number" ? body.memory_id : NaN;
+      if (!Number.isFinite(memoryIdRaw) || memoryIdRaw <= 0 || Math.floor(memoryIdRaw) !== memoryIdRaw) {
+        return json({ error: "memory_id_required" }, 400);
+      }
+      const memoryId = Math.floor(memoryIdRaw);
+      const tenant = await getTenant(env.DB, tenantId);
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const rl = await checkRateLimit(env, "memory", tenantId);
+      if (!rl.allowed) return rateLimited(rl);
+      const res = await deleteMemory(env.DB, tenantId, memoryId);
+      if (!res.deleted) return json({ error: "memory_not_found" }, 404);
+      await insertTrace(env.DB, tenantId, auth.device_id ?? "", "memory_delete", {
+        memory_id: memoryId,
+      });
+      const q = qdrantStatus(env);
+      const qdel = await qdrantDeletePoint(env, memoryId);
+      if (!qdel.ok && qdel.error && qdel.error !== "qdrant_not_configured") {
+        await insertTrace(env.DB, tenantId, auth.device_id ?? "", "memory_qdrant_delete_failed", {
+          memory_id: memoryId,
+          reason: qdel.error,
+        });
+      }
+      return json({
+        ok: true,
+        deleted: true,
+        memory_id: memoryId,
+        qdrant: q.configured ? "configured" : "not_configured",
+        qdrant_deleted: qdel.ok ? true : qdel.error === "qdrant_not_configured" ? "not_configured" : false,
+      });
+    }
+
     // Backfill D1 memories into Qdrant (admin/device-signed, same auth
     // as the other /api/memory/* routes). Pages by id cursor, upserts
     // in batches of at most 50/call; idempotent (upsert by D1 id).
@@ -5028,11 +5083,16 @@ export async function handleRequest(
       if (!res.ok && res.error === "invalid_manifest") {
         return json({ error: "invalid_manifest", detail: res.detail }, 400);
       }
+      if (!res.ok && res.error === "version_downgrade") {
+        return json({ error: "version_downgrade", detail: res.detail }, 400);
+      }
       if (!res.ok) return json({ error: res.error }, 400);
       await auditAdminAction(env.DB, adminAuth.actor, "catalog_skill_edit", skillId, {
         fields: res.changed ?? [],
+        version: res.version,
+        version_bumped: res.version_bumped,
       });
-      return json({ ok: true, skill: res.skill });
+      return json({ ok: true, skill: res.skill, version: res.version, version_bumped: res.version_bumped });
     }
 
     // Slice 3 (hub v25): releases registry — list + current, admin
@@ -5094,6 +5154,35 @@ export async function handleRequest(
         version_code: res.release.version_code,
       });
       return json({ ok: true, release: res.release });
+    }
+
+    // Hub v44 (H2-7): hub deploy history — record + list. The record
+    // route is machine-only (x-internal-secret): the deploy script
+    // calls it right after a successful Worker upload. The list route
+    // is owner-session gated like /api/admin/releases/list. Rows carry
+    // public identifiers only (hub version, git SHA, bundle size).
+    if (path === "/api/admin/deploys/record" && method === "POST") {
+      if (!env.INTERNAL_SECRET || request.headers.get("x-internal-secret") !== env.INTERNAL_SECRET) {
+        return adminUnauthorized("Requires x-internal-secret");
+      }
+      const body = await readJson(request);
+      const res = await recordDeploy(env.DB, {
+        hubVersion: typeof body.hub_version === "string" ? body.hub_version : "",
+        gitSha: typeof body.git_sha === "string" ? body.git_sha : "",
+        bundleBytes: typeof body.bundle_bytes === "number" ? body.bundle_bytes : undefined,
+        status: typeof body.status === "string" ? body.status : undefined,
+        note: typeof body.note === "string" ? body.note : undefined,
+      });
+      if (!res.ok) return json({ error: res.error }, 400);
+      return json({ ok: true, deploy: res.deploy, duplicate: res.duplicate });
+    }
+
+    if (path === "/api/admin/deploys" && method === "GET") {
+      const adminAuth = await isAdminAuthed(env, request);
+      if (!adminAuth.ok) return adminNotFound();
+      const limitRaw = Number(url.searchParams.get("limit") ?? "50");
+      const deploys = await listDeploys(env.DB, Number.isFinite(limitRaw) ? limitRaw : 50);
+      return json({ ok: true, count: deploys.length, deploys });
     }
 
     // Slice 4 (hub v26): training management — learned patterns +

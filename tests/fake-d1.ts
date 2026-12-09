@@ -69,6 +69,8 @@ const PK: Record<string, string[]> = {
   admin_audit: ["id"],
   // Slice 3 (0023 releases registry): TEXT id rel-<version>.
   releases: ["id"],
+  // Hub v44 (0033 hub_deploys): TEXT id dep-<version>-<ts>.
+  hub_deploys: ["id"],
 };
 
 export class FakeD1 implements D1Like {
@@ -264,20 +266,31 @@ class FakePrepared implements D1PreparedLike {
     }
     // R2: LIMIT may be a bound parameter (LIMIT ?) — the bound value is
     // the arg after the WHERE placeholders.
-    const m = this.q.match(/^SELECT (.+) FROM (\w+)(?: WHERE (.+?))?(?: ORDER BY (\w+)(?: (ASC|DESC))?)?(?: LIMIT (\d+|\?))?$/);
+    // Hub v44: ORDER BY accepts a comma list (deployed_at DESC, id
+    // DESC) — each column carries its own optional direction.
+    const m = this.q.match(/^SELECT (.+) FROM (\w+)(?: WHERE (.+?))?(?: ORDER BY ((?:\w+(?: (?:ASC|DESC))?)(?:, \w+(?: (?:ASC|DESC))?)*))?(?: LIMIT (\d+|\?))?$/);
     if (!m) throw new Error(`FakeD1: cannot parse SELECT: ${this.q}`);
-    const [, colsStr, table, where, orderBy, orderDir, limitTok] = m;
+    const [, colsStr, table, where, orderByStr, limitTok] = m;
     let rows = this.filterRows(table, where, [...this.args]);
-    if (orderBy) {
-      const dir = orderDir === "DESC" ? -1 : 1;
+    if (orderByStr) {
+      const keys = orderByStr.split(",").map((s) => {
+        const parts = s.trim().split(/\s+/);
+        return { col: parts[0], dir: parts[1] === "DESC" ? -1 : 1 };
+      });
       rows = [...rows].sort((a, b) => {
-        const av = a[orderBy];
-        const bv = b[orderBy];
-        // ISO-8601 TEXT timestamps sort lexicographically; numbers numerically.
-        if (typeof av === "string" && typeof bv === "string") {
-          return dir * (av < bv ? -1 : av > bv ? 1 : 0);
+        for (const { col, dir } of keys) {
+          const av = a[col];
+          const bv = b[col];
+          let cmp: number;
+          // ISO-8601 TEXT timestamps sort lexicographically; numbers numerically.
+          if (typeof av === "string" && typeof bv === "string") {
+            cmp = av < bv ? -1 : av > bv ? 1 : 0;
+          } else {
+            cmp = Number(av ?? 0) - Number(bv ?? 0);
+          }
+          if (cmp !== 0) return dir * cmp;
         }
-        return dir * (Number(av ?? 0) - Number(bv ?? 0));
+        return 0;
       });
     }
     let limit: number | undefined;

@@ -377,12 +377,19 @@ describe("Slice 2 get one + edit — manifest round-trip, id stable, audit field
     expect(skill.description).toBe("New description");
     expect(skill.tier).toBe("free");
     expect(skill.updated_at).not.toBeNull();
+    // Hub v44 (S3-3): a metadata-only edit auto-bumps the stored
+    // manifest version, so "manifest" joins the changed fields and the
+    // audit row records the resulting version + bump flag.
+    expect(res.body.version).toBe("1.0.1");
+    expect(res.body.version_bumped).toBe(true);
     const rows = await auditRows(db);
     expect(rows).toHaveLength(1);
     expect(rows[0].action).toBe("catalog_skill_edit");
     expect(rows[0].target).toBe("cat-scheduling");
     const detail = JSON.parse(String(rows[0].detail)) as Record<string, unknown>;
-    expect(detail.fields).toEqual(["description", "tier"]);
+    expect(detail.fields).toEqual(["description", "tier", "manifest"]);
+    expect(detail.version).toBe("1.0.1");
+    expect(detail.version_bumped).toBe(true);
     expect(JSON.stringify(detail)).not.toContain("New description");
   });
 

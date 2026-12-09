@@ -284,6 +284,7 @@ export function adminDashboardPage(email: string): string {
 <h2 id="sec-audit">Admin audit log</h2><div id="auditLog"><div class="skel"></div></div>
 <h2 id="sec-backups">Backups</h2><div id="backups"><div class="skel"></div></div>
 <button id="backupNowBtn">Run backup now (owner tenant)</button><span id="backupOut"></span>
+<h2 id="sec-deploys">Hub deploys</h2><div id="deploys"><div class="skel"></div></div>
 </section>
 <section class="tabpane" id="tab-users">
 <h2 id="sec-licences">Users / licences</h2><div id="licences"><div class="skel"></div><div class="skel"></div></div>
@@ -635,7 +636,7 @@ if(!(await askConfirm("Save catalog skill?",editId?("Save changes to "+editId+"?
 const r=editId
 ?await post("/api/admin/skills/catalog/"+encodeURIComponent(editId),{name,description:desc,category:cat,tier,manifest})
 :await post("/api/admin/skills/catalog",{name,description:desc,category:cat,tier,manifest});
-if(r.status===200){show(editId?"Skill updated.":"Skill added.",true);resetCatForm();loadCatalog();}
+if(r.status===200){show(editId?("Skill updated — version "+(r.body.version||"?")+(r.body.version_bumped?" (auto-bumped — installed users will see Update available).":".")):"Skill added.",true);resetCatForm();loadCatalog();}
 else show("Error: "+(r.body.error||r.status)+(r.body.detail?" — "+r.body.detail:""),false);
 };
 $("catCancelBtn").onclick=()=>{resetCatForm();};
@@ -698,6 +699,12 @@ else if(r.body.error==="no_token")show("Phone ne abhi tak FCM token register nah
 else if(r.body.error==="no_device")show("Owner tenant ka koi paired device nahi — phone pair karo pehle.",false);
 else show("Error: "+(r.body.error||r.status),false);
 };
+async function loadDeploys(){
+const d=await get("/api/admin/deploys?limit=50");
+if(d.status!==200){$("deploys").textContent="Deploys load nahi hua: "+(d.body.error||d.status);return;}
+const rows=d.body.deploys||[];
+$("deploys").innerHTML=rows.length?("<table><tr><th>Hub version</th><th>Git SHA</th><th>Deployed</th><th>Bundle</th><th>Status</th></tr>"+rows.map(r=>"<tr><td>"+esc(r.hub_version)+"</td><td><code>"+esc(String(r.git_sha||"").slice(0,8))+"</code></td><td>"+esc(fmtDate(r.deployed_at))+"</td><td>"+esc(r.bundle_bytes?((r.bundle_bytes/1024).toFixed(0)+" KB"):"—")+"</td><td>"+esc(r.status)+"</td></tr>").join("")+"</table>"):"<p>No deploys recorded yet — the deploy script records each deploy from v44 on.</p>";
+}
 $("traceLoadBtn").onclick=()=>{loadTraces();};
 // Hub v43: tabs — lazy per-tab loading. Only the active tab loads on
 // page load (Overview first); every other tab loads on first activation.
@@ -712,7 +719,7 @@ releases:loadReleases,
 billing:()=>{loadPayments();loadGates();loadBillingSettings();loadTelemetry();},
 jobs:loadJobs,
 keys:loadKeys,
-system:()=>{loadDiagnostics();loadTraces();loadAudit();loadBackups();},
+system:()=>{loadDiagnostics();loadTraces();loadAudit();loadBackups();loadDeploys();},
 users:()=>{ensureOverview();},
 };
 const loadedTabs=new Set();
@@ -733,7 +740,7 @@ document.querySelectorAll(".tabbtn").forEach(b=>{b.onclick=()=>{showTab(b.getAtt
 // scheme yet, so no "back to app" link exists.
 // Hub v43: the deep link first activates the tab that holds the section,
 // then scrolls to it. A #tab-<name> hash selects the tab directly.
-const SEC_TO_TAB={"sec-applink":"overview","sec-dashboard":"overview","sec-profile":"profile","sec-training":"training","sec-patterns":"training","sec-docs":"training","sec-runs":"training","sec-skills-queue":"skills","sec-catalog":"skills","sec-releases":"releases","sec-payments":"billing","sec-gates":"billing","sec-billing":"billing","sec-telemetry":"billing","sec-jobs":"jobs","sec-keys":"keys","sec-diagnostics":"system","sec-traces":"system","sec-audit":"system","sec-backups":"system","sec-licences":"users"};
+const SEC_TO_TAB={"sec-applink":"overview","sec-dashboard":"overview","sec-profile":"profile","sec-training":"training","sec-patterns":"training","sec-docs":"training","sec-runs":"training","sec-skills-queue":"skills","sec-catalog":"skills","sec-releases":"releases","sec-payments":"billing","sec-gates":"billing","sec-billing":"billing","sec-telemetry":"billing","sec-jobs":"jobs","sec-keys":"keys","sec-diagnostics":"system","sec-traces":"system","sec-audit":"system","sec-backups":"system","sec-deploys":"system","sec-licences":"users"};
 function scrollToSection(){
 const fromHash=(location.hash||"").replace(/^#/,"");
 const fromQuery=new URLSearchParams(location.search).get("section")||"";
