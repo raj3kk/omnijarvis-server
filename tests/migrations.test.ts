@@ -1245,3 +1245,50 @@ describe("D1 migration 0034 (1.36.16 current: registry row + every older release
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL35 = readFileSync(
+	new URL("../d1/migrations/0035_13617_release.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0035 (1.36.17 current: registry row + every older release to history)", () => {
+	it("flips every current row to history and inserts exactly one row (1.36.17 current)", () => {
+		// Like 0029/0030/0031/0032/0034, 0035 flips ALL current rows — 1.36.16 and
+		// any other history row that was ever marked current — so
+		// exactly one row stays current.
+		expect(SQL35).toContain("UPDATE releases SET is_current = 0 WHERE is_current = 1");
+		expect(SQL35.match(/INSERT INTO releases /g)).toHaveLength(1);
+		expect(SQL35).toContain("'rel-1.36.17', '1.36.17', '1.36.17-PRO', 99, 18009066, '17.17 MiB'");
+		expect(SQL35).toContain("'88838c370b40db310eb3b285311deb1941f811bbbb0de8343c7655fb8d789365'");
+		expect(SQL35).toContain("'1hNhxw7Rt-SPdH4dzijvLg5Q1KQ69a0Xa'");
+		// Exactly one current row (1.36.17, created_at 2026-12-09 ~13:03 UTC).
+		expect(SQL35.match(/, 1, 17968/g)).toHaveLength(1);
+		expect(SQL35).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0035_13617_release.sql'",
+		);
+	});
+
+	it("changelog is the 1.36.17 APP_NOTES bullets (4)", () => {
+		const m = SQL35.match(/'rel-1\.36\.17'[\s\S]*?'(\[.*?\]', 1, 1796821430000)/);
+		expect(m).not.toBeNull();
+		const bullets = JSON.parse(m![1].slice(0, m![1].lastIndexOf("]") + 1)) as string[];
+		expect(bullets).toHaveLength(4);
+		for (const phrase of [
+			"Google sign-in now stays inside",
+			"The sign-in page opens in",
+			"When the sign-in finishes",
+			"Works from the URL bar",
+		]) {
+			expect(bullets.join(" ")).toContain(phrase);
+		}
+		expect(bullets.join(" ")).not.toContain("Everything else unchanged");
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL35.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});

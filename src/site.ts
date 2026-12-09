@@ -18,10 +18,10 @@ import type { ReleaseItem } from "./releases";
 /** Fallback release (pre-migration window only): the hardcoded
  * constants below. Once migration 0023 lands, /download + the home
  * chip read the current row from the releases registry instead. */
-export const APK_VERSION = "1.36.16";
+export const APK_VERSION = "1.36.17";
 export const APK_SIZE = "17.17 MiB";
 export const APK_DOWNLOAD_URL =
-  "https://drive.google.com/uc?export=download&id=19IMTCSRoTdo92n2trGq7ZHERhgFcu7z0";
+  "https://drive.google.com/uc?export=download&id=1hNhxw7Rt-SPdH4dzijvLg5Q1KQ69a0Xa";
 
 /** HTML-escape for server-rendered user data (emails, masked keys). */
 export function esc(s: string): string {
@@ -139,7 +139,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v45</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v46</div></footer>
 </body></html>`;
 }
 
@@ -297,21 +297,15 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "45"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "46"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
   const fallbackBullets = [
-    "Skills now really run — a generic skill-step executor means 0 of the 50 skills are left with no execution path (was 32). A skill you install now does its work instead of only being named in a prompt",
-    "A browser question no longer vanishes when the app closes — the agent question is saved on the phone for 30 minutes and comes back when you reopen the app",
-    "Parked and cancelled work stay visible in the Work tab — PARKED stays PARKED instead of being overwritten as DONE, and a cancelled task reads Rok diya gaya instead of FAILED",
-    "Browser vision now goes to whichever provider is active, not only Gemini — where a provider takes no image, Jarvis falls back to text and says so",
-    "Pinch to zoom and long-press are in the browser now, alongside tap and swipe",
-    "Jarvis can work with files on your phone — list, read, write, copy, move, search and install APKs. Writes, deletes and installs always ask first, and a delete goes to trash with a 24-hour undo",
-    "Say screen dikhao and Jarvis reads the screen back to you — it refuses on OTP, banking and password screens without showing anything",
-    "If a job stalls, Jarvis now speaks up by itself after 5 minutes instead of staying silent",
-    "Export finally lets you pick one section — every section gets its own chip with its message count",
-    "The Dobara jud raha hoon pill is fixed at its real cause — it is the mic reconnect state, not the hub connection, and it now clears as soon as the mic is back",
+    "Google sign-in now stays inside Jarvis's browser — tapping Sign in with Google no longer sends you out to Chrome",
+    "The sign-in page opens in Jarvis's own browser, using the same mechanism as WhopClip's browser — the stock mobile Chrome User-Agent with the WebView marker stripped",
+    "When the sign-in finishes and you leave Google, the browser goes back to desktop pages by itself",
+    "Works from the URL bar, from a link tap, from a Sign in with Google popup, and when Jarvis opens a sign-in link for you",
   ];
   const bullets = release && release.changelog.length > 0 ? release.changelog : fallbackBullets;
   return siteShell(

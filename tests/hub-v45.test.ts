@@ -62,7 +62,7 @@ async function callHubText(
 }
 
 describe("Hub v45 (1.36.16 current: migration 0034)", () => {
-  it("GET /health reports version 45", async () => {
+  it("GET /health reports version 46", async () => {
     const db = new FakeD1();
     const res = await handleRequest(
       new Request("https://hub.test/health"),
@@ -71,10 +71,10 @@ describe("Hub v45 (1.36.16 current: migration 0034)", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.version).toBe("45");
+    expect(body.version).toBe("46");
   });
 
-  it("seeded 1.36.16 current row -> /download shows 1.36.16 + Hub v45", async () => {
+  it("seeded 1.36.16 current row -> /download shows 1.36.16 + Hub v46", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     await seedCurrent13616(db);
@@ -84,8 +84,8 @@ describe("Hub v45 (1.36.16 current: migration 0034)", () => {
     expect(page.text).toContain("17.17 MiB");
     expect(page.text).toContain("19IMTCSRoTdo92n2trGq7ZHERhgFcu7z0");
     expect(page.text).toContain("Skills now really run");
-    expect(page.text).toContain("Hub v45");
-    expect(page.text).toContain("The current hub version is v45.");
+    expect(page.text).toContain("Hub v46");
+    expect(page.text).toContain("The current hub version is v46.");
     expect(page.text).not.toContain("1.36.15");
   });
 

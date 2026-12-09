@@ -400,10 +400,10 @@ describe("H2-7 admin UI + VERSION 44", () => {
     expect(src).toContain("auto-bumped");
   });
 
-  it("GET /health reports version 45", async () => {
+  it("GET /health reports version 46", async () => {
     const db = new FakeD1();
     const res = await callHub(db, "GET", "/health");
     expect(res.status).toBe(200);
-    expect(res.body.version).toBe("45");
+    expect(res.body.version).toBe("46");
   });
 });
