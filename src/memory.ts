@@ -233,6 +233,26 @@ export async function wipeMemories(db: D1Like, tenantId: string): Promise<number
 }
 
 /**
+ * Hub v44 (H2-2): delete ONE memory by id, tenant-scoped — the row
+ * must belong to this tenant or nothing happens. Returns whether a
+ * row was deleted. The SELECT-then-DELETE keeps the result honest
+ * without depending on driver `meta.changes` (FakeD1 + D1 differ).
+ */
+export async function deleteMemory(
+  db: D1Like,
+  tenantId: string,
+  memoryId: number,
+): Promise<{ deleted: boolean }> {
+  const row = await db
+    .prepare("SELECT id FROM memories WHERE id = ? AND tenant_id = ?")
+    .bind(memoryId, tenantId)
+    .first<{ id: number }>();
+  if (!row) return { deleted: false };
+  await db.prepare("DELETE FROM memories WHERE id = ? AND tenant_id = ?").bind(memoryId, tenantId).run();
+  return { deleted: true };
+}
+
+/**
  * R2.3: list a tenant's memories of one kind, newest first.
  * Used by Main run-start recall (kind 'admin_training', cap 10) and by
  * /api/memory/list. Content IS returned (callers are the tenant's own
@@ -566,6 +586,37 @@ export async function qdrantDeleteByTenant(
         filter: { must: [{ key: "tenant_id", match: { value: tenantId } }] },
         wait: true,
       }),
+    });
+    if (!res.ok) return { ok: false, error: "qdrant_error" };
+    return { ok: true, deleted: true };
+  } catch {
+    return { ok: false, error: "qdrant_error" };
+  }
+}
+
+/**
+ * Hub v44 (H2-2): delete ONE Qdrant point by D1 memory id. The point
+ * id IS the D1 id (qdrantPointId) — globally unique per table
+ * (AUTOINCREMENT), so deleting by id can never touch another tenant's
+ * point even though the id carries no tenant. Unset env ->
+ * qdrant_not_configured (no-op, honest); any live failure ->
+ * qdrant_error. `wait: true` so the delete is acknowledged before the
+ * caller reports it.
+ */
+export async function qdrantDeletePoint(
+  env: QdrantEnv,
+  memoryId: number,
+  opts: QdrantOpts = {},
+): Promise<QdrantResult & { deleted?: boolean }> {
+  if (!qdrantStatus(env).configured) return { ok: false, error: "qdrant_not_configured" };
+  if (!Number.isFinite(memoryId) || memoryId <= 0) return { ok: false, error: "qdrant_error" };
+  const fetchFn = opts.fetchFn ?? fetch;
+  const base = qdrantBase(env);
+  try {
+    const res = await fetchFn(`${base}/collections/${QDRANT_COLLECTION}/points/delete`, {
+      method: "POST",
+      headers: qdrantHeaders(env),
+      body: JSON.stringify({ points: [qdrantPointId(memoryId)], wait: true }),
     });
     if (!res.ok) return { ok: false, error: "qdrant_error" };
     return { ok: true, deleted: true };

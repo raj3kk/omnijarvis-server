@@ -43,6 +43,7 @@
  * `catalog-install:<tenant_id>:<skill_id>`) or x-internal-secret.
  */
 import type { D1Like } from "./db";
+import { sortedJson } from "./docs";
 import { insertTrace } from "./db";
 import { planLimits } from "./router";
 import { type SkillManifest, validateSkillManifest } from "./skills";
@@ -2615,14 +2616,45 @@ export async function createCatalogSkill(
 }
 
 export type UpdateCatalogResult =
-	| { ok: true; skill: AdminCatalogSkillItem }
+	| { ok: true; skill: AdminCatalogSkillItem; version: string; version_bumped: boolean }
 	| { ok: false; error: "skill_not_found" }
 	| { ok: false; error: "invalid_name" }
 	| { ok: false; error: "invalid_description" }
 	| { ok: false; error: "invalid_category" }
 	| { ok: false; error: "invalid_tier" }
 	| { ok: false; error: "invalid_manifest"; detail: string }
+	| { ok: false; error: "version_downgrade"; detail: string }
 	| { ok: false; error: "no_changes" };
+
+/**
+ * Hub v44 (S3-3 / P3-5): semver helpers for the skill version
+ * auto-bump. The phone's "Update available" signal is the manifest
+ * version, so an edit that leaves the version at "1.0.0" is invisible
+ * to installed users. Versions are strict X.Y.Z numerics; anything
+ * else is left alone — never guessed at.
+ */
+export function parseSemver(version: string): [number, number, number] | null {
+	const m = /^(\d+)\.(\d+)\.(\d+)$/.exec((version ?? "").trim());
+	if (!m) return null;
+	return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+export function compareSemver(a: string, b: string): -1 | 0 | 1 | null {
+	const pa = parseSemver(a);
+	const pb = parseSemver(b);
+	if (!pa || !pb) return null;
+	for (let i = 0; i < 3; i++) {
+		if (pa[i] < pb[i]) return -1;
+		if (pa[i] > pb[i]) return 1;
+	}
+	return 0;
+}
+
+export function bumpPatchVersion(version: string): string | null {
+	const p = parseSemver(version);
+	if (!p) return null;
+	return `${p[0]}.${p[1]}.${p[2] + 1}`;
+}
 
 /**
  * Edit a catalog skill from /admin. Only the fields present in the
@@ -2677,15 +2709,69 @@ export async function updateCatalogSkill(
 		changed.push("tier");
 	}
 	let manifestJson: string | null = null;
+	let versionBumped = false;
+	// Hub v44 (S3-3 / P3-5): the phone's "Update available" signal is
+	// the manifest version. An edit that leaves the version unchanged
+	// is invisible to installed users, so the version moves on every
+	// effective edit — unless the admin already typed a newer one.
+	// A downgrade is rejected (it would hide the skill from everyone
+	// who already installed the newer one).
+	const storedManifest = parseCatalogManifest(row);
+	const storedVersion =
+		typeof storedManifest?.version === "string" && storedManifest.version.trim()
+			? storedManifest.version.trim()
+			: "1.0.0";
 	if (opts.manifest !== undefined) {
 		const v = validateCatalogManifest(opts.manifest);
 		if (!v.ok) return { ok: false, error: "invalid_manifest", detail: v.error };
-		manifestJson = JSON.stringify(v.manifest);
+		const newManifest = v.manifest as SkillManifest & Record<string, unknown>;
+		const newVersion =
+			typeof newManifest.version === "string" && newManifest.version.trim()
+				? newManifest.version.trim()
+				: "1.0.0";
+		const cmp = compareSemver(newVersion, storedVersion);
+		if (cmp !== null && cmp < 0) {
+			return {
+				ok: false,
+				error: "version_downgrade",
+				detail: `manifest.version ${newVersion} is older than the stored ${storedVersion}`,
+			};
+		}
+		if (cmp !== null && cmp > 0) {
+			versionBumped = true; // admin explicitly bumped — keep it
+		} else if (cmp === 0) {
+			// Same version: bump the patch only if the manifest content
+			// actually changed — an identical re-save is not a new
+			// version. Canonical JSON (sorted keys) so key order alone
+			// never counts as a change.
+			const storedJson = storedManifest ? sortedJson(storedManifest) : null;
+			if (storedJson !== sortedJson(newManifest)) {
+				const bumped = bumpPatchVersion(newVersion);
+				if (bumped) {
+					newManifest.version = bumped;
+					versionBumped = true;
+				}
+			}
+		}
+		// Non-semver (cmp === null): keep whatever the admin typed —
+		// a version we cannot order is never bumped by guessing.
+		manifestJson = JSON.stringify(newManifest);
 		sets.push("manifest = ?");
 		args.push(manifestJson);
 		changed.push("manifest");
 	}
 	if (sets.length === 0) return { ok: false, error: "no_changes" };
+	// No manifest supplied but other fields changed: bump the STORED
+	// manifest's version too, or the edit stays invisible to the phone.
+	if (manifestJson === null && storedManifest) {
+		const bumped = bumpPatchVersion(storedVersion);
+		if (bumped) {
+			sets.push("manifest = ?");
+			args.push(JSON.stringify({ ...storedManifest, version: bumped }));
+			changed.push("manifest");
+			versionBumped = true;
+		}
+	}
 	const nowMs = opts.nowMs ?? Date.now();
 	sets.push("updated_at = ?");
 	args.push(nowMs);
@@ -2695,10 +2781,14 @@ export async function updateCatalogSkill(
 		.run();
 	const updated = await getCatalogSkill(db, opts.skillId);
 	if (!updated) return { ok: false, error: "skill_not_found" };
+	const resultingVersion =
+		parseCatalogManifest(updated)?.version ?? storedVersion;
 	return {
 		ok: true,
 		skill: toAdminItem(updated, await countCatalogInstalls(db, opts.skillId)),
 		changed,
+		version: resultingVersion,
+		version_bumped: versionBumped,
 	};
 }
 

@@ -1160,3 +1160,35 @@ describe("D1 migration 0032 (1.36.15 current: registry row + every older release
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL33 = readFileSync(
+	new URL("../d1/migrations/0033_hub_deploys.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0033 (hub v44: hub_deploys table + v43 seed row)", () => {
+	it("creates the hub_deploys table with the history columns + indexes", () => {
+		expect(SQL33).toContain("CREATE TABLE IF NOT EXISTS hub_deploys (");
+		for (const col of ["id TEXT PRIMARY KEY", "hub_version TEXT NOT NULL", "git_sha TEXT NOT NULL", "deployed_at INTEGER NOT NULL", "bundle_bytes INTEGER NOT NULL DEFAULT 0", "status TEXT NOT NULL DEFAULT 'live'", "note TEXT", "created_at INTEGER NOT NULL"]) {
+			expect(SQL33).toContain(col);
+		}
+		expect(SQL33).toContain("idx_hub_deploys_deployed ON hub_deploys(deployed_at DESC)");
+		expect(SQL33).toContain("idx_hub_deploys_version_sha ON hub_deploys(hub_version, git_sha)");
+		expect(SQL33).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0033_hub_deploys.sql'",
+		);
+	});
+
+	it("seeds exactly one row: the verified v43 deploy (merge 7205f487, 645,813 B)", () => {
+		expect(SQL33.match(/INSERT OR IGNORE INTO hub_deploys /g)).toHaveLength(1);
+		expect(SQL33).toContain("'dep-43-1796751300000', '43', '7205f4874f1890048a945a970b628fcedbc4f812', 1796751300000, 645813, 'live'");
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL33.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});

@@ -19,6 +19,9 @@ Flow (secrets NEVER printed):
      (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are DELETED here — D1
      migration 2026-11-21 removed Supabase; the stale secrets are
      removed via the Secrets API on every deploy, 404 = already gone.)
+     4c. Hub v44 (H2-7): record the deploy in the hub_deploys D1 table
+     via POST /api/admin/deploys/record (x-internal-secret) — best
+     effort, never blocks the deploy.
      NOTE (M-4): the spec said `wrangler secret put` for HUB_SIGN_SECRET,
      but wrangler has no non-interactive auth in this environment
      (whoami prompts for OAuth), so the secret is set through the same
@@ -32,6 +35,7 @@ Usage: python3 deploy_omnijarvis_hub.py
 """
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -315,6 +319,37 @@ def check_server_tip_identical(checker=TIP_CHECKER):
     return r.returncode == 0
 
 
+def get_server_tip(checker=TIP_CHECKER):
+    """Hub v44 (H2-7): the main-tip SHA for the deploy record. Re-runs
+    the checker with output captured and parses its `tip: <sha>` line.
+    Returns "" on any failure — the caller warns and skips the record
+    (never blocks the deploy)."""
+    try:
+        r = subprocess.run([sys.executable, checker], capture_output=True, text=True, timeout=180)
+        for line in (r.stdout or "").splitlines():
+            if line.startswith("tip:"):
+                sha = line.split(":", 1)[1].strip()
+                if len(sha) == 40 and all(c in "0123456789abcdef" for c in sha):
+                    return sha
+    except Exception:
+        pass
+    return ""
+
+
+def hub_version():
+    """Hub v44 (H2-7): the hub VERSION const from src/hub.ts (the same
+    value /health reports). Returns "" if it cannot be parsed."""
+    try:
+        with open(os.path.join(SERVER_DIR, "src", "hub.ts"), encoding="utf-8") as fh:
+            for line in fh:
+                m = re.search(r'const VERSION = "(\d+)"', line)
+                if m:
+                    return m.group(1)
+    except Exception:
+        pass
+    return ""
+
+
 def main():
     # 0. M4 deploy precondition (Phase B plan §5): the local server tree
     # must be IDENTICAL to the GitHub main tip BEFORE any deploy step
@@ -448,6 +483,41 @@ def main():
                 print(f"Stale secret {name}: delete FAILED: {msg[:200]}")
                 return 1
     print("NOTE: Supabase fully removed (D1 migration 2026-11-21) — pairing init verifies against D1 licences now.")
+
+    # 4c. Hub v44 (H2-7): record this deploy in the hub_deploys D1
+    # table (migration 0033) via POST /api/admin/deploys/record
+    # (x-internal-secret). Best-effort: the Worker is already live by
+    # now, so a record failure only prints a WARNING and never blocks
+    # the deploy. The record is idempotent on (hub_version, git_sha) —
+    # a re-run deploy returns duplicate:true instead of a second row.
+    try:
+        _ver = hub_version()
+        _sha = get_server_tip()
+        if not _ver or not _sha:
+            print(f"WARNING: deploy record skipped — hub version={_ver or '?'} git sha={_sha[:8] if _sha else '?'} (history will miss this deploy)")
+        else:
+            _req = urllib.request.Request(
+                "https://omnijarvis-hub.rajraj3kk.workers.dev/api/admin/deploys/record",
+                data=json.dumps(
+                    {
+                        "hub_version": _ver,
+                        "git_sha": _sha,
+                        "bundle_bytes": len(script_bytes),
+                        "status": "live",
+                    }
+                ).encode(),
+                method="POST",
+            )
+            _req.add_header("Content-Type", "application/json")
+            _req.add_header("x-internal-secret", sec["INTERNAL_SECRET"])
+            with urllib.request.urlopen(_req, timeout=30) as _resp:
+                _body = json.loads(_resp.read().decode() or "{}")
+            if _body.get("ok"):
+                print(f"Deploy recorded: hub v{_ver} ({_sha[:8]})" + (" (duplicate — already recorded)" if _body.get("duplicate") else ""))
+            else:
+                print(f"WARNING: deploy record rejected ({_body.get('error', 'unknown')}) — history will miss this deploy")
+    except Exception as e:
+        print(f"WARNING: deploy record failed ({type(e).__name__}) — history will miss this deploy; the Worker itself is live")
 
     # 5. Workers subdomain + final URL.
     sub = cf_request("GET", f"/accounts/{CF_ACCOUNT_ID}/workers/subdomain")

@@ -108,6 +108,29 @@ function pageShell(title: string, body: string): string {
   return siteShell(title, body, { active: "licence", narrow: true });
 }
 
+// Hub v44 (H2-5): in-page confirm modal — the Jarvis WebView silently
+// denies native JS dialogs, so the two guarded licence actions
+// (release-device, licence-admin revoke) use this instead.
+// Same pattern as admin.ts (PR #41): askConfirm(title,
+// body) resolves true (confirmed) / false (cancelled).
+function confirmModalHtml(): string {
+  return `<div id="confirmModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100;align-items:center;justify-content:center;padding:16px">
+<div style="background:#fff;color:#111;border-radius:12px;max-width:480px;width:100%;padding:20px;box-shadow:0 8px 32px rgba(0,0,0,.3)">
+<h3 id="confirmTitle" style="margin:0 0 8px"></h3>
+<p id="confirmBody" style="margin:0 0 12px"></p>
+<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+<button id="confirmCancel" class="secondary" type="button">Cancel</button>
+<button id="confirmOk" type="button">Confirm</button>
+</div></div></div>`;
+}
+
+function askConfirmScript(): string {
+  return `let __confirmResolve=null;
+function askConfirm(title,body){return new Promise((resolve)=>{$("confirmTitle").textContent=title;$("confirmBody").textContent=body;$("confirmModal").style.display="flex";__confirmResolve=(ok)=>{$("confirmModal").style.display="none";resolve(!!ok);};});}
+$("confirmOk").onclick=()=>{if(__confirmResolve)__confirmResolve(true);};
+$("confirmCancel").onclick=()=>{if(__confirmResolve)__confirmResolve(false);};`;
+}
+
 function codeFormScript(purpose: "signup" | "login"): string {
   return `<script>
 const $=id=>document.getElementById(id);
@@ -184,17 +207,19 @@ ${licBlock}
 <button id="out" class="secondary">Log out</button>
 <div id="keyBox"></div>
 <div id="msg" class="msg"></div>
+${confirmModalHtml()}
 <h2>How to use it</h2>
 <p>Paste the key in the OmniJarvis app when it asks for a licence, then pair your device. The key binds to the first device that verifies it — releasing frees it for another device.</p>
 <script>
 const $=id=>document.getElementById(id);
 async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});return {status:r.status,body:await r.json().catch(()=>({}))};}
 function show(msg,ok){const m=$("msg");m.style.display="block";m.className="msg "+(ok?"ok":"err");m.textContent=msg;}
+${askConfirmScript()}
 $("gen").onclick=async()=>{const r=await post("/api/licence-web/generate");
 if(r.status===200){if(r.body.licence&&r.body.licence.key){$("keyBox").innerHTML="<p>Your licence key (shown ONCE — copy it now):</p><p class='key'><code>"+r.body.licence.key+"</code></p>";show("Licence issued — copy the key above now. It will be masked on your next visit.",true);}
 else show("You already have a licence — it is shown above (masked).",true);}
 else show("Error: "+(r.body.error||r.status),false);};
-$("rel").onclick=async()=>{if(!confirm("Release the bound device? The licence stays yours and can bind again."))return;const r=await post("/api/licence-web/release");show(r.status===200?"Device released.":("Error: "+(r.body.error||r.status)),r.status===200);if(r.status===200)setTimeout(()=>location.reload(),800);};
+$("rel").onclick=async()=>{if(!(await askConfirm("Release device?","Release the bound device? The licence stays yours and can bind again.")))return;const r=await post("/api/licence-web/release");show(r.status===200?"Device released.":("Error: "+(r.body.error||r.status)),r.status===200);if(r.status===200)setTimeout(()=>location.reload(),800);};
 $("out").onclick=async()=>{await post("/api/licence-web/logout");location.href="/licence/login";};
 </script>`,
   );
@@ -209,14 +234,16 @@ export function licenceAdminPage(): string {
 <button id="load">Load licences</button>
 <div id="list"></div>
 <div id="msg" class="msg"></div>
+${confirmModalHtml()}
 <script>
 const $=id=>document.getElementById(id);
 function show(msg,ok){const m=$("msg");m.style.display="block";m.className="msg "+(ok?"ok":"err");m.textContent=msg;}
+${askConfirmScript()}
 $("load").onclick=async()=>{const t=$("token").value.trim();if(!t)return show("Token chahiye.",false);
 const r=await fetch("/api/licence-web/admin/licences",{headers:{"x-admin-token":t}});
 const b=await r.json().catch(()=>({}));if(r.status!==200)return show("Error: "+(b.error||r.status),false);
 $("list").innerHTML=b.licences.map(l=>"<p><code>"+l.key+"</code> — "+l.user_id+" — "+l.status+" — device "+(l.device_id||"—")+" <button data-k='"+l.key+"' class='rev'>Revoke</button></p>").join("")||"<p>No licences.</p>";
-document.querySelectorAll(".rev").forEach(btn=>btn.onclick=async()=>{if(!confirm("Revoke "+btn.dataset.k+"? The user can never generate again."))return;
+document.querySelectorAll(".rev").forEach(btn=>btn.onclick=async()=>{if(!(await askConfirm("Revoke licence?","Revoke "+btn.dataset.k+"? The user can never generate again.")))return;
 const rr=await fetch("/api/licence-web/admin/revoke",{method:"POST",headers:{"Content-Type":"application/json","x-admin-token":t},body:JSON.stringify({key:btn.dataset.k})});
 show(rr.status===200?"Revoked.":"Error: "+rr.status,rr.status===200);if(rr.status===200)$("load").click();});};
 </script>`,

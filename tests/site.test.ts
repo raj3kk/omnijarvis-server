@@ -107,7 +107,7 @@ describe("public site pages (site.ts)", () => {
   });
 
   it("admin pages kept their contracts after the redesign", () => {
-    // Hub v43: adminLoginPage() is deleted — /admin no longer shows any
+    // Hub v44: adminLoginPage() is deleted — /admin no longer shows any
     // admin login page (no-session 302s to /licence/login, non-owner
     // gets a generic 404). The dashboard keeps its contracts and gains
     // tabs + the Profile tab + the in-page confirm modal.
@@ -163,7 +163,7 @@ describe("download + landing read the releases registry (Slice 3)", () => {
     const html = downloadPage();
     expect(html).toContain("1.36.15");
     expect(html).toContain("17.14 MiB");
-    expect(html).toContain("The current hub version is v43.");
+    expect(html).toContain("The current hub version is v44.");
     expect(landingPage()).toContain("App v1.36.15 · 17.14 MiB");
   });
 });
