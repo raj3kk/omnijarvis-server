@@ -89,13 +89,14 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 50 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 52 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
  * history, background) and 2 follow-up skills (migration 0031:
  * browser-cookies, chat-export — the app executors landed in 1.36.8
- * and 1.36.10).
+ * and 1.36.10) and 2 P0 skills (migration 0036: weather-news,
+ * music-media — the app executors landed in 1.36.18).
  * Every manifest is a REAL Anthropic-normal-form v1 manifest: name,
  * description, version, trigger, steps (single follow-skill-instructions
  * pointer), allowed_tools, instructions (the playbook body), args (the
@@ -104,11 +105,18 @@ export function seedCreatedAt(index: number): number {
  * the WebView browser, the hub LLM router, on-device speech
  * recognition). Where Jarvis cannot do something (WhatsApp/SMS,
  * auto-purchase, live Places API), the instructions say so plainly.
+ * Exception: the two 0036 skills name their REAL planner action in
+ * steps (WEATHER_NEWS / MEDIA_CONTROL) instead of the
+ * follow-skill-instructions pointer — a playbook-only weather skill
+ * could not work (the model has no HTTP tool), so the manifest must
+ * name the deterministic executor. Their SKILL.md files cannot
+ * express object steps (frontmatter is strings/lists only), so
+ * C-T12 compares the file manifest with steps taken from here.
  *
- * Tier split: Free sees 15 (the daily drivers — email, scheduling,
+ * Tier split: Free sees 17 (the daily drivers — email, scheduling,
  * web research, reminders, morning briefing, FormMitra, health, tutor,
  * routines, trained memory, voice control, phone health, task control,
- * hub setup, chat export) and may install 1 of them; the other 35 are Pro, i.e.
+ * hub setup, chat export, weather-news, music-media) and may install 1 of them; the other 35 are Pro, i.e.
  * the library is the Pro selling point per the locked pricing.
  */
 export const STARTER_SKILLS: StarterSkill[] = [
@@ -2024,6 +2032,75 @@ export const STARTER_SKILLS: StarterSkill[] = [
 				},
 			},
 			required: ["format"],
+			},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-weather-news",
+		name: "weather-news",
+		description:
+			"Weather + the day's headlines for a city, no key needed. Use when the user asks \"mausam kaisa hai\" or \"aaj ki khabrein sunao\".",
+		category: "research",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "weather-news",
+			description:
+				"Weather + the day's headlines for a city, no key needed. Use when the user asks \"mausam kaisa hai\" or \"aaj ki khabrein sunao\".",
+			version: "1.0.0",
+			trigger: "weather-news",
+			steps: [{ action: "WEATHER_NEWS" }],
+			allowed_tools: ["WEATHER_NEWS"],
+			instructions:
+			"# Weather News\n\nUse this skill when the user asks about the weather or the day's headlines: \"Patna ka mausam batao\", \"aaj baarish hogi?\", \"aaj ki khabrein sunao\", or \"Delhi me kitni garmi hai\".\n\n## Steps\n\n1. Work out which city the user means. If he named one, use it; if he did not, use the saved city from the last weather request; if there is no saved city, ask once instead of guessing.\n2. Fetch the weather deterministically (Open-Meteo geocoding + forecast — no key, no account): current temperature and condition, today's high/low, and the next 3 days.\n3. Fetch the day's headlines (Google News RSS, India, Hindi) — best effort: if headlines fail, the weather still answers.\n4. Report in Hinglish: city + current temperature and condition first, then today, then the next 3 days, then the headlines with their sources.\n5. Save the city that worked, so the next request without a city reuses it.\n\n## Limits\n\n- Never invent a temperature, a condition, or a headline. A number comes from Open-Meteo or it is not stated; a headline comes from the RSS feed or it is not stated.\n- The city is a name, not a GPS fix — the phone has no location permission for this skill, and the skill never asks for one.\n- Headlines are best-effort. When the feed is down, say so and give the weather anyway.\n- Weather rides the 1.36.18 executor (WEATHER_NEWS action). Until that release lands, the skill says plainly when an action needs the new executor instead of pretending it worked.",
+			args: {
+				type: "object",
+				properties: {
+					city: {
+						type: "string",
+						description: "City name (blank = saved city, else ask)",
+					},
+				},
+				required: [],
+			},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-music-media",
+		name: "music-media",
+		description:
+			"Play, pause, skip and now-playing from the phone's own media apps + Spotify search. Use when the user says \"gaana bajao\" or \"abhi kya baj raha hai\".",
+		category: "device",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "music-media",
+			description:
+				"Play, pause, skip and now-playing from the phone's own media apps + Spotify search. Use when the user says \"gaana bajao\" or \"abhi kya baj raha hai\".",
+			version: "1.0.0",
+			trigger: "music-media",
+			steps: [{ action: "MEDIA_CONTROL" }],
+			allowed_tools: ["MEDIA_CONTROL"],
+			instructions:
+			"# Music Media\n\nUse this skill when the user asks about music or media on the phone: \"gaana bajao\", \"music roko\", \"agla gaana\", \"abhi kya baj raha hai\", or \"Spotify par Arijit bajao\".\n\n## Steps\n\n1. For play / pause / next / previous, use the phone's own media session (MediaSession) — the app that is already playing. No account, no permission.\n2. For \"kya baj raha hai\", read the active media session's title, artist, and playing state and report it.\n3. For \"PLAY: <query>\", ask the phone's music apps to play the search (the user's own music app handles it). If no music app handles it, say so plainly.\n4. For \"SPOTIFY: <query>\", open the Spotify app's search. If Spotify is not installed, say so plainly and offer the phone's own player instead.\n5. If nothing is playing and the user asks for transport (pause/next), say so instead of pretending.\n\n## Limits\n\n- No Spotify account is connected in this release — the skill opens the Spotify app, it does not log into Spotify. A Spotify Web API connector is not built.\n- No account, no key, no new permission. Media control never uses Accessibility.\n- Music rides the 1.36.18 executor (MEDIA_CONTROL action, MediaSession first, Accessibility media keys as fallback). Until that release lands, the skill says plainly when an action needs the new executor instead of pretending it worked.",
+			args: {
+				type: "object",
+				properties: {
+					action: {
+						type: "string",
+						enum: ["play", "pause", "toggle", "next", "previous", "what-is-playing", "play-query", "spotify-search"],
+						description: "Media transport or query",
+					},
+					query: {
+						type: "string",
+						description: "Song, artist, or search text for play-query / spotify-search",
+					},
+				},
+				required: ["action"],
 			},
 			gate: "none",
 			origin: "catalog",

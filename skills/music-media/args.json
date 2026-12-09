@@ -1,0 +1,1 @@
+{"properties":{"action":{"description":"Media transport or query","enum":["play","pause","toggle","next","previous","what-is-playing","play-query","spotify-search"],"type":"string"},"query":{"description":"Song, artist, or search text for play-query / spotify-search","type":"string"}},"required":["action"],"type":"object"}

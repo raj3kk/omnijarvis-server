@@ -1032,7 +1032,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 		expect(freeRes.status).toBe(200);
 		const freeBody = (await freeRes.json()) as Record<string, unknown>;
 		expect(freeBody.plan_tier).toBe("free");
-		expect(freeBody.count).toBe(15);
+		expect(freeBody.count).toBe(17);
 		const freeSkills = freeBody.skills as Array<Record<string, unknown>>;
 		expect(freeSkills.map((s) => s.id)).toEqual([
 			"cat-email-management",
@@ -1050,6 +1050,9 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 			"cat-task-control",
 			"cat-hub-setup",
 			"cat-chat-export",
+			// 1.36.18 (P0): N1 weather-news + N2 music-media, both free.
+			"cat-weather-news",
+			"cat-music-media",
 		]);
 		expect(freeSkills.every((s) => s.installed === false)).toBe(true);
 		expect(typeof (freeSkills[0].manifest as Record<string, unknown>).name).toBe("string");
@@ -1061,7 +1064,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 			env,
 		);
 		const proBody = (await proRes.json()) as Record<string, unknown>;
-		expect(proBody.count).toBe(50);
+		expect(proBody.count).toBe(52);
 	});
 
 	it("C-R1 auth — no secret -> 401; unknown tenant -> 404; missing tenant_id -> 400", async () => {
