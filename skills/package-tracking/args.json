@@ -1,0 +1,1 @@
+{"properties":{"action":{"description":"Track one AWB, or list stored parcels","enum":["track","list"],"type":"string"},"awb":{"description":"Tracking / AWB number for action=track","type":"string"}},"required":[],"type":"object"}

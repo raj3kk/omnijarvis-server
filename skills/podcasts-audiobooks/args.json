@@ -1,0 +1,1 @@
+{"properties":{"action":{"description":"Media transport or query","enum":["play","pause","resume","next","previous","what-is-playing","play-show"],"type":"string"},"query":{"description":"Podcast / audiobook show name for play-show","type":"string"}},"required":["action"],"type":"object"}
