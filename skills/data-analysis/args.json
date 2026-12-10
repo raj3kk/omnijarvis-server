@@ -1,0 +1,1 @@
+{"properties":{"file":{"description":"CSV file path (e.g. /sdcard/Download/sales.csv) or filename (searched in Download + Documents)","type":"string"},"question":{"description":"The user's question about the sheet (e.g. total sales kitni hai)","type":"string"}},"required":[],"type":"object"}

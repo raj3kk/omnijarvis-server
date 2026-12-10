@@ -89,7 +89,7 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 56 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 59 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
@@ -101,6 +101,9 @@ export function seedCreatedAt(index: number): number {
  * smart-home — the app executors land in 1.42.0; saved-routines is
  * upgraded to 1.1.0 in the same migration and now names its real
  * ROUTINE executor instead of the follow-skill-instructions pointer).
+ * music-media — the app executors landed in 1.36.18) and 3 P2 skills
+ * (migration 0039: expense-tracker, data-analysis,
+ * contacts-relationships — the app executors land in 1.48.0).
  * Every manifest is a REAL Anthropic-normal-form v1 manifest: name,
  * description, version, trigger, steps (single follow-skill-instructions
  * pointer), allowed_tools, instructions (the playbook body), args (the
@@ -109,19 +112,22 @@ export function seedCreatedAt(index: number): number {
  * the WebView browser, the hub LLM router, on-device speech
  * recognition). Where Jarvis cannot do something (WhatsApp/SMS,
  * auto-purchase, live Places API), the instructions say so plainly.
- * Exception: the two 0036 skills name their REAL planner action in
- * steps (WEATHER_NEWS / MEDIA_CONTROL) instead of the
+ * Exception: the two 0036 skills and the three 0039 skills name
+ * their REAL planner action in steps (WEATHER_NEWS / MEDIA_CONTROL /
+ * EXPENSE_TRACKER / ANALYSE_DATA / CONTACTS) instead of the
  * follow-skill-instructions pointer — a playbook-only weather skill
  * could not work (the model has no HTTP tool), so the manifest must
  * name the deterministic executor. Their SKILL.md files cannot
  * express object steps (frontmatter is strings/lists only), so
- * C-T12 compares the file manifest with steps taken from here.
+ * C-T12 / C-T14 compare the file manifest with steps taken from here.
  *
- * Tier split: Free sees 17 (the daily drivers — email, scheduling,
+ * Tier split: Free sees 22 (the daily drivers — email, scheduling,
  * web research, reminders, morning briefing, FormMitra, health, tutor,
  * routines, trained memory, voice control, phone health, task control,
  * hub setup, chat export, weather-news, music-media, navigation,
  * translation) and may install 1 of them; the other 37 are Pro, i.e.
+ * hub setup, chat export, weather-news, music-media, expense-tracker,
+ * data-analysis, contacts-relationships) and may install 1 of them; the other 35 are Pro, i.e.
  * the library is the Pro selling point per the locked pricing.
  */
 export const STARTER_SKILLS: StarterSkill[] = [
@@ -2258,6 +2264,115 @@ export const STARTER_SKILLS: StarterSkill[] = [
 				required: ["entity", "service"],
 			},
 			gate: "approval",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-expense-tracker",
+		name: "expense-tracker",
+		description:
+			"Kharcha hisaab — bank SMS + manual log se monthly totals and category split. Use when the user asks \"is mahine kitna kharcha hua\" or \"Rs 500 sabzi note kar lo\".",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "expense-tracker",
+			description:
+				"Kharcha hisaab — bank SMS + manual log se monthly totals and category split. Use when the user asks \"is mahine kitna kharcha hua\" or \"Rs 500 sabzi note kar lo\".",
+			version: "1.0.0",
+			trigger: "expense-tracker",
+			steps: [{ action: "EXPENSE_TRACKER" }],
+			allowed_tools: ["EXPENSE_TRACKER"],
+			instructions:
+			"# Expense Tracker\n\nUse this skill when the user asks about his spending: \"is mahine kitna kharcha hua\", \"aaj kitna kharcha hua\", \"category-wise batao\", \"kis cheez par sabse zyada kharcha hua\", or \"Rs 500 sabzi note kar lo\".\n\n## Steps\n\n1. Work out what the user wants: a total for a period (today / this week / this month — default this month), a category split, or a manual log entry (an amount + words, e.g. \"Rs 500 sabzi note kar lo\").\n2. For a total or a split, read the bank SMS debits on the device (same parser as UPI Helper — credit messages are never counted) and merge them with the manual voice log for the same period. Categorise each debit from its SMS text (food, groceries, shopping, travel, bills, health, entertainment, other).\n3. Report in Hinglish: the total first, then the number of entries and the biggest spend, then the top categories (for a category question, the full split). When nothing is found — no SMS and no manual entries — say so plainly instead of inventing a total.\n4. For a manual log, save the amount + category + note as a local note on the phone and confirm it with the month's manual total. A log entry is only a note — it never touches a bank or a UPI app.\n5. If SMS permission is missing, ask for it once (the UPI Helper path) and stop — never guess from memory.\n\n## Limits\n\n- Read-only insights: Jarvis never moves money, never pays, never enters a PIN. A payment request is a UPI Helper job, not this skill.\n- Never invent a total, a category, or a merchant. A number comes from an SMS or a logged entry, or it is not stated.\n- SMS bodies are never logged, never leave the phone — only totals and counts are spoken.\n- Expense tracking rides the 1.48.0 executor (EXPENSE_TRACKER action). Until that release lands, the skill says plainly when an action needs the new executor instead of pretending it worked.",
+			args: {
+				  "properties": {
+				    "period": {
+				      "description": "Period for a total or split: today, week, or month (blank = this month)",
+				      "enum": [
+				        "today",
+				        "week",
+				        "month"
+				      ],
+				      "type": "string"
+				    },
+				    "query": {
+				      "description": "The user's words: a period, a category question, or a manual log (amount + note)",
+				      "type": "string"
+				    }
+				  },
+				  "required": [],
+				  "type": "object"
+				},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-data-analysis",
+		name: "data-analysis",
+		description:
+			"Analyse a CSV/spreadsheet on the phone — totals, averages, trend, top rows. Use when the user asks \"sales.csv analyse karo\" or \"is sheet ka total kitna hai\".",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "data-analysis",
+			description:
+				"Analyse a CSV/spreadsheet on the phone — totals, averages, trend, top rows. Use when the user asks \"sales.csv analyse karo\" or \"is sheet ka total kitna hai\".",
+			version: "1.0.0",
+			trigger: "data-analysis",
+			steps: [{ action: "ANALYSE_DATA" }],
+			allowed_tools: ["ANALYSE_DATA"],
+			instructions:
+			"# Data Analysis\n\nUse this skill when the user asks about a spreadsheet or CSV file on the phone: \"sales.csv analyse karo\", \"is sheet ka total kitna hai\", \"amount ka trend kya hai\", or \"sabse bada expense kaun sa hai\".\n\n## Steps\n\n1. Work out which file the user means: a full path (e.g. \"/sdcard/Download/sales.csv\") or a filename (searched in Download + Documents). If neither is named, ask once instead of guessing.\n2. Read the file on the device (same Shizuku file path as Files on Device) and analyse it deterministically: row count, each numeric column's total / average / min / max, the trend of the leading column (first half vs second half), and the top rows by that column.\n3. If the user's question names a column, lead with that column's numbers. Report in Hinglish, with the file name and how many rows were seen — a file bigger than the 256 KB read cap is reported as partial, never as whole.\n4. If the file is not a CSV/TSV, or has no numeric column, say so plainly instead of inventing numbers.\n\n## Limits\n\n- No Python runs on the phone — the analysis is a deterministic on-device summary, not code execution. Every number comes from the parsed cells.\n- Charts as images are not supported in this release — the answer is text. If the user asks for a chart, say so plainly.\n- Only CSV/TSV/text files. A file the user cannot read with Files on Device cannot be analysed either.\n- Data analysis rides the 1.48.0 executor (ANALYSE_DATA action). Until that release lands, the skill says plainly when an action needs the new executor instead of pretending it worked.",
+			args: {
+				  "properties": {
+				    "file": {
+				      "description": "CSV file path (e.g. /sdcard/Download/sales.csv) or filename (searched in Download + Documents)",
+				      "type": "string"
+				    },
+				    "question": {
+				      "description": "The user's question about the sheet (e.g. total sales kitni hai)",
+				      "type": "string"
+				    }
+				  },
+				  "required": [],
+				  "type": "object"
+				},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-contacts-relationships",
+		name: "contacts-relationships",
+		description:
+			"Contacts — naam se number, aane wale birthdays, per-contact notes. Use when the user asks \"Raj ka number do\" or \"agle mahine kiske birthday hain\".",
+		category: "communication",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "contacts-relationships",
+			description:
+				"Contacts — naam se number, aane wale birthdays, per-contact notes. Use when the user asks \"Raj ka number do\" or \"agle mahine kiske birthday hain\".",
+			version: "1.0.0",
+			trigger: "contacts-relationships",
+			steps: [{ action: "CONTACTS" }],
+			allowed_tools: ["CONTACTS"],
+			instructions:
+			"# Contacts Relationships\n\nUse this skill when the user asks about his people: \"Raj ka number do\", \"agle mahine kiske birthday hain\", \"Raj ka birthday kab hai\", \"Raj ke liye note: FormMitra, SCI window closed\", or \"Raj ka note dikhao\".\n\n## Steps\n\n1. Work out what the user wants: a number lookup, upcoming birthdays (default: next 30 days, or a week, or today), one person's birthday, or a per-contact note (save / read).\n2. For a lookup, read the number from the device contacts and report it. A lookup never dials — calling is the separate Calls action, with confirmation.\n3. For birthdays, read the birthday events saved on the contacts. Report who has a birthday and when (\"aaj\", \"kal\", \"11 din me\"). When no contact has a birthday saved, say so plainly — never invent a date.\n4. For a note, save it as a local note on the phone (\"NOTE:<name>:<text>\") or read back the saved note for that person. A note never leaves the phone.\n5. If Contacts permission is missing, say so and point to Settings — never guess a number or a date from memory.\n\n## Limits\n\n- Read-only, except the local note store. No message, no call, no edit to any contact is ever made by this skill.\n- \"Call X on his birthday\" is not an auto-dial: a birthday is a reminder the user acts on; dialling without confirmation is never done. A routine can carry it with its run-time confirmation.\n- A contact the phone does not have is \"nahi mila\" — never a guessed number.\n- Contacts rides the 1.48.0 executor (CONTACTS action). Until that release lands, the skill says plainly when an action needs the new executor instead of pretending it worked.",
+			args: {
+				  "properties": {
+				    "query": {
+				      "description": "The user's words: a name to look up, a birthday question, or NOTE:<name>:<text> to save a note",
+				      "type": "string"
+				    }
+				  },
+				  "required": [],
+				  "type": "object"
+				},
+			gate: "none",
 			origin: "catalog",
 		} as SkillManifest,
 	},
