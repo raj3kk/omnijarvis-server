@@ -1,0 +1,1 @@
+{"properties":{"query":{"description":"The user's words: a name to look up, a birthday question, or NOTE:<name>:<text> to save a note","type":"string"}},"required":[],"type":"object"}

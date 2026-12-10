@@ -1,0 +1,1 @@
+{"properties":{"period":{"description":"Period for a total or split: today, week, or month (blank = this month)","enum":["today","week","month"],"type":"string"},"query":{"description":"The user's words: a period, a category question, or a manual log (amount + note)","type":"string"}},"required":[],"type":"object"}
