@@ -1,0 +1,1 @@
+{"properties":{"audio_ref":{"description":"Reference to the user-provided audio","type":"string"},"language":{"default":"hi-IN","type":"string"},"speakers":{"default":true,"type":"boolean"}},"required":["audio_ref"],"type":"object"}

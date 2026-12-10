@@ -1,0 +1,1 @@
+{"properties":{"budget":{"type":"string"},"destination":{"type":"string"},"end_date":{"description":"Trip end, YYYY-MM-DD","type":"string"},"interests":{"items":{"type":"string"},"type":"array"},"start_date":{"description":"Trip start, YYYY-MM-DD","type":"string"},"travelers":{"default":1,"type":"integer"}},"required":["destination"],"type":"object"}

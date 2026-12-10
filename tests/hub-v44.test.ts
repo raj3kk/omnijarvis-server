@@ -18,6 +18,7 @@ import { handleRequest, type Env } from "../src/hub";
 import { OWNER_ADMIN_EMAIL } from "../src/admin";
 import { newSessionToken } from "../src/licence-web";
 import {
+  bumpPatchVersion,
   getAdminCatalogSkill,
   seedCatalogSkills,
   updateCatalogSkill,
@@ -291,20 +292,30 @@ describe("H2-5 licence-web.ts has no JS dialogs", () => {
 });
 
 // ---------------------------------------------------------------- S3-3: skill version auto-bump
+// NOTE (hub v52): the expectations below are version-RELATIVE — they read
+// the seeded version first and expect bumpPatchVersion of it. The seed
+// version moves on catalogue edits (email is 1.0.1 since the v52
+// trigger-only pass); pinning "1.0.0" here would break on every such
+// edit, as it did when the v52 pass landed.
 describe("S3-3 updateCatalogSkill auto-bumps the manifest version", () => {
-  it("manifest edit, same version + changed content -> 1.0.0 becomes 1.0.1", async () => {
+  it("manifest edit, same version + changed content -> patch bumped", async () => {
     const db = new FakeD1();
     await seedCatalogSkills(db);
+    const before = await getAdminCatalogSkill(db, "cat-email-management");
+    const storedVersion = before?.manifest.version ?? "1.0.0";
     const res = await updateCatalogSkill(db, {
       skillId: "cat-email-management",
-      manifest: adminManifest({ description: "changed description" }),
+      manifest: adminManifest({
+        version: storedVersion,
+        description: "changed description",
+      }),
     });
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error("unreachable");
-    expect(res.version).toBe("1.0.1");
+    expect(res.version).toBe(bumpPatchVersion(storedVersion));
     expect(res.version_bumped).toBe(true);
     const stored = await getAdminCatalogSkill(db, "cat-email-management");
-    expect(stored?.manifest.version).toBe("1.0.1");
+    expect(stored?.manifest.version).toBe(bumpPatchVersion(storedVersion));
   });
 
   it("admin types a newer version -> kept, not re-bumped", async () => {
@@ -338,10 +349,12 @@ describe("S3-3 updateCatalogSkill auto-bumps the manifest version", () => {
   it("name-only edit bumps the stored manifest version too", async () => {
     const db = new FakeD1();
     await seedCatalogSkills(db);
+    const before = await getAdminCatalogSkill(db, "cat-email-management");
+    const storedVersion = before?.manifest.version ?? "1.0.0";
     const res = await updateCatalogSkill(db, { skillId: "cat-email-management", description: "new words" });
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error("unreachable");
-    expect(res.version).toBe("1.0.1");
+    expect(res.version).toBe(bumpPatchVersion(storedVersion));
     expect(res.version_bumped).toBe(true);
     expect(res.changed).toContain("manifest");
   });
@@ -354,7 +367,7 @@ describe("S3-3 updateCatalogSkill auto-bumps the manifest version", () => {
     const res = await updateCatalogSkill(db, { skillId: "cat-email-management", manifest: stored.manifest });
     expect(res.ok).toBe(true);
     if (!res.ok) throw new Error("unreachable");
-    expect(res.version).toBe("1.0.0");
+    expect(res.version).toBe(stored.manifest.version);
     expect(res.version_bumped).toBe(false);
   });
 
@@ -374,10 +387,12 @@ describe("S3-3 updateCatalogSkill auto-bumps the manifest version", () => {
   it("HTTP edit route returns version + version_bumped and audits them", async () => {
     const db = new FakeD1();
     await seedCatalogSkills(db);
+    const before = await getAdminCatalogSkill(db, "cat-email-management");
+    const bumped = bumpPatchVersion(before?.manifest.version ?? "1.0.0");
     const cookie = await ownerCookie(db);
     const res = await callHub(db, "POST", "/api/admin/skills/catalog/cat-email-management", { description: "via http" }, { cookie });
     expect(res.status).toBe(200);
-    expect(res.body.version).toBe("1.0.1");
+    expect(res.body.version).toBe(bumped);
     expect(res.body.version_bumped).toBe(true);
     const rows = await db
       .prepare("SELECT detail FROM admin_audit WHERE action = ?")
@@ -385,7 +400,7 @@ describe("S3-3 updateCatalogSkill auto-bumps the manifest version", () => {
       .all<Record<string, unknown>>();
     expect(rows.results?.length).toBe(1);
     const detail = JSON.parse(String(rows.results?.[0].detail ?? "{}")) as Record<string, unknown>;
-    expect(detail.version).toBe("1.0.1");
+    expect(detail.version).toBe(bumped);
     expect(detail.version_bumped).toBe(true);
   });
 });
@@ -404,6 +419,6 @@ describe("H2-7 admin UI + VERSION 44", () => {
     const db = new FakeD1();
     const res = await callHub(db, "GET", "/health");
     expect(res.status).toBe(200);
-    expect(res.body.version).toBe("51");
+    expect(res.body.version).toBe("52");
   });
 });

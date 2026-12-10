@@ -1,0 +1,1 @@
+{"properties":{"kind":{"enum":["restaurant","cafe","shop","park","attraction","service"],"type":"string"},"location":{"description":"Area or city","type":"string"},"query":{"type":"string"}},"required":["query"],"type":"object"}

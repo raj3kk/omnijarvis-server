@@ -1,0 +1,1 @@
+{"properties":{"action":{"enum":["draft","send"],"type":"string"},"recipient":{"type":"string"},"text":{"type":"string"}},"required":["action","text"],"type":"object"}

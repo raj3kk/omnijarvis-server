@@ -1,5 +1,5 @@
 /**
- * Skills catalog tests (GAP-FILL: skills library) — C-T1–C-T15.
+ * Skills catalog tests (GAP-FILL: skills library) — C-T1–C-T16.
  *
  * C-T1 every starter manifest validates (frozen schema) + carries
  * args + gate + origin catalog · C-T2 seed + tier-filtered list
@@ -35,22 +35,30 @@
  * package-tracking + N12 podcasts-audiobooks) + the SKILL.md files
  * match their manifests (steps excepted — see the test).
  * Sequencing: hub v50 (migration 0039) merged first; indices
- * 59..60, counts 59 -> 61 (Free 22 -> 24).
+ * 59..60, counts 59 -> 61 (Free 22 -> 24) · C-T16
+ * migration 0041 UPDATEs (hub v52 superpowers writing-skills):
+ * the 12 x 0018 skills get trigger-only descriptions + 1.0.1 +
+ * attached SKILL.md/args.json playbooks; the UPDATEs carry the
+ * current STARTER_SKILLS manifests exactly.
  *
  * The handlers are tested directly (FakeD1, no hub.ts) — the hub
  * routes are the pages coordinator's piece (see BUILD_NOTES.md).
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	CATALOG_SEED_EPOCH,
 	STARTER_SKILLS,
 	catalogTierRank,
 	countInstalledCatalogSkills,
+	getCatalogSkill,
+	insertCatalogSkill,
 	installCatalogSkill,
 	listCatalogSkills,
+	parseCatalogManifest,
 	seedCatalogSkills,
 	seedCreatedAt,
+	updateCatalogSkill,
 	validateStarterSkills,
 } from "../src/skills-catalog";
 import { parseAnthropicSkillMd } from "../src/skills";
@@ -438,21 +446,19 @@ describe("C-T6 migration 0018 SQL matches STARTER_SKILLS exactly", () => {
 		expect(code).not.toMatch(/DELETE\s+FROM/i);
 	});
 
-	it("the 12 SQL seed rows equal STARTER_SKILLS[0..11] field for field", () => {
+	it("the 12 SQL seed rows are the 0018 ids (contents superseded by 0041)", () => {
 		const rows = parseSqlRows();
 		expect(rows).toHaveLength(12);
 		expect(rows.map((r) => r.id)).toEqual(
 			STARTER_SKILLS.slice(0, 12).map((s) => s.id),
 		);
-		rows.forEach((row, i) => {
-			const s = STARTER_SKILLS[i];
-			expect(row.name).toBe(s.name);
-			expect(row.description).toBe(s.description);
-			expect(row.category).toBe(s.category);
-			expect(row.tier).toBe(s.tier);
-			expect(row.created_at).toBe(seedCreatedAt(i));
-			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
-		});
+		// Hub v52 (superpowers writing-skills): all 12 rows are
+		// superseded by the 0041 UPDATEs (trigger-only descriptions,
+		// 1.0.1, playbooks attached) — the 0018 rows still carry the
+		// 1.0.0 summary-led manifests, and C-T16 asserts the UPDATEs
+		// carry the current ones. No field-for-field comparison here:
+		// the seed SQL is frozen and the current manifests live in
+		// 0041 (same precedent as saved-routines in C-T8/C-T13).
 	});
 });
 
@@ -1447,5 +1453,199 @@ describe("C-T15 migration 0040 SQL matches STARTER_SKILLS[59..60] + SKILL.md fil
 				JSON.parse(JSON.stringify(STARTER_SKILLS[59 + i].manifest)),
 			);
 		}
+	});
+});
+describe("C-T16 migration 0041 (hub v52 superpowers writing-skills): 12 x 0018 UPDATEs + playbooks", () => {
+	const SQL41 = readFileSync(
+		new URL("../d1/migrations/0041_superpowers_hub52.sql", import.meta.url),
+		"utf8",
+	);
+	const V52 = STARTER_SKILLS.slice(0, 12);
+
+	function parseUpdates(): Array<{
+		id: string;
+		description: string;
+		manifest: Record<string, unknown>;
+	}> {
+		const rows: Array<{
+			id: string;
+			description: string;
+			manifest: Record<string, unknown>;
+		}> = [];
+		const re =
+			/^UPDATE skill_catalog SET description = '((?:[^']|'')*)', manifest = '((?:[^']|'')*)' WHERE id = '(cat-[a-z0-9-]+)';$/;
+		const unesc = (s: string) => s.replaceAll("''", "'");
+		for (const line of SQL41.split("\n")) {
+			const m = re.exec(line);
+			if (!m) continue;
+			rows.push({
+				description: unesc(m[1]),
+				manifest: JSON.parse(unesc(m[2])) as Record<string, unknown>,
+				id: m[3],
+			});
+		}
+		return rows;
+	}
+
+	it("updates only rows (no CREATE TABLE / INSERT) + records itself", () => {
+		expect(SQL41).not.toContain("CREATE TABLE");
+		expect(SQL41).not.toMatch(/INSERT INTO skill_catalog /);
+		expect(SQL41.match(/^UPDATE skill_catalog SET/gm)).toHaveLength(12);
+		expect(SQL41).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0041_superpowers_hub52.sql'",
+		);
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM", () => {
+		const code = SQL41.replace(/--[^\n]*/g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+	});
+
+	it("the 12 UPDATEs carry the current STARTER_SKILLS[0..11] description + manifest", () => {
+		const rows = parseUpdates();
+		expect(rows).toHaveLength(12);
+		expect(rows.map((r) => r.id)).toEqual(V52.map((s) => s.id));
+		rows.forEach((row, i) => {
+			const s = V52[i];
+			expect(row.description).toBe(s.description);
+			expect(row.manifest).toEqual(
+				JSON.parse(JSON.stringify(s.manifest)),
+			);
+		});
+	});
+
+	it("every edited skill is version 1.0.1 (visible to installed users)", () => {
+		const rows = parseUpdates();
+		for (const row of rows) {
+			expect(row.manifest.version).toBe("1.0.1");
+		}
+		for (const s of V52) {
+			expect(s.manifest.version).toBe("1.0.1");
+		}
+	});
+
+	it("every edited description is trigger-only (Use when…, no summary lead)", () => {
+		for (const s of V52) {
+			const d = s.description;
+			// Trigger-only: the description starts with the trigger and
+			// no sentence precedes the first "Use when"/"Use after".
+			expect(d.startsWith("Use when") || d.startsWith("Use after")).toBe(
+				true,
+			);
+			// No workflow summary before the trigger: the text before
+			// "Use when"/"Use after" must be empty.
+			const before = d.split(/Use (?:when|after)/)[0];
+			expect(before).toBe("");
+			// The row description and the manifest description agree.
+			expect(s.manifest.description).toBe(d);
+		}
+	});
+
+	it("each 0041 SKILL.md + args.json equals its STARTER_SKILLS manifest", () => {
+		for (let i = 0; i < V52.length; i++) {
+			const name = V52[i].name;
+			const md = readFileSync(
+				new URL(`../skills/${name}/SKILL.md`, import.meta.url),
+				"utf8",
+			);
+			const parsed = parseAnthropicSkillMd(md);
+			expect(parsed.ok).toBe(true);
+			if (!parsed.ok) continue;
+			const parsedManifest = parsed.manifest as Record<string, unknown>;
+			const args = JSON.parse(
+				readFileSync(
+					new URL(`../skills/${name}/args.json`, import.meta.url),
+					"utf8",
+				),
+			) as Record<string, unknown>;
+			// category + tier are StarterSkill fields, not manifest fields:
+			// compare only the manifest keys (+ the sidecar args). The
+			// 0041 files carry version + trigger in frontmatter (the
+			// parser keeps unknown keys), so unlike C-T13 no key is
+			// excepted here — steps default to the
+			// follow-skill-instructions pointer, which is what the
+			// TS manifest has for all 12.
+			const manifestKeys = [
+				"format",
+				"name",
+				"description",
+				"version",
+				"trigger",
+				"steps",
+				"allowed_tools",
+				"instructions",
+				"gate",
+				"origin",
+			];
+			const fromFile: Record<string, unknown> = { args };
+			for (const k of manifestKeys) fromFile[k] = parsedManifest[k];
+			expect(fromFile).toEqual(
+				JSON.parse(JSON.stringify(V52[i].manifest)),
+			);
+		}
+	});
+
+	it("no catalogue skill is manifest-only anymore: all 61 have SKILL.md + args.json", () => {
+		for (const s of STARTER_SKILLS) {
+			expect(
+				existsSync(
+					new URL(`../skills/${s.name}/SKILL.md`, import.meta.url),
+				),
+			).toBe(true);
+			expect(
+				existsSync(
+					new URL(`../skills/${s.name}/args.json`, import.meta.url),
+				),
+			).toBe(true);
+		}
+	});
+
+	it("auto-bump verdict: admin edit fires it, the seed path never does", async () => {
+		// Hub v44 auto-bump, re-verified on a v52 skill (S3-3 covers
+		// the cases in hub-v44.test.ts; this pins the v52 behaviour
+		// and the seed-path gap that makes the explicit 1.0.1 in
+		// migration 0041 necessary).
+		const db = new FakeD1();
+		await seedTenant(db, { id: "t-pro", plan: "pro" });
+		await seedCatalogSkills(db);
+		const stored = await getCatalogSkill(db, "cat-email-management");
+		expect(stored).not.toBeNull();
+		expect(parseCatalogManifest(stored!)?.version).toBe("1.0.1");
+		// (a) Admin edit, same version + changed content -> bump fires.
+		const edited = {
+			...parseCatalogManifest(stored!)!,
+			description: "Use when the user asks about an email (edited).",
+		};
+		const res = await updateCatalogSkill(db, {
+			skillId: "cat-email-management",
+			manifest: edited,
+		});
+		expect(res.ok).toBe(true);
+		if (!res.ok) return;
+		expect(res.version).toBe("1.0.2");
+		expect(res.version_bumped).toBe(true);
+		// (b) Seed re-insert with a different manifest is a no-op
+		// (ON CONFLICT DO NOTHING): the seed path never bumps, so a
+		// catalogue edit shipped by migration must carry its version
+		// in the SQL — which is exactly what 0041 does (1.0.1).
+		await insertCatalogSkill(db, {
+			id: "cat-email-management",
+			name: "email-management",
+			description: "Seed-path description that must NOT land.",
+			manifest: JSON.stringify({
+				...parseCatalogManifest(stored!)!,
+				version: "9.9.9",
+			}),
+			category: "communication",
+			tier: "free",
+			created_at: seedCreatedAt(0),
+		});
+		const after = await getCatalogSkill(db, "cat-email-management");
+		expect(parseCatalogManifest(after!)?.version).toBe("1.0.2");
+		expect(after!.description).not.toBe(
+			"Seed-path description that must NOT land.",
+		);
 	});
 });

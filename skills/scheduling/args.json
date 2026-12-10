@@ -1,0 +1,1 @@
+{"properties":{"action":{"enum":["list","create","cancel"],"type":"string"},"attendees":{"items":{"type":"string"},"type":"array"},"description":{"type":"string"},"end":{"description":"End time, ISO 8601","type":"string"},"start":{"description":"Start time, ISO 8601","type":"string"},"title":{"type":"string"}},"required":["action"],"type":"object"}
