@@ -1292,3 +1292,34 @@ describe("D1 migration 0035 (1.36.17 current: registry row + every older release
 		expect(code.toLowerCase()).not.toContain("secret");
 	});
 });
+
+const SQL38 = readFileSync(
+	new URL("../d1/migrations/0038_hub_frames.sql", import.meta.url),
+	"utf8",
+);
+
+describe("D1 migration 0038 (hub v49: hub_frames table, no seed rows)", () => {
+	it("creates the hub_frames table with the frame columns + indexes", () => {
+		expect(SQL38).toContain("CREATE TABLE IF NOT EXISTS hub_frames (");
+		for (const col of ["id TEXT PRIMARY KEY", "tenant_id TEXT NOT NULL", "device_id TEXT NOT NULL DEFAULT ''", "task_id TEXT", "job_id TEXT", "url TEXT", "label TEXT", "content_type TEXT NOT NULL DEFAULT 'image/jpeg'", "image_b64 TEXT NOT NULL", "byte_size INTEGER NOT NULL", "created_at INTEGER NOT NULL"]) {
+			expect(SQL38).toContain(col);
+		}
+		expect(SQL38).toContain("idx_hub_frames_tenant_created ON hub_frames(tenant_id, created_at DESC)");
+		expect(SQL38).toContain("idx_hub_frames_task ON hub_frames(tenant_id, task_id)");
+		expect(SQL38).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0038_hub_frames.sql'",
+		);
+	});
+
+	it("seeds no rows: frames are user uploads, never seeded history", () => {
+		expect(SQL38).not.toMatch(/INSERT INTO hub_frames/i);
+	});
+
+	it("is non-destructive: no DROP TABLE / TRUNCATE / DELETE FROM, no secrets", () => {
+		const code = SQL38.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/TRUNCATE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+		expect(code.toLowerCase()).not.toContain("secret");
+	});
+});

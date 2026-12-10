@@ -61,6 +61,15 @@
  *   R2: GET /api/memory/list (pull: memories + approved patterns) and
  *   POST /api/admin/train (admin-only training); new memories push to
  *   the phone over WS (memory_push) with an FCM notice fallback.
+ * - /api/frames (hub v49, H2-1/Browser G8): screenshot evidence
+ *   upload + serve for hub-side vision. POST upload, GET list
+ *   (metadata only), GET /:id (with image bytes), DELETE /:id —
+ *   paired device + Ed25519 or x-internal-secret, tenant-scoped, D1
+ *   hub_frames (migration 0038, 100/tenant FIFO). Unauthenticated
+ *   is 404 not_found (no existence leak — deliberately stricter
+ *   than the /api/memory/* 401/403s, see the route comment).
+ *   POST /api/captcha/solve also accepts frame_id — the stored
+ *   frame feeds the vision chain instead of a second base64 upload.
  * - /api/billing/*: subscription + UPI flow (Phase 4, UPI-only — no
  *   gateway). subscribe/utr/renew/upgrade/downgrade: paired device or
  *   x-internal-secret; /admin/*: x-admin-token (LLM_ADMIN_TOKEN) OR
@@ -137,7 +146,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "48"; // 48: Skills P1 catalogue (migration 0037: navigation, image-generation, translation, smart-home; saved-routines 1.1.0; catalog 52 -> 56, Free 17 -> 19); 47: VERSION bump only (hub v47 label fix - tip a8351297 shipped with VERSION "46"); 46: /download + releases registry updated to 1.36.17 (migration 0035: 1.36.17 current, all others history; site fallback constants + What changed bullets + footer v46); 45: /download + releases registry updated to 1.36.16 (migration 0034: 1.36.16 current, all others history; site fallback constants + What changed bullets + footer v45); 44: POST /api/memory/delete (H2-2, tenant-scoped single-memory delete, D1 + Qdrant point delete) + hub_deploys table/history (H2-7, migration 0033, POST /api/admin/deploys/record + GET /api/admin/deploys + System-tab list + deploy-script record step) + licence-web.ts zero JS dialogs (H2-5, in-page modal like admin.ts) + skill version auto-bump on edit (S3-3/P3-5, updateCatalogSkill bumps the manifest patch version unless the admin typed a newer one; downgrade rejected); 43: admin panel hub v43 (owner-only gate: /admin no-session 302 /licence/login, non-owner 404 generic, panel APIs 404 not_found, adminLoginPage() deleted, Admin nav link owner-only; 10 lazy tabs + Profile tab GET /api/admin/profile; zero JS dialogs - in-page modal + toast; adminOverview parallelised; deploy script sets FIREBASE_SERVICE_ACCOUNT_JSON); 42: /download + releases registry updated to 1.36.15 (migration 0032: 1.36.15 current, all others history; site fallback constants + What changed bullets + footer v42); 41: Qdrant actually used for memory/search (mirror on every write path + POST /api/memory/search Qdrant-first with D1 fallback + POST /api/memory/backfill + Main Executor semantic recall top-5); 40: /download + releases registry updated to 1.36.10 (migration 0031: 1.36.10 current, all others history; site fallback constants + What changed bullets + footer v40) + catalog 48 -> 50 (cat-browser-cookies + cat-chat-export; cat-task-control manifest corrected — RESUME_TASK); 39: POST /api/google/native-code (native Google Sign-In, app 1.36.4 — Android Authorization API server auth code exchanged WITHOUT redirect_uri); 38: hub v38 admin/licence/buy fixes (R1 Cache-Control: no-store on every session-gated page + the /licence/dashboard 302, redirect-if-authed on /licence/login; R3 web buy flow POST /api/billing/web/subscribe + POST /api/billing/web/utr, pricing-page buy buttons with UPI link + UTR form); 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "49"; // 49: POST /api/frames + GET /api/frames + GET/DELETE /api/frames/:id (H2-1/Browser G8, migration 0038 hub_frames, tenant-scoped, unauth 404 not_found) + POST /api/captcha/solve accepts frame_id (stored frame feeds the vision chain) + footer/downloadPage v49; 48: Skills P1 catalogue (migration 0037: navigation, image-generation, translation, smart-home; saved-routines 1.1.0; catalog 52 -> 56, Free 17 -> 19); 47: VERSION bump only (hub v47 label fix - tip a8351297 shipped with VERSION "46"); 46: /download + releases registry updated to 1.36.17 (migration 0035: 1.36.17 current, all others history; site fallback constants + What changed bullets + footer v46); 45: /download + releases registry updated to 1.36.16 (migration 0034: 1.36.16 current, all others history; site fallback constants + What changed bullets + footer v45); 44: POST /api/memory/delete (H2-2, tenant-scoped single-memory delete, D1 + Qdrant point delete) + hub_deploys table/history (H2-7, migration 0033, POST /api/admin/deploys/record + GET /api/admin/deploys + System-tab list + deploy-script record step) + licence-web.ts zero JS dialogs (H2-5, in-page modal like admin.ts) + skill version auto-bump on edit (S3-3/P3-5, updateCatalogSkill bumps the manifest patch version unless the admin typed a newer one; downgrade rejected); 43: admin panel hub v43 (owner-only gate: /admin no-session 302 /licence/login, non-owner 404 generic, panel APIs 404 not_found, adminLoginPage() deleted, Admin nav link owner-only; 10 lazy tabs + Profile tab GET /api/admin/profile; zero JS dialogs - in-page modal + toast; adminOverview parallelised; deploy script sets FIREBASE_SERVICE_ACCOUNT_JSON); 42: /download + releases registry updated to 1.36.15 (migration 0032: 1.36.15 current, all others history; site fallback constants + What changed bullets + footer v42); 41: Qdrant actually used for memory/search (mirror on every write path + POST /api/memory/search Qdrant-first with D1 fallback + POST /api/memory/backfill + Main Executor semantic recall top-5); 40: /download + releases registry updated to 1.36.10 (migration 0031: 1.36.10 current, all others history; site fallback constants + What changed bullets + footer v40) + catalog 48 -> 50 (cat-browser-cookies + cat-chat-export; cat-task-control manifest corrected — RESUME_TASK); 39: POST /api/google/native-code (native Google Sign-In, app 1.36.4 — Android Authorization API server auth code exchanged WITHOUT redirect_uri); 38: hub v38 admin/licence/buy fixes (R1 Cache-Control: no-store on every session-gated page + the /licence/dashboard 302, redirect-if-authed on /licence/login; R3 web buy flow POST /api/billing/web/subscribe + POST /api/billing/web/utr, pricing-page buy buttons with UPI link + UTR form); 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, issuePairingToken, registerDevice, resolveTenantIdForLicence, unpairDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -282,6 +291,14 @@ import {
   storeMemory,
   wipeMemories,
 } from "./memory";
+import {
+  deleteFrame,
+  frameMeta,
+  getFrame,
+  listFrames,
+  storeFrame,
+  validateFrameUpload,
+} from "./frames";
 import {
   approvePayment,
   capWarnings,
@@ -2422,7 +2439,21 @@ export async function handleRequest(
       if (!tenantId) return json({ error: "bad_request" }, 400);
       const rl = await checkRateLimit(env, "captcha_solve", tenantId);
       if (!rl.allowed) return rateLimited(rl);
-      const validated = validateSolveRequest(body);
+      // Hub v49 (H2-1): a stored frame can feed the vision chain —
+      // the phone uploads once (POST /api/frames) and solves by
+      // frame_id instead of re-uploading ~200 KB of base64. An
+      // explicit image_b64 wins over frame_id; a frame_id of another
+      // tenant (or a missing one) is 404 frame_not_found. The signed
+      // payload already covers frame_id (sortedJson(body)), so there
+      // is no signature bypass. validateSolveRequest below is
+      // unchanged — the frame's bytes go through its size gate too.
+      let solveBody: Record<string, unknown> = body;
+      if (typeof body.frame_id === "string" && body.frame_id && typeof body.image_b64 !== "string") {
+        const frame = await getFrame(env.DB, tenantId, body.frame_id);
+        if (!frame) return json({ error: "frame_not_found" }, 404);
+        solveBody = { ...body, image_b64: frame.image_b64 };
+      }
+      const validated = validateSolveRequest(solveBody);
       if (!validated.ok) return json({ error: "bad_request" }, 400);
       let config;
       try {
@@ -3425,6 +3456,157 @@ export async function handleRequest(
         qdrant: q.configured ? "configured" : "not_configured",
         qdrant_deleted: qdel.ok ? true : qdel.error === "qdrant_not_configured" ? "not_configured" : false,
       });
+    }
+
+    // --- Frames (hub v49, H2-1 / Browser G8) ---
+    // Screenshot evidence upload + serve for hub-side vision. The
+    // phone's browser job captures a frame and POSTs it here; the hub
+    // stores it in D1 hub_frames (migration 0038, src/frames.ts) and
+    // serves it back to the owning tenant — GET one frame feeds the
+    // captcha vision chain by frame_id, GET list is metadata-only.
+    // Auth is the same authorizeDocsRequest as the /api/memory/*
+    // routes (device-signed or x-internal-secret), tenant-scoped the
+    // same way — with ONE deliberate difference, per the build brief:
+    // an unauthenticated caller gets 404 {"error":"not_found"} (the
+    // unknown-route shape, same as the /admin panel gate), NOT the
+    // memory routes' 401/403, so nothing about the endpoint or a
+    // frame id leaks to a scanner. Cross-tenant frame ids are 404
+    // frame_not_found for the same reason. Rate-limited on the
+    // "frames" bucket (30/min/tenant). Traces carry ids + sizes
+    // only — image bytes NEVER go in a trace (PII rule).
+    const framesAuth = async (body: Record<string, unknown>) =>
+      authorizeDocsRequest(env.DB, {
+        internalSecret: env.INTERNAL_SECRET,
+        internalHeader: request.headers.get("x-internal-secret"),
+        deviceId: request.headers.get("x-device-id") ?? (typeof body.device_id === "string" ? body.device_id : ""),
+        nonce: request.headers.get("x-nonce"),
+        ts: request.headers.get("x-ts") ? Number(request.headers.get("x-ts")) : null,
+        sig: request.headers.get("x-signature"),
+        payloadRaw: sortedJson(body),
+      });
+    const framesGetAuth = async (payloadRaw: string) =>
+      authorizeDocsRequest(env.DB, {
+        internalSecret: env.INTERNAL_SECRET,
+        internalHeader: request.headers.get("x-internal-secret"),
+        deviceId: request.headers.get("x-device-id") ?? "",
+        nonce: request.headers.get("x-nonce"),
+        ts: request.headers.get("x-ts") ? Number(request.headers.get("x-ts")) : null,
+        sig: request.headers.get("x-signature"),
+        payloadRaw,
+      });
+
+    // POST /api/frames — upload one frame.
+    // Body: { image_b64 (required, <=273,000 chars, <=200 KiB
+    // decoded), content_type? ("image/jpeg" default | "image/png"),
+    // task_id?, job_id?, url?, label? }.
+    if (path === "/api/frames" && method === "POST") {
+      const body = await readJson(request);
+      const auth = await framesAuth(body);
+      if (!auth.ok) return json({ error: "not_found" }, 404);
+      const tenantId = auth.tenant_id ?? (typeof body.tenant_id === "string" ? body.tenant_id : "");
+      if (!tenantId) return json({ error: "bad_request" }, 400);
+      const tenant = await getTenant(env.DB, tenantId);
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const rl = await checkRateLimit(env, "frames", tenantId);
+      if (!rl.allowed) return rateLimited(rl);
+      const validated = validateFrameUpload(body);
+      if (!validated.ok) return json({ error: validated.error }, 400);
+      const stored = await storeFrame(env.DB, {
+        tenantId,
+        deviceId: auth.device_id ?? "",
+        image_b64: validated.value.image_b64,
+        content_type: validated.value.content_type,
+        task_id: validated.value.task_id,
+        job_id: validated.value.job_id,
+        url: validated.value.url,
+        label: validated.value.label,
+        byte_size: validated.value.byte_size,
+      });
+      await insertTrace(env.DB, tenantId, auth.device_id ?? "", "frame_upload", {
+        frame_id: stored.id,
+        task_id: validated.value.task_id,
+        byte_size: stored.byte_size,
+      });
+      return json({
+        ok: true,
+        frame_id: stored.id,
+        content_type: validated.value.content_type,
+        byte_size: stored.byte_size,
+        task_id: validated.value.task_id,
+        created_at: stored.created_at,
+      });
+    }
+
+    // GET /api/frames — list a tenant's frames, newest first.
+    // Metadata only (never image_b64). ?tenant_id= (required unless
+    // the device signature binds it) & ?task_id= (filter) &
+    // ?limit= (default 20, cap 50). Device-signed callers sign the
+    // frozen payload `frames-list:<tenant_id>:<task_id>:<limit>`.
+    if (path === "/api/frames" && method === "GET") {
+      const tenantId = url.searchParams.get("tenant_id") ?? "";
+      const taskId = url.searchParams.get("task_id") ?? "";
+      const limitRaw = Number(url.searchParams.get("limit") ?? "20");
+      const limit = Number.isFinite(limitRaw) ? Math.min(50, Math.max(1, Math.floor(limitRaw))) : 20;
+      const auth = await framesGetAuth(`frames-list:${tenantId}:${taskId}:${limit}`);
+      if (!auth.ok) return json({ error: "not_found" }, 404);
+      const resolvedTenant = auth.tenant_id ?? tenantId;
+      if (!resolvedTenant) return json({ error: "bad_request" }, 400);
+      if (auth.tenant_id && tenantId && auth.tenant_id !== tenantId) {
+        return json({ error: "not_found" }, 404);
+      }
+      const tenant = await getTenant(env.DB, resolvedTenant);
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const rl = await checkRateLimit(env, "frames", resolvedTenant);
+      if (!rl.allowed) return rateLimited(rl);
+      const frames = await listFrames(env.DB, resolvedTenant, { taskId: taskId || null, limit });
+      return json({ ok: true, frames, task_id: taskId || null, limit });
+    }
+
+    // GET /api/frames/:id — one frame WITH its image bytes.
+    // Device-signed callers sign `frames-get:<tenant_id>:<frame_id>`.
+    if (path.startsWith("/api/frames/") && method === "GET") {
+      const parts = path.split("/").filter(Boolean); // api, frames, :id
+      const frameId = parts[2] ?? "";
+      if (!frameId || parts.length !== 3) return json({ error: "bad_request" }, 400);
+      const tenantId = url.searchParams.get("tenant_id") ?? "";
+      const auth = await framesGetAuth(`frames-get:${tenantId}:${frameId}`);
+      if (!auth.ok) return json({ error: "not_found" }, 404);
+      const resolvedTenant = auth.tenant_id ?? tenantId;
+      if (!resolvedTenant) return json({ error: "bad_request" }, 400);
+      if (auth.tenant_id && tenantId && auth.tenant_id !== tenantId) {
+        return json({ error: "not_found" }, 404);
+      }
+      const tenant = await getTenant(env.DB, resolvedTenant);
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const rl = await checkRateLimit(env, "frames", resolvedTenant);
+      if (!rl.allowed) return rateLimited(rl);
+      const frame = await getFrame(env.DB, resolvedTenant, frameId);
+      if (!frame) return json({ error: "frame_not_found" }, 404);
+      return json({ ok: true, frame: frameMeta(frame), image_b64: frame.image_b64 });
+    }
+
+    // DELETE /api/frames/:id — delete one frame.
+    // Device-signed callers sign `frames-delete:<tenant_id>:<frame_id>`.
+    if (path.startsWith("/api/frames/") && method === "DELETE") {
+      const parts = path.split("/").filter(Boolean); // api, frames, :id
+      const frameId = parts[2] ?? "";
+      if (!frameId || parts.length !== 3) return json({ error: "bad_request" }, 400);
+      const tenantId = url.searchParams.get("tenant_id") ?? "";
+      const auth = await framesGetAuth(`frames-delete:${tenantId}:${frameId}`);
+      if (!auth.ok) return json({ error: "not_found" }, 404);
+      const resolvedTenant = auth.tenant_id ?? tenantId;
+      if (!resolvedTenant) return json({ error: "bad_request" }, 400);
+      if (auth.tenant_id && tenantId && auth.tenant_id !== tenantId) {
+        return json({ error: "not_found" }, 404);
+      }
+      const tenant = await getTenant(env.DB, resolvedTenant);
+      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const rl = await checkRateLimit(env, "frames", resolvedTenant);
+      if (!rl.allowed) return rateLimited(rl);
+      const res = await deleteFrame(env.DB, resolvedTenant, frameId);
+      if (!res.deleted) return json({ error: "frame_not_found" }, 404);
+      await insertTrace(env.DB, resolvedTenant, auth.device_id ?? "", "frame_delete", { frame_id: frameId });
+      return json({ ok: true, deleted: true, frame_id: frameId });
     }
 
     // Backfill D1 memories into Qdrant (admin/device-signed, same auth

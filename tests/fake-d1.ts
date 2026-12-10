@@ -71,6 +71,8 @@ const PK: Record<string, string[]> = {
   releases: ["id"],
   // Hub v44 (0033 hub_deploys): TEXT id dep-<version>-<ts>.
   hub_deploys: ["id"],
+  // Hub v49 (0038 hub_frames): TEXT id fr-<16 hex>.
+  hub_frames: ["id"],
 };
 
 export class FakeD1 implements D1Like {

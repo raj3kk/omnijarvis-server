@@ -31,6 +31,10 @@ export const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = 
   browser: { limit: 30, windowMs: 60_000 },
   skills: { limit: 30, windowMs: 60_000 },
   memory: { limit: 60, windowMs: 60_000 },
+  // Hub v49 (H2-1 /api/frames): uploads are ~200 KB each, so 30/min
+  // per tenant only bites on a runaway loop — same budget as the
+  // other upload-shaped routes.
+  frames: { limit: 30, windowMs: 60_000 },
   billing: { limit: 30, windowMs: 60_000 },
   billingAdmin: { limit: 30, windowMs: 60_000 },
   e2b: { limit: 30, windowMs: 60_000 },
