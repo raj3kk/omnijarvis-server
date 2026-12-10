@@ -89,7 +89,7 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 59 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 61 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
@@ -104,6 +104,8 @@ export function seedCreatedAt(index: number): number {
  * music-media — the app executors landed in 1.36.18) and 3 P2 skills
  * (migration 0039: expense-tracker, data-analysis,
  * contacts-relationships — the app executors land in 1.48.0).
+ * and 2 P3 skills (migration 0040: package-tracking,
+ * podcasts-audiobooks — the app executors land in 1.49.0).
  * Every manifest is a REAL Anthropic-normal-form v1 manifest: name,
  * description, version, trigger, steps (single follow-skill-instructions
  * pointer), allowed_tools, instructions (the playbook body), args (the
@@ -112,23 +114,23 @@ export function seedCreatedAt(index: number): number {
  * the WebView browser, the hub LLM router, on-device speech
  * recognition). Where Jarvis cannot do something (WhatsApp/SMS,
  * auto-purchase, live Places API), the instructions say so plainly.
- * Exception: the two 0036 skills and the three 0039 skills name
+ * Exception: the two 0036 skills, the three 0039 skills and the two 0040 skills name
  * their REAL planner action in steps (WEATHER_NEWS / MEDIA_CONTROL /
- * EXPENSE_TRACKER / ANALYSE_DATA / CONTACTS) instead of the
+ * EXPENSE_TRACKER / ANALYSE_DATA / CONTACTS / PACKAGE_TRACKING / PODCAST_PLAY) instead of the
  * follow-skill-instructions pointer — a playbook-only weather skill
  * could not work (the model has no HTTP tool), so the manifest must
  * name the deterministic executor. Their SKILL.md files cannot
  * express object steps (frontmatter is strings/lists only), so
- * C-T12 / C-T14 compare the file manifest with steps taken from here.
+ * C-T12 / C-T14 / C-T15 compare the file manifest with steps taken from here.
  *
- * Tier split: Free sees 22 (the daily drivers — email, scheduling,
+ * Tier split: Free sees 24 (the daily drivers — email, scheduling,
  * web research, reminders, morning briefing, FormMitra, health, tutor,
  * routines, trained memory, voice control, phone health, task control,
  * hub setup, chat export, weather-news, music-media, navigation,
- * translation) and may install 1 of them; the other 37 are Pro, i.e.
- * hub setup, chat export, weather-news, music-media, expense-tracker,
- * data-analysis, contacts-relationships) and may install 1 of them; the other 35 are Pro, i.e.
- * the library is the Pro selling point per the locked pricing.
+ * translation, expense-tracker, data-analysis, contacts-relationships,
+ * package-tracking, podcasts-audiobooks) and may install 1 of them;
+ * the other 37 are Pro, i.e. the library is the Pro selling point
+ * per the locked pricing.
  */
 export const STARTER_SKILLS: StarterSkill[] = [
 	{
@@ -2372,6 +2374,80 @@ export const STARTER_SKILLS: StarterSkill[] = [
 				  "required": [],
 				  "type": "object"
 				},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-package-tracking",
+		name: "package-tracking",
+		description:
+			"Track parcels from shipment SMS — carrier + status from the phone's own messages, no key needed. Use when the user asks \"mera parcel kahan hai\" or \"track my package\".",
+		category: "commerce",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "package-tracking",
+			description:
+				"Track parcels from shipment SMS — carrier + status from the phone's own messages, no key needed. Use when the user asks \"mera parcel kahan hai\" or \"track my package\".",
+			version: "1.0.0",
+			trigger: "package-tracking",
+			steps: [{ action: "PACKAGE_TRACKING" }],
+			allowed_tools: ["PACKAGE_TRACKING"],
+			instructions:
+			"# Package Tracking\n\nUse this skill when the user asks about a parcel or delivery: \"mera parcel kahan hai\", \"track my package\", \"Amazon wala order kab aayega\", or \"saare parcels dikhao\".\n\n## Steps\n\n1. If the user named an AWB / tracking number, look it up in the stored parcels first. If it is stored, report the carrier + last status + when it was last seen.\n2. If no AWB was named (or it is not stored), scan the phone's shipment SMS (last 90 days): a message counts as a shipment only when it has an AWB-shaped token AND a shipment keyword or a carrier sender. Bank and OTP messages never count.\n3. Report each parcel as: carrier + AWB + status + last seen. At most 10 lines. If nothing is found, say plainly that no shipment SMS was found — never invent a parcel, a status, or a delivery date.\n4. If the user asks to open the carrier's tracking page, open only the carrier's own homepage (India Post, Delhivery, Amazon, Flipkart, Blue Dart, DTDC, Ecom Express, XpressBees). Never invent a deep link with the AWB in it.\n\n## Limits\n\n- v1 is SMS-parse only: there is NO live carrier tracking API — no carrier key or account is connected, so the status is the last shipment SMS, not a live lookup.\n- The status comes from the SMS text (DELIVERED / OUT_FOR_DELIVERY / IN_TRANSIT / SHIPPED / DELAYED / RETURNED / PICKED_UP). If the SMS text has no status word, the status is UNKNOWN and the message is shown, not guessed.\n- Reading SMS needs the phone's SMS permission, asked once when missing. SMS bodies are never stored — only the AWB, carrier, status, and last-seen time.\n- Package tracking rides the 1.49.0 executor (PACKAGE_TRACKING action). Until that release lands, the skill says plainly when an action needs the new executor instead of pretending it worked.",
+			args: {
+				type: "object",
+				properties: {
+					action: {
+						type: "string",
+						enum: ["track", "list"],
+						description: "Track one AWB, or list stored parcels",
+					},
+					awb: {
+						type: "string",
+						description: "Tracking / AWB number for action=track",
+					},
+				},
+				required: [],
+			},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-podcasts-audiobooks",
+		name: "podcasts-audiobooks",
+		description:
+			"Play, pause, resume and now-playing for podcasts and audiobooks from the phone's own media apps. Use when the user says \"podcast chalao\" or \"continue my podcast\".",
+		category: "device",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "podcasts-audiobooks",
+			description:
+				"Play, pause, resume and now-playing for podcasts and audiobooks from the phone's own media apps. Use when the user says \"podcast chalao\" or \"continue my podcast\".",
+			version: "1.0.0",
+			trigger: "podcasts-audiobooks",
+			steps: [{ action: "PODCAST_PLAY" }],
+			allowed_tools: ["PODCAST_PLAY"],
+			instructions:
+			"# Podcasts & Audiobooks\n\nUse this skill when the user asks about podcasts or audiobooks: \"podcast chalao\", \"continue my podcast\", \"podcast roko\", \"agla episode\", or \"kya baj raha hai\".\n\n## Steps\n\n1. For play / pause / next / previous, use the phone's own media session (MediaSession) — the app that is already playing. No account, no permission.\n2. For \"continue my podcast\" (resume), prefer the paused session that is already open; if none is open, replay the last podcast the user asked for; if there is no last podcast, say so instead of guessing one.\n3. For \"PLAY: <show>\", ask the phone's podcast/audiobook apps to play the search (the user's own app handles it). If no app handles it, say so plainly. Remember the show that was asked for, so a later \"continue\" can replay it.\n4. For \"kya baj raha hai\", read the active media session's title, artist, and playing state and report it.\n\n## Limits\n\n- No podcast account is connected in this release — the skill drives the phone's own media apps, it does not log into any podcast service. No key, no new permission.\n- Media control never uses Accessibility for transport (MediaSession first, Accessibility media keys only as fallback, same as music-media).\n- Podcasts ride the 1.49.0 executor (PODCAST_PLAY action). Until that release lands, the skill says plainly when an action needs the new executor instead of pretending it worked.",
+			args: {
+				type: "object",
+				properties: {
+					action: {
+						type: "string",
+						enum: ["play", "pause", "resume", "next", "previous", "what-is-playing", "play-show"],
+						description: "Media transport or query",
+					},
+					query: {
+						type: "string",
+						description: "Podcast / audiobook show name for play-show",
+					},
+				},
+				required: ["action"],
+			},
 			gate: "none",
 			origin: "catalog",
 		} as SkillManifest,
