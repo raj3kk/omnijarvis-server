@@ -1,6 +1,7 @@
 ---
 name: train-enquiry
-description: Train PNR status, live running status and booking preparation on official NTES/IRCTC pages. Use when the user asks "PNR status batao", "train kahan hai" or "train ticket book karna hai".
+description: Use when user asks "train kahan hai running status". NOT for ticket booking payment.
+version: 1.0.1
 allowed-tools: COMMON_SERVICE
 gate: none
 origin: catalog

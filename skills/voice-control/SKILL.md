@@ -1,6 +1,7 @@
 ---
 name: voice-control
-description: Talk to Jarvis by voice: wake word, spoken commands, and spoken (Swara) replies. Use when the user speaks a command or asks Jarvis to speak an answer.
+description: Use when user asks "awaaz se control", voice settings. NOT for call karna.
+version: 1.0.1
 allowed-tools: speech-to-text, voice-speak
 gate: none
 origin: catalog

@@ -1,6 +1,7 @@
 ---
 name: price-watch
-description: Watch a product's price and alert the user when it drops below a target. Use when the user wants a price-drop alert, a wishlist tracked, or products compared.
+description: Use when user asks "daam par nazar rakho", price watch/alert. NOT for buying now.
+version: 1.0.1
 allowed-tools: webview-browser, web-search, price-watch-list
 gate: confirm
 origin: catalog

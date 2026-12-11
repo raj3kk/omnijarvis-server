@@ -1,6 +1,7 @@
 ---
 name: browser-find
-description: Find text inside the page Jarvis has open: search, count matches, and jump to the next one. Use when the user says "is page par X dhoondo".
+description: Use when user asks "page me shabd khojo". NOT for internet search.
+version: 1.0.1
 allowed-tools: find-in-page
 gate: none
 origin: catalog

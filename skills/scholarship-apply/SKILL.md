@@ -1,6 +1,7 @@
 ---
 name: scholarship-apply
-description: Apply for scholarships on NSP or state portals by pattern, with OTR, document checklist and institute-verification tracking. Use when the user says "scholarship apply kar do" or "chhatravritti ka form bharna hai".
+description: Use when user asks "scholarship apply karo". NOT for certificate.
+version: 1.0.1
 allowed-tools: CAFE, BROWSER_AGENT
 gate: approval
 origin: catalog

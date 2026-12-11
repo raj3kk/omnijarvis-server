@@ -1,6 +1,7 @@
 ---
 name: calls
-description: Answer and talk on phone calls, dial numbers, open WhatsApp calls, and read the call log. Use when the user asks Jarvis to handle a call or dial someone.
+description: Use when user asks "usko call karo". NOT for WhatsApp message.
+version: 1.0.1
 allowed-tools: call-answer, call-dial, call-log, whatsapp-call-intent
 gate: approval
 origin: catalog

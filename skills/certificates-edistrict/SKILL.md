@@ -1,6 +1,7 @@
 ---
 name: certificates-edistrict
-description: Apply for residence, caste, income, NCL, EWS or character certificates on any state's e-District/ServicePlus portal by pattern. Use when the user says "aavaas praman patra", "jaati certificate" or "income certificate banana hai".
+description: Use when user asks "jaati/aay praman patra banao". NOT for scholarship.
+version: 1.0.1
 allowed-tools: CAFE, BROWSER_AGENT
 gate: approval
 origin: catalog

@@ -1,6 +1,7 @@
 ---
 name: tutor
-description: Study plans, quizzes, and exam-date alerts for the user's exam and job preparation. Use when the user asks about a syllabus, wants a quiz, or wants to study.
+description: Use when user asks "ye topic samjhao", padhai/tutor. NOT for exam me nakal.
+version: 1.0.1
 allowed-tools: web-search, webview-browser
 gate: none
 origin: catalog

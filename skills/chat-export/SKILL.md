@@ -1,6 +1,7 @@
 ---
 name: chat-export
-description: Export the chat to a file — PDF, Text, or JSON. Use when the user says "chat export karo".
+description: Use when user asks "chat export/bhej do". NOT for ek message bhejna.
+version: 1.0.1
 allowed-tools: chat-export
 gate: none
 origin: catalog

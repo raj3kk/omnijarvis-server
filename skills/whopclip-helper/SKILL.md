@@ -1,6 +1,7 @@
 ---
 name: whopclip-helper
-description: Drive the WhopClip clipping pipeline from Jarvis: campaigns, submissions, rewards, and daily status. Use when the user asks about clipping, a campaign, or a submission.
+description: Use when user asks "clip ka kaam batao", Whop clipping help. NOT for general video editing.
+version: 1.0.1
 allowed-tools: whopclip-campaigns, whopclip-submissions, webview-browser
 gate: approval
 origin: catalog

@@ -1,6 +1,7 @@
 ---
 name: smart-home
-description: Switch Home Assistant devices on/off or set them (lights, fans, climate, locks) once Home Assistant is connected. Use when the user says "living room ki light on karo". Dormant until connected — it never invents a device.
+description: Use when user asks "ghar ki light band karo", smart home. NOT for phone torch.
+version: 1.0.1
 allowed-tools: home-assistant-states, home-assistant-service
 gate: approval
 origin: catalog

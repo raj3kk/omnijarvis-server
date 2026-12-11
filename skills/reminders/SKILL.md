@@ -1,6 +1,7 @@
 ---
 name: reminders
-description: Set exact-time local reminders and list or cancel them, on-device. Use when the user asks to be reminded at a time or on a day.
+description: Use when user asks "yaad dilana", "alarm laga do". NOT for calendar meeting.
+version: 1.0.1
 allowed-tools: schedule-reminder, reminders-list
 gate: confirm
 origin: catalog

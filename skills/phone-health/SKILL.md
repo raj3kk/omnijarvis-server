@@ -1,6 +1,7 @@
 ---
 name: phone-health
-description: Check the phone's health: battery, storage, memory, crashes, and diagnostics. Use when the user asks how the phone is doing or why something is slow.
+description: Use when user asks "battery/storage batao", phone health. NOT for health/body data.
+version: 1.0.1
 allowed-tools: diagnostics-read
 gate: none
 origin: catalog

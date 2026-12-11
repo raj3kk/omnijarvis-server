@@ -1,6 +1,7 @@
 ---
 name: whatsapp-messaging
-description: Read WhatsApp messages, draft replies, and send with approval. Use when the user asks what someone said on WhatsApp or wants a reply sent.
+description: Use when user asks "whatsapp par message bhejo". NOT for email/SMS.
+version: 1.0.1
 allowed-tools: whatsapp-messages, whatsapp-send
 gate: approval
 origin: catalog

@@ -1,6 +1,7 @@
 ---
 name: expense-tracker
-description: Kharcha hisaab — bank SMS + manual log se monthly totals and category split. Use when the user asks "is mahine kitna kharcha hua" or "Rs 500 sabzi note kar lo".
+description: Use when user asks "kharcha likho hisaab", expense. NOT for UPI payment.
+version: 1.0.1
 allowed-tools: EXPENSE_TRACKER
 gate: none
 origin: catalog

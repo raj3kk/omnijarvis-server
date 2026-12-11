@@ -1,6 +1,7 @@
 ---
 name: terminal
-description: Run shell commands in the in-app terminal and report the output. Use when the user asks Jarvis to run a command or check something from the terminal.
+description: Use when user asks "terminal me command chalao". NOT for normal chat sawal.
+version: 1.0.1
 allowed-tools: terminal-shell
 gate: confirm
 origin: catalog

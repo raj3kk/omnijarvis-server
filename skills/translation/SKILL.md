@@ -1,6 +1,7 @@
 ---
 name: translation
-description: Translate text between languages, on-device and offline once the language pack is there. Use when the user says "ye Hindi me translate karo" or asks what something means in another language.
+description: Use when user asks "hindi me badlo translate". NOT for recording likhna.
+version: 1.0.1
 allowed-tools: translate-text
 gate: none
 origin: catalog

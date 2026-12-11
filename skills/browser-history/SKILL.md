@@ -1,6 +1,7 @@
 ---
 name: browser-history
-description: Show Jarvis's browser history, reopen a page from it, or clear it. Use when the user says "history dikhao", "kal wala page phir kholo", or "history saaf karo".
+description: Use when user asks "pehle kholi website history". NOT for open tabs.
+version: 1.0.1
 allowed-tools: history-list, history-open, history-delete, history-clear
 gate: confirm
 origin: catalog

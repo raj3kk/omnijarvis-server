@@ -1,6 +1,7 @@
 ---
 name: task-control
-description: Check the status of Jarvis's running plans and long LOOP tasks, resume one, or stop one on request. Use when the user asks where his work stands, wants a task resumed, or wants a task stopped.
+description: Use when user asks "ruka kaam phir shuru karo", task resume/stop. NOT for naya kaam shuru.
+version: 1.0.1
 allowed-tools: plans-list, plans-cancel, plans-resume
 gate: confirm
 origin: catalog

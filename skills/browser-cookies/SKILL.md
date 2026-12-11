@@ -1,6 +1,7 @@
 ---
 name: browser-cookies
-description: Show how many cookies a site has stored and clear a site's cookies. Use when the user asks "is site ke cookies kitne hain" or "cookies clear karo".
+description: Use when user asks "login yaad rakho cookies". NOT for password batana.
+version: 1.0.1
 allowed-tools: cookies-count, cookies-clear
 gate: confirm
 origin: catalog

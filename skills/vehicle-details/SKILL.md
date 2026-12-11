@@ -1,6 +1,7 @@
 ---
 name: vehicle-details
-description: Vehicle details by number plate from official Parivahan/VAHAN (masked owner, insurance/PUC/fitness expiry) with expiry reminders. Use when the user asks "gaadi ka number dal ke details batao" or about RC/challan/insurance expiry.
+description: Use when user asks "gaadi number se jaankari". Masked owner only. NOT for malik ka personal data.
+version: 1.0.1
 allowed-tools: COMMON_SERVICE
 gate: none
 origin: catalog

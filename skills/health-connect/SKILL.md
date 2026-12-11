@@ -1,6 +1,7 @@
 ---
 name: health-connect
-description: Read on-device Health Connect data: sleep, steps, workouts, and weekly summaries. Use when the user asks about his sleep, steps, or exercise.
+description: Use when user asks "aaj kitne kadam chale", sleep/steps/health. NOT for medical advice.
+version: 1.0.1
 allowed-tools: health-read
 gate: none
 origin: catalog

@@ -1,6 +1,7 @@
 ---
 name: contacts-relationships
-description: Contacts — naam se number, aane wale birthdays, per-contact notes. Use when the user asks "Raj ka number do" or "agle mahine kiske birthday hain".
+description: Use when user asks "number contacts me khojo". NOT for call karna seedha.
+version: 1.0.1
 allowed-tools: CONTACTS
 gate: none
 origin: catalog

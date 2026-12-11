@@ -1,6 +1,7 @@
 ---
 name: package-tracking
-description: Track parcels from shipment SMS — carrier + status from the phone's own messages, no key needed. Use when the user asks "mera parcel kahan hai" or "track my package".
+description: Use when user asks "parcel kahan pahuncha". NOT for order karna.
+version: 1.0.1
 allowed-tools: PACKAGE_TRACKING
 gate: none
 origin: catalog

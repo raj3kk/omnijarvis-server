@@ -1,6 +1,7 @@
 ---
 name: cron-jobs
-description: Manage the hub's scheduled jobs: list, create, enable, disable, and delete them. Use when the user asks about his scheduled jobs or wants one created or stopped.
+description: Use when user asks "har roz apne aap karo", scheduled job. NOT for ek baar ka reminder.
+version: 1.0.1
 allowed-tools: cron-jobs, cron-parse
 gate: confirm
 origin: catalog
