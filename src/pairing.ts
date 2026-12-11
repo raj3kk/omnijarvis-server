@@ -8,7 +8,7 @@
  * code dikhta hai; token khud kabhi screen par nahi aata.
  */
 import { randomNonceHex } from "./crypto";
-import type { D1Like } from "./db";
+import { insertTrace, type D1Like } from "./db";
 
 export const PAIRING_TOKEN_TTL_MS = 300_000; // 5 min
 
@@ -54,6 +54,82 @@ export async function resolveTenantIdForLicence(db: D1Like, licenceKey: string):
     .bind(owner)
     .first<{ id: string }>();
   return byEmail?.id ?? null;
+}
+
+/**
+ * Zero-install auto-provisioning (2026-12-11): resolve the licence's
+ * tenant, lazily CREATING it when the licence is active but no tenant
+ * row exists yet. Before this, no production code path ever INSERTed
+ * into `tenants`, so a brand-new user paired into 404 tenant_not_found
+ * and could never reach the skills catalog. Callers (pairing init/auto)
+ * have already verified the licence is active, so creation here is
+ * gated on holding a valid licence key — never on a bare email claim.
+ *
+ * Idempotent on owner_email (UNIQUE): the INSERT is ON CONFLICT DO
+ * NOTHING and the winner is re-read, so concurrent first pairings and
+ * re-runs converge on one row. New tenants start on plan_tier='free'
+ * with a `lic-<16 hex>` id (the existing tenant id shape). A licence
+ * whose user_id is not an email is NOT auto-provisioned (owner_email
+ * must be a real email) — it keeps the old fail-closed 404.
+ */
+export async function ensureTenantForLicence(
+  db: D1Like,
+  licenceKey: string,
+): Promise<{ tenantId: string; created: boolean } | null> {
+  const existing = await resolveTenantIdForLicence(db, licenceKey);
+  if (existing) return { tenantId: existing, created: false };
+  const lic = await db
+    .prepare("SELECT user_id FROM licences WHERE key = ?")
+    .bind(licenceKey)
+    .first<{ user_id: string }>();
+  const owner = (lic?.user_id ?? "").trim().toLowerCase();
+  if (!owner.includes("@")) return null;
+  // Case-insensitive owner match before creating: a tenant seeded with
+  // a differently-cased owner_email is the same owner.
+  const byLowerEmail = await db
+    .prepare("SELECT id FROM tenants WHERE owner_email = ? LIMIT 1")
+    .bind(owner)
+    .first<{ id: string }>();
+  if (byLowerEmail?.id) return { tenantId: byLowerEmail.id, created: false };
+  const tenantId = `lic-${randomNonceHex(8)}`;
+  await db
+    .prepare(
+      "INSERT INTO tenants (id, owner_email, plan_tier, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(owner_email) DO NOTHING",
+    )
+    .bind(tenantId, owner, "free", Date.now())
+    .run();
+  const winner = await db
+    .prepare("SELECT id FROM tenants WHERE owner_email = ? LIMIT 1")
+    .bind(owner)
+    .first<{ id: string }>();
+  if (!winner?.id) return null;
+  const created = winner.id === tenantId;
+  if (created) {
+    await insertTrace(db, winner.id, "", "tenant_auto_provisioned", { plan_tier: "free" });
+  }
+  return { tenantId: winner.id, created };
+}
+
+/**
+ * Backfill: create the missing tenant for every active licence that
+ * lacks one. Idempotent and safe to re-run (ensureTenantForLicence is
+ * ON CONFLICT DO NOTHING on owner_email). The production backfill
+ * vehicle is migration 0042 (same rule in SQL); this helper is the
+ * code-side equivalent for tests and any future admin re-run.
+ */
+export async function backfillTenantsForLicences(
+  db: D1Like,
+): Promise<{ scanned: number; created: number }> {
+  const res = await db
+    .prepare("SELECT key FROM licences WHERE status = ?")
+    .bind("active")
+    .all<{ key: string }>();
+  let created = 0;
+  for (const row of res.results ?? []) {
+    const ensured = await ensureTenantForLicence(db, row.key);
+    if (ensured?.created) created += 1;
+  }
+  return { scanned: (res.results ?? []).length, created };
 }
 
 export async function issuePairingToken(

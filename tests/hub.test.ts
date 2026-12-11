@@ -98,7 +98,7 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
     expect(row?.tenant_id).toBe("tenant-real");
   });
 
-  it("pairing init: no tenant row for the licence owner -> 404 tenant_not_found", async () => {
+  it("pairing init: no tenant row -> auto-provisioned free tenant (zero-install)", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1");
     const res = await handleRequest(
@@ -109,9 +109,18 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
       }),
       fakeEnv(db),
     );
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.error).toBe("tenant_not_found");
+    const row = await db
+      .prepare("SELECT tenant_id FROM pairing_tokens WHERE token = ?")
+      .bind(String(body.token))
+      .first<{ tenant_id: string }>();
+    expect(row?.tenant_id).toMatch(/^lic-[0-9a-f]{16}$/);
+    const tenant = await db
+      .prepare("SELECT owner_email, plan_tier FROM tenants WHERE id = ?")
+      .bind(row?.tenant_id)
+      .first<{ owner_email: string; plan_tier: string }>();
+    expect(tenant).toEqual({ owner_email: "owner@example.com", plan_tier: "free" });
   });
 
   it("pairing init: supplied EXISTING tenant_id is kept", async () => {
@@ -280,7 +289,7 @@ describe("handleRequest (2a-2 routes, D1 licences)", () => {
     // The version contract moved to /health when / became the landing
     // page (professional site) — /health stays the JSON status endpoint.
     const body = (await route("/health").json()) as Record<string, unknown>;
-    expect(body.version).toBe("52");
+    expect(body.version).toBe("53");
   });
 
   it("GET / -> landing HTML (professional site)", async () => {

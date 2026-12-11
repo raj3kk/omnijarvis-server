@@ -146,12 +146,18 @@ describe("pairing init (HUB-8/HUB-9)", () => {
     expect(res.status).toBe(200);
   });
 
-  it("licence with no tenant row -> 404 tenant_not_found at INIT (never a derived label)", async () => {
+  it("licence with no tenant row -> auto-provisioned at INIT (real row, never a derived label)", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-1", "active", null, "ghost@example.com");
     const res = await callHub(db, "POST", "/api/pairing/init", { device_id: "dev-1", licence_key: "L-1" });
-    expect(res.status).toBe(404);
-    expect(res.body.error).toBe("tenant_not_found");
+    expect(res.status).toBe(200);
+    const tenant = await db
+      .prepare("SELECT id, plan_tier FROM tenants WHERE owner_email = ?")
+      .bind("ghost@example.com")
+      .first<{ id: string; plan_tier: string }>();
+    expect(tenant?.id).toMatch(/^lic-[0-9a-f]{16}$/);
+    expect(tenant?.plan_tier).toBe("free");
+    // Init alone does not register the device.
     expect(await getDevice(db, "dev-1")).toBeNull();
   });
 

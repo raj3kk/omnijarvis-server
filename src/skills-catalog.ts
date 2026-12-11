@@ -14,9 +14,11 @@
  * (`skill_catalog_installs`). The app browse/install UI lands on top
  * of these handlers (separate app-side piece).
  *
- * Design rules (locked pricing, MUSE_SELF_INTERROGATION §2.4 + D2):
- *  - Free = 1 skill. Pro/Business = the library (planLimits().skills:
- *    free 1, pro/business MAX_SAFE_INTEGER).
+ * Design rules (locked pricing, MUSE_SELF_INTERROGATION §2.4 + D2;
+ * zero-install decision 2026-12-11):
+ *  - Free = all 24 free-tier skills, auto-installed. Pro/Business =
+ *    all 61 (planLimits().skills: free 24, pro/business
+ *    MAX_SAFE_INTEGER). No skill ever needs a manual install/update.
  *  - Each catalog row carries a minimum `tier` (free/pro/business).
  *    The list is tier-filtered: a tenant sees only rows its plan
  *    reaches. The install enforces BOTH the tier AND the cap.
@@ -128,9 +130,10 @@ export function seedCreatedAt(index: number): number {
  * routines, trained memory, voice control, phone health, task control,
  * hub setup, chat export, weather-news, music-media, navigation,
  * translation, expense-tracker, data-analysis, contacts-relationships,
- * package-tracking, podcasts-audiobooks) and may install 1 of them;
- * the other 37 are Pro, i.e. the library is the Pro selling point
- * per the locked pricing.
+ * package-tracking, podcasts-audiobooks) and all 24 auto-install
+ * (free cap = 24, guarded by a CI test asserting cap >= free-seed
+ * count); the other 37 are Pro, i.e. the full library is the Pro
+ * selling point per the locked pricing.
  *
  * Hub v52 (superpowers writing-skills, migration 0041): the first 12
  * skills (indices 0..11, migration 0018) are trigger-only descriptions
@@ -2708,7 +2711,7 @@ export type InstallCatalogResult =
  * Order (fail-closed, cheapest check first): skill exists → skill is
  * enabled (Slice 2: a disabled skill refuses with skill_disabled) →
  * tenant's plan reaches the skill's tier → install cap
- * (planLimits().skills: Free 1, Pro/Business uncapped) → idempotent
+ * (planLimits().skills: Free 24, Pro/Business uncapped) → idempotent
  * insert + trace.
  * Returns the manifest JSON so the phone can store the skill locally.
  */
@@ -2779,15 +2782,97 @@ export async function installCatalogSkill(
 	return { ok: true, deduped: false, skill: item };
 }
 
+export interface InstallAllCatalogResult {
+	/** In-tier skill ids installed for the tenant after this call. */
+	installed_ids: string[];
+	/** Ids this call newly inserted (empty on an idempotent re-run). */
+	newly_installed_ids: string[];
+	/** In-tier ids not installed because the plan cap was reached. */
+	skipped_ids: string[];
+	count: number;
+	plan_tier: string;
+}
+
+/**
+ * Zero-install bulk install: install every enabled catalog skill the
+ * tenant's tier reaches, minus `excludeIds` (the app's legacy
+ * blocklist during migration), in ONE call. Tier + cap are applied
+ * server-side by reusing listCatalogSkills (tier-filtered, disabled
+ * hidden) + installCatalogSkill (tier, dedupe-before-cap, cap) per
+ * skill, so the bulk path can never install more than the one-by-one
+ * path could. Idempotent: already-installed skills dedupe, a re-run
+ * inserts nothing and returns the same installed set. A tenant over
+ * the cap after a downgrade keeps its rows; only genuinely new
+ * installs are skipped (reported in skipped_ids, never an error).
+ */
+export async function installAllCatalogSkills(
+	db: D1Like,
+	opts: {
+		tenantId: string;
+		planTier: string;
+		excludeIds?: string[];
+		deviceId?: string;
+		nowMs?: number;
+	},
+): Promise<InstallAllCatalogResult> {
+	const exclude = new Set(opts.excludeIds ?? []);
+	const list = await listCatalogSkills(db, {
+		tenantId: opts.tenantId,
+		planTier: opts.planTier,
+	});
+	const installedIds: string[] = [];
+	const newlyInstalledIds: string[] = [];
+	const skippedIds: string[] = [];
+	for (const skill of list.skills) {
+		if (exclude.has(skill.id)) {
+			// Excluded skills are not installed by this call; one that
+			// was already installed stays installed and is reported.
+			if (skill.installed) installedIds.push(skill.id);
+			continue;
+		}
+		if (skill.installed) {
+			installedIds.push(skill.id);
+			continue;
+		}
+		const res = await installCatalogSkill(db, {
+			tenantId: opts.tenantId,
+			planTier: opts.planTier,
+			skillId: skill.id,
+			deviceId: opts.deviceId,
+			nowMs: opts.nowMs,
+		});
+		if (res.ok) {
+			installedIds.push(skill.id);
+			if (!res.deduped) newlyInstalledIds.push(skill.id);
+		} else {
+			skippedIds.push(skill.id);
+		}
+	}
+	await insertTrace(db, opts.tenantId, opts.deviceId ?? "", "skill_catalog_install_all", {
+		plan_tier: opts.planTier,
+		installed: installedIds.length,
+		newly_installed: newlyInstalledIds.length,
+		skipped: skippedIds.length,
+		excluded: exclude.size,
+	});
+	return {
+		installed_ids: installedIds,
+		newly_installed_ids: newlyInstalledIds,
+		skipped_ids: skippedIds,
+		count: installedIds.length,
+		plan_tier: opts.planTier,
+	};
+}
+
 export type UninstallCatalogResult =
 	| { ok: true; removed: boolean; deduped: boolean }
 	| { ok: false; error: "skill_not_found" };
 
 /**
  * Uninstall a catalog skill for a tenant (HUB-5 = S5).
- * Before this, installs were permanent: a Free user who installed the
- * wrong skill hit `403 skills_install_cap` on every further install
- * with no way to undo. Order: skill exists → idempotent when not
+ * Before this, installs were permanent: a user at the install cap
+ * hit `403 skills_install_cap` on every further install with no
+ * way to undo. Order: skill exists → idempotent when not
  * installed (ok:true + deduped:true, nothing deleted) → DELETE the
  * install row + trace. The cap counts the installs table, so freeing
  * the row frees the slot immediately. No tier check: uninstalling

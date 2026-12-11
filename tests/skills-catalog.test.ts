@@ -4,7 +4,7 @@
  * C-T1 every starter manifest validates (frozen schema) + carries
  * args + gate + origin catalog · C-T2 seed + tier-filtered list
  * (Free 24, Pro/Business 61) · C-T3 install happy path returns the
- * manifest · C-T4 Free=1 cap (second install 403 skills_install_cap)
+ * manifest · C-T4 Free=24 cap (all 24 free install; cap guard vs seed)
  * + Pro uncapped · C-T5 tier gate (Free cannot install a Pro skill)
  * + skill_not_found + idempotent re-install · C-T6 migration 0018 SQL
  * rows match STARTER_SKILLS exactly (single source of truth) · C-T7
@@ -53,6 +53,7 @@ import {
 	countInstalledCatalogSkills,
 	getCatalogSkill,
 	insertCatalogSkill,
+	installAllCatalogSkills,
 	installCatalogSkill,
 	listCatalogSkills,
 	parseCatalogManifest,
@@ -62,6 +63,7 @@ import {
 	validateStarterSkills,
 } from "../src/skills-catalog";
 import { parseAnthropicSkillMd } from "../src/skills";
+import { planLimits } from "../src/router";
 import { FakeD1 } from "./fake-d1";
 
 const FIXED_NOW = Date.UTC(2026, 10, 24, 1, 0, 0);
@@ -276,31 +278,102 @@ describe("C-T3 install happy path", () => {
 	});
 });
 
-describe("C-T4 Free=1 cap, Pro uncapped", () => {
-	it("a Free tenant's second install is refused with skills_install_cap", async () => {
+describe("C-T4 Free=24 cap (zero-install), Pro uncapped", () => {
+	it("guard: free cap >= free-seed count (25th free skill breaks CI, not users)", () => {
+		const freeSeed = STARTER_SKILLS.filter((s) => s.tier === "free").length;
+		expect(freeSeed).toBe(24);
+		expect(planLimits("free").skills).toBeGreaterThanOrEqual(freeSeed);
+		expect(planLimits("free").skills).toBe(24);
+	});
+
+	it("a Free tenant installs ALL 24 free skills one-by-one", async () => {
 		const db = new FakeD1();
 		await seedCatalogSkills(db);
-		const first = await installCatalogSkill(db, {
+		for (const s of STARTER_SKILLS.filter((x) => x.tier === "free")) {
+			const res = await installCatalogSkill(db, {
+				tenantId: "t-free",
+				planTier: "free",
+				skillId: s.id,
+				nowMs: FIXED_NOW,
+			});
+			expect(res.ok).toBe(true);
+		}
+		expect(await countInstalledCatalogSkills(db, "t-free")).toBe(24);
+	});
+
+	it("install-all: Free gets 24, re-run idempotent, exclude_ids honoured", async () => {
+		const db = new FakeD1();
+		await seedCatalogSkills(db);
+		const first = await installAllCatalogSkills(db, {
 			tenantId: "t-free",
 			planTier: "free",
-			skillId: "cat-email-management",
 			nowMs: FIXED_NOW,
 		});
-		expect(first.ok).toBe(true);
-		const second = await installCatalogSkill(db, {
+		expect(first.count).toBe(24);
+		expect(first.newly_installed_ids).toHaveLength(24);
+		expect(first.skipped_ids).toEqual([]);
+		const again = await installAllCatalogSkills(db, {
 			tenantId: "t-free",
 			planTier: "free",
-			skillId: "cat-scheduling",
 			nowMs: FIXED_NOW,
 		});
-		expect(second).toEqual({
-			ok: false,
-			error: "skills_install_cap",
-			plan_tier: "free",
-			installed: 1,
-			cap: 1,
+		expect(again.count).toBe(24);
+		expect(again.newly_installed_ids).toEqual([]);
+		expect(again.installed_ids).toEqual(first.installed_ids);
+		// exclude_ids on a fresh tenant: excluded skill is not installed.
+		const partial = await installAllCatalogSkills(db, {
+			tenantId: "t-free-2",
+			planTier: "free",
+			excludeIds: ["cat-scheduling", "cat-nope"],
+			nowMs: FIXED_NOW,
 		});
-		expect(await countInstalledCatalogSkills(db, "t-free")).toBe(1);
+		expect(partial.count).toBe(23);
+		expect(partial.installed_ids).not.toContain("cat-scheduling");
+		expect(await countInstalledCatalogSkills(db, "t-free-2")).toBe(23);
+	});
+
+	it("install-all: Pro gets all 61; unknown tier fails closed to free 24", async () => {
+		const db = new FakeD1();
+		await seedCatalogSkills(db);
+		const pro = await installAllCatalogSkills(db, {
+			tenantId: "t-pro",
+			planTier: "pro",
+			nowMs: FIXED_NOW,
+		});
+		expect(pro.count).toBe(61);
+		const unknown = await installAllCatalogSkills(db, {
+			tenantId: "t-unknown",
+			planTier: "gold",
+			nowMs: FIXED_NOW,
+		});
+		expect(unknown.count).toBe(24);
+	});
+
+	it("downgrade with installs: rows kept, list shows 24 installed, new install capped", async () => {
+		const db = new FakeD1();
+		await seedCatalogSkills(db);
+		await installAllCatalogSkills(db, {
+			tenantId: "t-down",
+			planTier: "pro",
+			nowMs: FIXED_NOW,
+		});
+		expect(await countInstalledCatalogSkills(db, "t-down")).toBe(61);
+		// Downgraded to free: pro rows hidden, free rows still installed.
+		const list = await listCatalogSkills(db, {
+			tenantId: "t-down",
+			planTier: "free",
+		});
+		expect(list.count).toBe(24);
+		expect(list.skills.every((s) => s.installed)).toBe(true);
+		// install-all after downgrade is a no-op success (dedupe first).
+		const bulk = await installAllCatalogSkills(db, {
+			tenantId: "t-down",
+			planTier: "free",
+			nowMs: FIXED_NOW,
+		});
+		expect(bulk.count).toBe(24);
+		expect(bulk.newly_installed_ids).toEqual([]);
+		expect(await countInstalledCatalogSkills(db, "t-down")).toBe(61);
 	});
 
 	it("a Pro tenant installs the whole library", async () => {

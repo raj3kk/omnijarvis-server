@@ -152,7 +152,7 @@ export function licenceLandingPage(): string {
     "Get your free licence",
     `<h1>Get your free licence</h1>
 <p>One licence per user, bound to one device. No payment anywhere. Sign up with your email — we send a 6-digit code, you verify, and your licence key is issued.</p>
-<p class="note">Free plan included: 100 AI replies a month, 1 device, 1 skill. Need more? See <a href="/pricing">Pricing</a>.</p>
+<p class="note">Free plan included: 100 AI replies a month, 1 device, 24 skills installed automatically (Pro: all 61). Need more? See <a href="/pricing">Pricing</a>.</p>
 <label>Email<input id="email" type="email" placeholder="you@example.com" autocomplete="email"></label>
 <button id="send">Send verification code</button>
 <div id="codeBox" style="display:none"><label>6-digit code<input id="code" inputmode="numeric" maxlength="6" placeholder="123456"></label>

@@ -1143,7 +1143,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 		expect(listed.find((s) => s.id === "cat-scheduling")?.installed).toBe(false);
 	});
 
-	it("C-R3 install gates — Free + Pro skill -> 403 skill_tier_required; Free second install -> 403 skills_install_cap; unknown skill -> 404", async () => {
+	it("C-R3 install gates — Free + Pro skill -> 403 skill_tier_required; Free installs all 24; unknown skill -> 404", async () => {
 		const db = await setupCatalogDb();
 		const env = fakeEnv(db);
 		const tier = await handleRequest(
@@ -1158,28 +1158,31 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 		const tierBody = (await tier.json()) as Record<string, unknown>;
 		expect(tierBody.error).toBe("skill_tier_required");
 		expect(tierBody.required_tier).toBe("pro");
-		// Free installs its one free skill, then a second install hits the cap.
-		const first = await handleRequest(
-			new Request("https://hub/api/skills/catalog/install", {
+		// Zero-install: Free installs every free skill (cap 24), no cap hit.
+		for (const skillId of ["cat-email-management", "cat-scheduling"]) {
+			const res = await handleRequest(
+				new Request("https://hub/api/skills/catalog/install", {
+					method: "POST",
+					headers: { "Content-Type": "application/json", "x-internal-secret": "test-internal" },
+					body: JSON.stringify({ tenant_id: "t-free", skill_id: skillId }),
+				}),
+				env,
+			);
+			expect(res.status).toBe(200);
+		}
+		// Bulk seed completes the set: 24 installed, 22 newly.
+		const bulk = await handleRequest(
+			new Request("https://hub/api/skills/catalog/install-all", {
 				method: "POST",
 				headers: { "Content-Type": "application/json", "x-internal-secret": "test-internal" },
-				body: JSON.stringify({ tenant_id: "t-free", skill_id: "cat-email-management" }),
+				body: JSON.stringify({ tenant_id: "t-free" }),
 			}),
 			env,
 		);
-		expect(first.status).toBe(200);
-		const second = await handleRequest(
-			new Request("https://hub/api/skills/catalog/install", {
-				method: "POST",
-				headers: { "Content-Type": "application/json", "x-internal-secret": "test-internal" },
-				body: JSON.stringify({ tenant_id: "t-free", skill_id: "cat-scheduling" }),
-			}),
-			env,
-		);
-		expect(second.status).toBe(403);
-		const secondBody = (await second.json()) as Record<string, unknown>;
-		expect(secondBody.error).toBe("skills_install_cap");
-		expect(secondBody.cap).toBe(1);
+		expect(bulk.status).toBe(200);
+		const bulkBody = (await bulk.json()) as Record<string, unknown>;
+		expect(bulkBody.count).toBe(24);
+		expect(bulkBody.newly_installed_ids).toHaveLength(22);
 		const unknown = await handleRequest(
 			new Request("https://hub/api/skills/catalog/install", {
 				method: "POST",
