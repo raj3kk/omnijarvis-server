@@ -1,0 +1,1 @@
+{"properties":{"case":{"description":"Case id, when known","type":"string"},"person":{"description":"Person name, when named","type":"string"}},"required":[],"type":"object"}

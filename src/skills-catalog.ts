@@ -16,8 +16,8 @@
  *
  * Design rules (locked pricing, MUSE_SELF_INTERROGATION §2.4 + D2;
  * zero-install decision 2026-12-11):
- *  - Free = all 24 free-tier skills, auto-installed. Pro/Business =
- *    all 61 (planLimits().skills: free 24, pro/business
+ *  - Free = all 28 free-tier skills, auto-installed. Pro/Business =
+ *    all 65 (planLimits().skills: free 28, pro/business
  *    MAX_SAFE_INTEGER). No skill ever needs a manual install/update.
  *  - Each catalog row carries a minimum `tier` (free/pro/business).
  *    The list is tier-filtered: a tenant sees only rows its plan
@@ -91,7 +91,7 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 61 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 65 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
@@ -125,13 +125,14 @@ export function seedCreatedAt(index: number): number {
  * express object steps (frontmatter is strings/lists only), so
  * C-T12 / C-T14 / C-T15 compare the file manifest with steps taken from here.
  *
- * Tier split: Free sees 24 (the daily drivers — email, scheduling,
+ * Tier split: Free sees 28 (the daily drivers — email, scheduling,
  * web research, reminders, morning briefing, FormMitra, health, tutor,
  * routines, trained memory, voice control, phone health, task control,
  * hub setup, chat export, weather-news, music-media, navigation,
  * translation, expense-tracker, data-analysis, contacts-relationships,
- * package-tracking, podcasts-audiobooks) and all 24 auto-install
- * (free cap = 24, guarded by a CI test asserting cap >= free-seed
+ * package-tracking, podcasts-audiobooks, cafe-intake, cafe-tracker,
+ * certificates-edistrict, scholarship-apply) and all 28 auto-install
+ * (free cap = 28, guarded by a CI test asserting cap >= free-seed
  * count); the other 37 are Pro, i.e. the full library is the Pro
  * selling point per the locked pricing.
  *
@@ -2466,6 +2467,182 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		} as SkillManifest,
 	},
 
+	{
+		id: "cat-cafe-intake",
+		name: "cafe-intake",
+		description:
+			"Start a consent-bound Cafe case for any government form, certificate, scholarship or document anywhere in India. Use when the user says \"form bharna hai\", \"certificate banana hai\" or \"apply kar do\".",
+		category: "civic",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "cafe-intake",
+			description:
+				"Start a consent-bound Cafe case for any government form, certificate, scholarship or document anywhere in India. Use when the user says \"form bharna hai\", \"certificate banana hai\" or \"apply kar do\".",
+			version: "1.0.0",
+			trigger: "cafe-intake",
+			steps: [{ action: "CAFE" }],
+			allowed_tools: ["CAFE", "BROWSER_AGENT"],
+			instructions:
+			"# Cafe Intake (all-India)\n\nUse this skill when the user wants any government form, certificate, scholarship or document applied for or created \u2014 any state, any central service: \"residence certificate banana hai\", \"scholarship apply kar do\", \"PAN card banana hai\", \"ye form bhar do\".\n\n## Pattern first\n\nJarvis works by work-type PATTERN (certificate / scholarship / form / document-create / status / download), not by memorising one portal. Identify the work type, then the service and state; the portal is a pattern + small delta (official host, fee, documents). Patterns are saved WITHOUT personal details, ever.\n\n## Steps\n\n1. Ask who it is for and what work it is. The person must be present and give explicit consent for this service before any detail is taken or any portal opened. No consent = stop with the reason.\n2. Check the official portal: allow-listed host, or .gov.in with user confirmation. A lookalike/guide site means stop and warn \u2014 no login, OTP or money there.\n3. Give the document checklist and fee truth: certificates/scholarships are free on the portal (NSP CSC-assisted total is fixed Rs 30); any other money demand is fraud until proven otherwise.\n4. Create the case (CAFE intake) and open the official portal. Fill by label matching; cascading dropdowns parent-first; never guess a field.\n5. Park honestly at OTP, captcha, declaration/submit, face-auth and payment \u2014 the person does those steps. Resume from the exact parked step.\n6. Capture the acknowledgement number into the tracker and set the status reminder.\n\n## Limits\n\n- Jarvis is not a CSC/VLE and never claims to be. No fake documents, no impersonation, no OTP/captcha bypass.\n- Another person's Aadhaar/PAN is not stored by default; identifiers are masked and never sent to the hub.\n- Biometrics, cash, printing and in-person verification cannot be done from the phone \u2014 say so plainly and guide.",
+			args: {
+							"type": "object",
+							"properties": {
+											"person": {
+															"type": "string",
+															"description": "Person the case is for"
+											},
+											"service": {
+															"type": "string",
+															"description": "Service id or user's words"
+											},
+											"state": {
+															"type": "string",
+															"description": "State, when state service"
+											}
+							},
+							"required": [
+											"person",
+											"service"
+							]
+			},
+			gate: "approval",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-cafe-tracker",
+		name: "cafe-tracker",
+		description:
+			"Track Cafe applications: status, acknowledgement, parked steps, next-check dates. Use when the user asks \"mera certificate kahan tak pahuncha\" or \"application status batao\".",
+		category: "civic",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "cafe-tracker",
+			description:
+				"Track Cafe applications: status, acknowledgement, parked steps, next-check dates. Use when the user asks \"mera certificate kahan tak pahuncha\" or \"application status batao\".",
+			version: "1.0.0",
+			trigger: "cafe-tracker",
+			steps: [{ action: "CAFE" }],
+			allowed_tools: ["CAFE", "BROWSER_AGENT"],
+			instructions:
+			"# Cafe Tracker\n\nUse this skill when the user asks about an application's status: \"mera certificate kahan tak pahuncha\", \"scholarship ka status\", \"ack number kya tha\", \"kaun se case chal rahe hain\".\n\n## Steps\n\n1. Read the case from the tracker first (CAFE list/status) \u2014 answer from the record, do not open a portal unnecessarily.\n2. Name the person, service, status, ack number and next-check date. If a step is parked (OTP/captcha/payment/declaration/documents), say exactly what is waiting and on whom.\n3. If the user wants a live status check, open only the official track page; captcha/OTP is the person's step. Update the tracker with what the portal showed \u2014 never invent a status.\n4. Deadline nudges: RTPS appeal window, scholarship institute-verification date, defective-application fix window. Reminders carry no identifiers.\n\n## Limits\n\n- Status comes from the tracker record or the official portal read live \u2014 never guessed.\n- Per-person delete erases that person's cases and files with counts; it always confirms first.",
+			args: {
+							"type": "object",
+							"properties": {
+											"person": {
+															"type": "string",
+															"description": "Person name, when named"
+											},
+											"case": {
+															"type": "string",
+															"description": "Case id, when known"
+											}
+							},
+							"required": []
+			},
+			gate: "confirm",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-certificates-edistrict",
+		name: "certificates-edistrict",
+		description:
+			"Apply for residence, caste, income, NCL, EWS or character certificates on any state's e-District/ServicePlus portal by pattern. Use when the user says \"aavaas praman patra\", \"jaati certificate\" or \"income certificate banana hai\".",
+		category: "civic",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "certificates-edistrict",
+			description:
+				"Apply for residence, caste, income, NCL, EWS or character certificates on any state's e-District/ServicePlus portal by pattern. Use when the user says \"aavaas praman patra\", \"jaati certificate\" or \"income certificate banana hai\".",
+			version: "1.0.0",
+			trigger: "certificates-edistrict",
+			steps: [{ action: "CAFE" }],
+			allowed_tools: ["CAFE", "BROWSER_AGENT"],
+			instructions:
+			"# Certificates \u2014 e-District / ServicePlus (all states)\n\nUse this skill for residence, caste, income, NCL, EWS or character certificates in any Indian state.\n\n## Pattern\n\n1. Ask the purpose first (\"kis kaam ke liye chahiye\") \u2014 the level (circle/block, sub-division, district) depends on it. Ask if a valid certificate already exists; never re-apply needlessly.\n2. Person present + consent for this certificate. Document checklist by state rules (photo, identity proof, land/revenue or address/income proof); name/DOB consistency across documents before filling.\n3. Official portal only: verified state portal, else candidate ServicePlus host verified live with user confirmation. Lookalike sites = stop and warn.\n4. Fill by label matching, cascading district/block dropdowns parent-first, small legible uploads, preview before submit.\n5. Park at login/OTP, captcha, declaration/submit. Certificates are free on the portal in the verified states; a money demand is a fraud warning. Tatkal fee only as shown on the portal.\n6. Capture ack/reference number, set status reminder (SLA + appeal window), download when ready into the case.\n\n## Limits\n\n- Site inspection (no land paper for caste) and police verification (character) are in-person steps \u2014 set expectation, track, never promise removal.\n- Deadlines and fees are read from the portal on the day \u2014 never quoted from memory.",
+			args: {
+							"type": "object",
+							"properties": {
+											"person": {
+															"type": "string",
+															"description": "Person the certificate is for"
+											},
+											"certificate": {
+															"type": "string",
+															"enum": [
+																			"residence",
+																			"caste",
+																			"income",
+																			"ncl",
+																			"ews",
+																			"character"
+															],
+															"description": "Certificate type"
+											},
+											"state": {
+															"type": "string",
+															"description": "State"
+											},
+											"district": {
+															"type": "string",
+															"description": "District"
+											}
+							},
+							"required": [
+											"person",
+											"certificate"
+							]
+			},
+			gate: "approval",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-scholarship-apply",
+		name: "scholarship-apply",
+		description:
+			"Apply for scholarships on NSP or state portals by pattern, with OTR, document checklist and institute-verification tracking. Use when the user says \"scholarship apply kar do\" or \"chhatravritti ka form bharna hai\".",
+		category: "civic",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "scholarship-apply",
+			description:
+				"Apply for scholarships on NSP or state portals by pattern, with OTR, document checklist and institute-verification tracking. Use when the user says \"scholarship apply kar do\" or \"chhatravritti ka form bharna hai\".",
+			version: "1.0.0",
+			trigger: "scholarship-apply",
+			steps: [{ action: "CAFE" }],
+			allowed_tools: ["CAFE", "BROWSER_AGENT"],
+			instructions:
+			"# Scholarship Apply (NSP + state)\n\nUse this skill when a student wants a scholarship application filled: NSP central schemes, Bihar PMS/MedhaSoft, or any state scholarship portal by the same pattern.\n\n## Pattern\n\n1. Read the scheme row and last date from the official portal on the day of applying \u2014 dates extend in steps; never quote a deadline from memory. A closed window means status help only, no apply promise.\n2. Eligibility first: class/course, category, family income, institute. Document checklist: Aadhaar, marksheet, admission proof + fee receipt, income/caste certificate, bank passbook (student's own, Aadhaar-seeded \u2014 seeding is not linking), photo.\n3. OTR/registration check. NSP OTR face authentication is app-only (NSP OTR + AadhaarFaceRD) \u2014 guide and hand over; CSC assisted total is fixed Rs 30. Portal application itself is free.\n4. Fill by label matching, upload small legible documents, preview, then the student does declaration/submit. Park at OTP/captcha.\n5. Capture application id. The real deadline is institute verification \u2014 track it and nudge the student to get the institute nodal officer to verify. Defective applications get fixed inside the window.\n\n## Limits\n\n- Never invent eligibility, amounts or dates. Wrong portal/category = rejection risk \u2014 check state and category routing first.\n- This skill APPLIES; the read-only formmitra-tracker promise is unchanged.",
+			args: {
+							"type": "object",
+							"properties": {
+											"person": {
+															"type": "string",
+															"description": "Student name"
+											},
+											"scheme": {
+															"type": "string",
+															"description": "Scheme or portal named by user"
+											},
+											"state": {
+															"type": "string",
+															"description": "State, for state scholarships"
+											}
+							},
+							"required": [
+											"person"
+							]
+			},
+			gate: "approval",
+			origin: "catalog",
+		} as SkillManifest,
+	},
 ];
 
 // --- D1 helpers (skill_catalog is 0018; installs track per-tenant use) ---
@@ -2711,7 +2888,7 @@ export type InstallCatalogResult =
  * Order (fail-closed, cheapest check first): skill exists → skill is
  * enabled (Slice 2: a disabled skill refuses with skill_disabled) →
  * tenant's plan reaches the skill's tier → install cap
- * (planLimits().skills: Free 24, Pro/Business uncapped) → idempotent
+ * (planLimits().skills: Free 28, Pro/Business uncapped) → idempotent
  * insert + trace.
  * Returns the manifest JSON so the phone can store the skill locally.
  */

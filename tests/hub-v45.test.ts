@@ -71,7 +71,7 @@ describe("Hub v45 (1.36.16 current: migration 0034)", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.version).toBe("53");
+    expect(body.version).toBe("54");
   });
 
   it("seeded 1.36.16 current row -> /download shows 1.36.16 + Hub v46", async () => {
@@ -84,8 +84,8 @@ describe("Hub v45 (1.36.16 current: migration 0034)", () => {
     expect(page.text).toContain("17.17 MiB");
     expect(page.text).toContain("19IMTCSRoTdo92n2trGq7ZHERhgFcu7z0");
     expect(page.text).toContain("Skills now really run");
-    expect(page.text).toContain("Hub v53");
-    expect(page.text).toContain("The current hub version is v53.");
+    expect(page.text).toContain("Hub v54");
+    expect(page.text).toContain("The current hub version is v54.");
     expect(page.text).not.toContain("1.36.15");
   });
 

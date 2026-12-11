@@ -1,0 +1,1 @@
+{"properties":{"person":{"description":"Student name","type":"string"},"scheme":{"description":"Scheme or portal named by user","type":"string"},"state":{"description":"State, for state scholarships","type":"string"}},"required":["person"],"type":"object"}
