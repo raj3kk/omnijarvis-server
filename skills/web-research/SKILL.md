@@ -1,7 +1,7 @@
 ---
 name: web-research
-description: Use when the user asks something that needs live information.
-version: 1.0.1
+description: Use when the user asks "internet par khojo", "jaankari nikalo" or needs live information. NOT for files already on the phone.
+version: 1.0.2
 trigger: research
 allowed-tools: web-search, webview-browser
 gate: none

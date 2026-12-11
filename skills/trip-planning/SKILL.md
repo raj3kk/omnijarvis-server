@@ -1,7 +1,7 @@
 ---
 name: trip-planning
-description: Use when the user wants a trip planned. It never books or pays.
-version: 1.0.1
+description: Use when the user asks "yatra ka plan banao", "ghumne jana hai". It never books or pays. NOT for ticket payment.
+version: 1.0.2
 trigger: trip
 allowed-tools: web-search, calendar-events
 gate: approval

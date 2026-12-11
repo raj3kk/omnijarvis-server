@@ -1,7 +1,7 @@
 ---
 name: knowledge-organization
-description: Use when the user wants something saved, found, or filed.
-version: 1.0.1
+description: Use when the user asks "notes sambhalo", "jaankari jodo", wants something saved/found/filed. NOT for web search.
+version: 1.0.2
 trigger: organize
 allowed-tools: drive-files, drive-upload
 gate: confirm

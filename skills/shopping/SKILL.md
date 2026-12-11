@@ -1,7 +1,7 @@
 ---
 name: shopping
-description: Use when the user wants to buy or price-check something. It never buys.
-version: 1.0.1
+description: Use when the user asks "ye cheez kharidni hai", "daam compare karo", wants to buy or price-check. It never buys. NOT for bill payment.
+version: 1.0.2
 trigger: shop
 allowed-tools: web-search
 gate: approval

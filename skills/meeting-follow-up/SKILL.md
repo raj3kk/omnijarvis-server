@@ -1,7 +1,7 @@
 ---
 name: meeting-follow-up
-description: Use after a meeting when the user shares notes or a transcript.
-version: 1.0.1
+description: Use after a meeting when the user shares notes/transcript: "meeting ke notes se kaam nikalo". NOT for scheduling a new meeting.
+version: 1.0.2
 trigger: meeting
 allowed-tools: gmail-send, drive-upload
 gate: approval

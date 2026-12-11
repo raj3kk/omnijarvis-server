@@ -1,7 +1,7 @@
 ---
 name: documents
-description: Use when the user wants a report, a note, or fields extracted from a file.
-version: 1.0.1
+description: Use when the user asks "document banao", "letter likho", wants a report/note or fields extracted. NOT for photo editing.
+version: 1.0.2
 trigger: document
 allowed-tools: docs-ingest, docs-extract, docs-certificate
 gate: confirm

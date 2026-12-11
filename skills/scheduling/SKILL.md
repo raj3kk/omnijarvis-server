@@ -1,7 +1,7 @@
 ---
 name: scheduling
-description: Use when the user asks what is free, or wants an event made or cancelled.
-version: 1.0.1
+description: Use when the user asks "kal meeting laga do", "free kab hoon", wants an event made or cancelled. NOT for alarms/reminders.
+version: 1.0.2
 trigger: schedule
 allowed-tools: calendar-events
 gate: confirm

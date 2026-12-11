@@ -1,7 +1,7 @@
 ---
 name: messaging
-description: Use when the user wants a message written or sent in the Jarvis in-app chat. WhatsApp and SMS are not available in v1.
-version: 1.0.1
+description: Use when the user asks "message likho", "usko message bhejo" in the Jarvis in-app chat. NOT for email.
+version: 1.0.2
 trigger: message
 allowed-tools: in-app-chat, fcm-push
 gate: approval

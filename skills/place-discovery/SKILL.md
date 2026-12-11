@@ -1,7 +1,7 @@
 ---
 name: place-discovery
-description: Use when the user asks where to go or what is nearby.
-version: 1.0.1
+description: Use when the user asks "paas me achha khana batao", where to go or what is nearby. NOT for online shopping.
+version: 1.0.2
 trigger: place
 allowed-tools: web-search, maps-link
 gate: none
