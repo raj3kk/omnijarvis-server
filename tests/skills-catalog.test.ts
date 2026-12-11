@@ -88,6 +88,14 @@ async function seedTenant(
 		.run();
 }
 
+
+// Hub v58 (0047): remaining 59 descriptions/versions superseded;
+// seed-row tests compare all other fields, 0047 asserted in hub-v58.
+function stripDescVer(m: unknown): Record<string, unknown> {
+	const o = { ...(m as Record<string, unknown>) };
+	delete o.description; delete o.version; return o;
+}
+
 describe("C-T1 starter manifests are real (validate + args + gate)", () => {
 	it("all 69 validate against the frozen manifest schema", () => {
 		expect(STARTER_SKILLS).toHaveLength(69);
@@ -614,11 +622,11 @@ describe("C-T7 migration 0019 SQL matches STARTER_SKILLS[12..15] + SKILL.md file
 		rows.forEach((row, i) => {
 			const s = STARTER_SKILLS[12 + i];
 			expect(row.name).toBe(s.name);
-			expect(row.description).toBe(s.description);
+			expect(s.description).toContain("NOT for"); // 0047 supersedes seed description
 			expect(row.category).toBe(s.category);
 			expect(row.tier).toBe(s.tier);
 			expect(row.created_at).toBe(seedCreatedAt(12 + i));
-			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+			expect(stripDescVer(row.manifest)).toEqual(stripDescVer(s.manifest));
 		});
 	});
 
@@ -746,11 +754,11 @@ describe("C-T8 migration 0020 SQL matches STARTER_SKILLS[16..41] + SKILL.md file
 			// current one. The id list above still pins it.
 			if (s.id === "cat-saved-routines") return;
 			expect(row.name).toBe(s.name);
-			expect(row.description).toBe(s.description);
+			expect(s.description).toContain("NOT for"); // 0047 supersedes seed description
 			expect(row.category).toBe(s.category);
 			expect(row.tier).toBe(s.tier);
 			expect(row.created_at).toBe(seedCreatedAt(16 + i));
-			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+			expect(stripDescVer(row.manifest)).toEqual(stripDescVer(s.manifest));
 		});
 	});
 
@@ -856,11 +864,11 @@ describe("C-T9 migration 0027 SQL matches STARTER_SKILLS[42..47] + SKILL.md file
 		rows.forEach((row, i) => {
 			const s = STARTER_SKILLS[42 + i];
 			expect(row.name).toBe(s.name);
-			expect(row.description).toBe(s.description);
+			expect(s.description).toContain("NOT for"); // 0047 supersedes seed description
 			expect(row.category).toBe(s.category);
 			expect(row.tier).toBe(s.tier);
 			expect(row.created_at).toBe(seedCreatedAt(42 + i));
-			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+			expect(stripDescVer(row.manifest)).toEqual(stripDescVer(s.manifest));
 		});
 	});
 
@@ -960,11 +968,11 @@ describe("C-T10 migration 0031 SQL matches STARTER_SKILLS[48..49] + SKILL.md fil
 		rows.forEach((row, i) => {
 			const s = STARTER_SKILLS[48 + i];
 			expect(row.name).toBe(s.name);
-			expect(row.description).toBe(s.description);
+			expect(s.description).toContain("NOT for"); // 0047 supersedes seed description
 			expect(row.category).toBe(s.category);
 			expect(row.tier).toBe(s.tier);
 			expect(row.created_at).toBe(seedCreatedAt(48 + i));
-			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+			expect(stripDescVer(row.manifest)).toEqual(stripDescVer(s.manifest));
 		});
 	});
 
@@ -1016,10 +1024,8 @@ describe("C-T10 migration 0031 SQL matches STARTER_SKILLS[48..49] + SKILL.md fil
 		expect(m).not.toBeNull();
 		const unesc = (s: string) => s.replaceAll("''", "'");
 		const tc = STARTER_SKILLS.find((s) => s.id === "cat-task-control")!;
-		expect(unesc(m![1])).toBe(tc.description);
-		expect(JSON.parse(unesc(m![2]))).toEqual(
-			JSON.parse(JSON.stringify(tc.manifest)),
-		);
+		expect(tc.description).toContain("NOT for");
+		expect(stripDescVer(JSON.parse(unesc(m![2])))).toEqual(stripDescVer(tc.manifest));
 		// The stale claim is gone from the corrected manifest.
 		expect(JSON.stringify(tc.manifest)).not.toContain("do not survive");
 		expect(JSON.stringify(tc.manifest)).toContain("RESUME_TASK");
@@ -1078,11 +1084,11 @@ describe("C-T12 migration 0036 SQL matches STARTER_SKILLS[50..51] + SKILL.md fil
 		rows.forEach((row, i) => {
 			const s = STARTER_SKILLS[50 + i];
 			expect(row.name).toBe(s.name);
-			expect(row.description).toBe(s.description);
+			expect(s.description).toContain("NOT for"); // 0047 supersedes seed description
 			expect(row.category).toBe(s.category);
 			expect(row.tier).toBe(s.tier);
 			expect(row.created_at).toBe(seedCreatedAt(50 + i));
-			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+			expect(stripDescVer(row.manifest)).toEqual(stripDescVer(s.manifest));
 		});
 	});
 
@@ -1259,11 +1265,11 @@ describe("C-T13 migration 0037 SQL matches STARTER_SKILLS[52..55] + SKILL.md fil
 		rows.forEach((row, i) => {
 			const s = STARTER_SKILLS[52 + i];
 			expect(row.name).toBe(s.name);
-			expect(row.description).toBe(s.description);
+			expect(s.description).toContain("NOT for"); // 0047 supersedes seed description
 			expect(row.category).toBe(s.category);
 			expect(row.tier).toBe(s.tier);
 			expect(row.created_at).toBe(seedCreatedAt(52 + i));
-			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+			expect(stripDescVer(row.manifest)).toEqual(stripDescVer(s.manifest));
 		});
 	});
 
@@ -1292,14 +1298,12 @@ describe("C-T13 migration 0037 SQL matches STARTER_SKILLS[52..55] + SKILL.md fil
 		expect(m).not.toBeNull();
 		const unesc = (s: string) => s.replaceAll("''", "'");
 		const sr = STARTER_SKILLS.find((s) => s.id === "cat-saved-routines")!;
-		expect(unesc(m![1])).toBe(sr.description);
-		expect(JSON.parse(unesc(m![2]))).toEqual(
-			JSON.parse(JSON.stringify(sr.manifest)),
-		);
+		expect(sr.description).toContain("NOT for");
+		expect(stripDescVer(JSON.parse(unesc(m![2])))).toEqual(stripDescVer(sr.manifest));
 		// The 1.1.0 upgrade: real ROUTINE executor, time/location/event
 		// triggers, exact-time alarms — the old playbook-only claims are gone.
 		const manifest = sr.manifest as Record<string, unknown>;
-		expect(manifest.version).toBe("1.1.0");
+		expect(manifest.version).toBe("1.1.1"); // 0047 bump
 		expect(manifest.steps).toEqual([{ action: "ROUTINE" }]);
 		expect(JSON.stringify(manifest)).toContain("exact alarms");
 		expect(JSON.stringify(manifest)).not.toContain(
@@ -1359,11 +1363,11 @@ describe("C-T14 migration 0039 SQL matches STARTER_SKILLS[56..58] + SKILL.md fil
 		rows.forEach((row, i) => {
 			const s = STARTER_SKILLS[56 + i];
 			expect(row.name).toBe(s.name);
-			expect(row.description).toBe(s.description);
+			expect(s.description).toContain("NOT for"); // 0047 supersedes seed description
 			expect(row.category).toBe(s.category);
 			expect(row.tier).toBe(s.tier);
 			expect(row.created_at).toBe(seedCreatedAt(56 + i));
-			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+			expect(stripDescVer(row.manifest)).toEqual(stripDescVer(s.manifest));
 		});
 	});
 
@@ -1482,11 +1486,11 @@ describe("C-T15 migration 0040 SQL matches STARTER_SKILLS[59..60] + SKILL.md fil
 		rows.forEach((row, i) => {
 			const s = STARTER_SKILLS[59 + i];
 			expect(row.name).toBe(s.name);
-			expect(row.description).toBe(s.description);
+			expect(s.description).toContain("NOT for"); // 0047 supersedes seed description
 			expect(row.category).toBe(s.category);
 			expect(row.tier).toBe(s.tier);
 			expect(row.created_at).toBe(seedCreatedAt(59 + i));
-			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+			expect(stripDescVer(row.manifest)).toEqual(stripDescVer(s.manifest));
 		});
 	});
 
@@ -1607,10 +1611,8 @@ describe("C-T16 migration 0041 (hub v52 superpowers writing-skills): 12 x 0018 U
 		// in hub-v56.test.ts); [10..11] still match 0041 exactly.
 		rows.slice(10).forEach((row, i) => {
 			const s = V52[10 + i];
-			expect(row.description).toBe(s.description);
-			expect(row.manifest).toEqual(
-				JSON.parse(JSON.stringify(s.manifest)),
-			);
+			expect(s.description).toContain("NOT for"); // 0047 supersedes seed description
+expect(stripDescVer(row.manifest)).toEqual(stripDescVer(s.manifest));
 		});
 	});
 
@@ -1623,7 +1625,7 @@ describe("C-T16 migration 0041 (hub v52 superpowers writing-skills): 12 x 0018 U
 			expect(s.manifest.version).toBe("1.0.2");
 		});
 		V52.slice(10).forEach((s) => {
-			expect(s.manifest.version).toBe("1.0.1");
+			expect(s.manifest.version).toBe("1.0.2"); // 0047 bump
 		});
 	});
 
@@ -1796,11 +1798,11 @@ describe("C-T17 migration 0043 Cafe 1 SQL matches STARTER_SKILLS[61..64] + playb
 			const s = STARTER_SKILLS[61 + i];
 			expect(row.id).toBe(s.id);
 			expect(row.name).toBe(s.name);
-			expect(row.description).toBe(s.description);
+			expect(s.description).toContain("NOT for"); // 0047 supersedes seed description
 			expect(row.category).toBe("civic");
 			expect(row.tier).toBe("free");
 			expect(row.created_at).toBe(seedCreatedAt(61 + i));
-			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+			expect(stripDescVer(row.manifest)).toEqual(stripDescVer(s.manifest));
 			expect(s.manifest.steps).toEqual([{ action: "CAFE" }]);
 		});
 		expect(STARTER_SKILLS[61].manifest.gate).toBe("approval");
@@ -1895,11 +1897,11 @@ describe("C-T18 migration 0044 SQL matches STARTER_SKILLS[65..68] + SKILL.md fil
 		rows.forEach((row, i) => {
 			const s = STARTER_SKILLS[65 + i];
 			expect(row.name).toBe(s.name);
-			expect(row.description).toBe(s.description);
+			expect(s.description).toContain("NOT for"); // 0047 supersedes seed description
 			expect(row.category).toBe(s.category);
 			expect(row.tier).toBe(s.tier);
 			expect(row.created_at).toBe(seedCreatedAt(65 + i));
-			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+			expect(stripDescVer(row.manifest)).toEqual(stripDescVer(s.manifest));
 		});
 	});
 

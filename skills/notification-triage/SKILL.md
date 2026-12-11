@@ -1,6 +1,7 @@
 ---
 name: notification-triage
-description: Read phone notifications, summarise the important ones, and draft or send direct replies. Use when the user asks what notifications came in or wants to reply to one.
+description: Use when user asks "notification batao kya aaya". NOT for message bhejna bina puche.
+version: 1.0.1
 allowed-tools: notification-read, notification-reply, fcm-push
 gate: approval
 origin: catalog

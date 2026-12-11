@@ -1,6 +1,7 @@
 ---
 name: cafe-intake
-description: Start a consent-bound Cafe case for any government form, certificate, scholarship or document anywhere in India. Use when the user says "form bharna hai", "certificate banana hai" or "apply kar do".
+description: Use when user asks "certificate form shuru karo", cafe intake. NOT for status check.
+version: 1.0.1
 allowed-tools: CAFE, BROWSER_AGENT
 gate: approval
 origin: catalog

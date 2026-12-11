@@ -1,6 +1,7 @@
 ---
 name: coding-builder
-description: Build a website or app from a spoken request: plan, build, push to GitHub, and deploy to Vercel, with evidence at each step. Use when the user says "website banao" or asks for code.
+description: Use when user asks "ek app banao", code/project banana. NOT for document likhna.
+version: 1.0.1
 allowed-tools: BUILD, GITHUB_PUSH, VERCEL_DEPLOY, HTTP_CHECK
 gate: approval
 origin: catalog

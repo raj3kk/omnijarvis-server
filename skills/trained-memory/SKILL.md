@@ -1,6 +1,7 @@
 ---
 name: trained-memory
-description: Remember what the user teaches Jarvis (text, links, PDFs, photos), recall it later, and forget it on request. Use when the user says "yaad rakhna", "maine kya sikhaya tha?", or "bhool jao".
+description: Use when user asks "ye baat yaad rakho", trained memory. NOT for chat export.
+version: 1.0.1
 allowed-tools: docs-ingest, docs-extract, memory-store, memory-recall
 gate: confirm
 origin: catalog

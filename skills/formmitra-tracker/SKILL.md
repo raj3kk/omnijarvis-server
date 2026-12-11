@@ -1,6 +1,7 @@
 ---
 name: formmitra-tracker
-description: Check FormMitra job listings, scholarships, and exam alerts on demand. Use when the user asks about new jobs, a scholarship last date, or an exam alert.
+description: Use when user asks "form ki last date batao", job/form tracking. NOT for filling a form.
+version: 1.0.1
 allowed-tools: web-search, formmitra-digest
 gate: none
 origin: catalog

@@ -1,6 +1,7 @@
 ---
 name: learn-skill
-description: Learn a missing capability: research it, install it as a skill, verify it with a real test, and roll it back on failure. Use when the user says "ye kaam seekho" or Jarvis hits a task it cannot do.
+description: Use when user asks "ye naya kaam seekho", learn capability. NOT for yaad rakho memory.
+version: 1.0.1
 allowed-tools: web-search, webview-browser, skill-install
 gate: confirm
 origin: catalog

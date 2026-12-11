@@ -1,7 +1,7 @@
 ---
 name: live-page-checks
-description: Use when the user names a product page and asks what it costs or whether it is in stock right now.
-version: 1.0.1
+description: Use when user asks "is page par daam abhi kitna hai", live price/stock check. NOT for general web search.
+version: 1.0.2
 trigger: check page
 allowed-tools: webview-browser
 gate: none

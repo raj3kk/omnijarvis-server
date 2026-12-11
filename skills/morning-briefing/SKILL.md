@@ -1,6 +1,7 @@
 ---
 name: morning-briefing
-description: A morning briefing — pending plans, today's calendar, unread important mail, overnight events and reminders due, in one spoken and written summary.
+description: Use when user asks "aaj ka din batao", subah ki khabar/briefing. NOT for single weather query.
+version: 1.0.1
 allowed-tools: gmail-messages, calendar-events, plans-list
 gate: none
 origin: catalog

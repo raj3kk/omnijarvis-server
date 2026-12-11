@@ -1,6 +1,7 @@
 ---
 name: flipify-store
-description: Answer Flipify store questions (orders, stock, prices) and draft dealer follow-ups. Use when the user asks about his Flipify storefront, an order, a product's stock or price, or a dealer.
+description: Use when user asks "flipify store ke order batao". NOT for personal shopping.
+version: 1.0.1
 allowed-tools: flipify-orders, flipify-stock, flipify-prices, gmail-send
 gate: approval
 origin: catalog

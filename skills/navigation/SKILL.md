@@ -1,6 +1,7 @@
 ---
 name: navigation
-description: Open a route in Google Maps (or the browser) for a place the user names. Use when the user says "Patna Junction ka rasta dikhao" or asks how to get somewhere.
+description: Use when user asks "rasta batao maps", navigation. NOT for yatra plan.
+version: 1.0.1
 allowed-tools: maps-open, web-search
 gate: none
 origin: catalog

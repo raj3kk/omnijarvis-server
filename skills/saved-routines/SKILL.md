@@ -1,12 +1,12 @@
 ---
 name: saved-routines
-description: Save and run repeating routines on a time, place, or event trigger ("roz subah 7 baje X karo", "ghar pahunchte hi Y karo") and reuse learned patterns. Use when the user asks Jarvis to do the same thing on a schedule or to remember a repeated task.
+description: Use when user asks "roz wala routine chalao", saved routine. NOT for one-time reminder.
 allowed-tools: routine-store, routine-run, web-search
 gate: confirm
 origin: catalog
 category: productivity
 tier: free
-version: 1.1.0
+version: 1.1.1
 ---
 
 # Saved Routines

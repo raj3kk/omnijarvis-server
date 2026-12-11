@@ -1,6 +1,7 @@
 ---
 name: browser-driving
-description: Drive Jarvis's own in-app browser for a task: open pages, tap, type, fill forms, extract data, download and upload files. Use when the user asks Jarvis to do something on a website.
+description: Use when user asks "website kholo form bharo", browser kaam. NOT for phone app control.
+version: 1.0.1
 allowed-tools: BROWSER_JOB, webview-browser, web-search
 gate: confirm
 origin: catalog

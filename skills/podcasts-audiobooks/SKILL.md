@@ -1,6 +1,7 @@
 ---
 name: podcasts-audiobooks
-description: Play, pause, resume and now-playing for podcasts and audiobooks from the phone's own media apps. Use when the user says "podcast chalao" or "continue my podcast".
+description: Use when user asks "podcast chalao sunna hai". NOT for gaana.
+version: 1.0.1
 allowed-tools: PODCAST_PLAY
 gate: none
 origin: catalog

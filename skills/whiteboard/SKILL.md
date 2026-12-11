@@ -1,6 +1,7 @@
 ---
 name: whiteboard
-description: Draw and write on Jarvis's whiteboard and post notes to it. Use when the user asks Jarvis to draw, sketch, or write something on the whiteboard.
+description: Use when user asks "whiteboard par likho/dikhao". NOT for document file.
+version: 1.0.1
 allowed-tools: whiteboard-draw, whiteboard-message
 gate: none
 origin: catalog

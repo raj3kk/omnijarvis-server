@@ -1,6 +1,7 @@
 ---
 name: travel-search
-description: Search and compare flights and hotels by price and time. Search only: never books, never pays. Use when the user asks for the cheapest flight or a hotel.
+description: Use when user asks "train/flight ticket khojo". NOT for payment/booking confirm.
+version: 1.0.1
 allowed-tools: web-search, webview-browser
 gate: none
 origin: catalog

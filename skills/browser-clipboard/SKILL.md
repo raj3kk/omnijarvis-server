@@ -1,6 +1,7 @@
 ---
 name: browser-clipboard
-description: Read the clipboard and paste it where Jarvis needs it: open a copied link, or fill a form with copied text. Use when the user says "jo copy kiya hai" or wants copied text used.
+description: Use when user asks "copy chipkao browser me". NOT for chat copy.
+version: 1.0.1
 allowed-tools: clipboard-read, clipboard-paste
 gate: confirm
 origin: catalog

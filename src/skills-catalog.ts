@@ -511,15 +511,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-live-page-checks",
 		name: "live-page-checks",
 		description:
-			"Use when the user names a product page and asks what it costs or whether it is in stock right now.",
+			"Use when user asks \"is page par daam abhi kitna hai\", live price/stock check. NOT for general web search.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "live-page-checks",
 			description:
-				"Use when the user names a product page and asks what it costs or whether it is in stock right now.",
-			version: "1.0.1",
+				"Use when user asks \"is page par daam abhi kitna hai\", live price/stock check. NOT for general web search.",
+			version: "1.0.2",
 			trigger: "check page",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["webview-browser"],
@@ -545,15 +545,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-transcription",
 		name: "transcription",
 		description:
-			"Use when the user shares a recording and wants the words as text.",
+			"Use when user asks \"is recording ko likh do\", audio/video to text. NOT for translation.",
 		category: "productivity",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "transcription",
 			description:
-				"Use when the user shares a recording and wants the words as text.",
-			version: "1.0.1",
+				"Use when user asks \"is recording ko likh do\", audio/video to text. NOT for translation.",
+			version: "1.0.2",
 			trigger: "transcribe",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["speech-to-text"],
@@ -579,15 +579,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-whatsapp-messaging",
 		name: "whatsapp-messaging",
 		description:
-			"Read WhatsApp messages, draft replies, and send with approval. Use when the user asks what someone said on WhatsApp or wants a reply sent.",
+			"Use when user asks \"whatsapp par message bhejo\". NOT for email/SMS.",
 		category: "communication",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "whatsapp-messaging",
 			description:
-			"Read WhatsApp messages, draft replies, and send with approval. Use when the user asks what someone said on WhatsApp or wants a reply sent.",
-			version: "1.0.0",
+			"Use when user asks \"whatsapp par message bhejo\". NOT for email/SMS.",
+			version: "1.0.1",
 			trigger: "whatsapp-messaging",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["whatsapp-messages", "whatsapp-send"],
@@ -619,15 +619,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-reminders",
 		name: "reminders",
 		description:
-			"Set exact-time local reminders and list or cancel them, on-device. Use when the user asks to be reminded at a time or on a day.",
+			"Use when user asks \"yaad dilana\", \"alarm laga do\". NOT for calendar meeting.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "reminders",
 			description:
-			"Set exact-time local reminders and list or cancel them, on-device. Use when the user asks to be reminded at a time or on a day.",
-			version: "1.0.0",
+			"Use when user asks \"yaad dilana\", \"alarm laga do\". NOT for calendar meeting.",
+			version: "1.0.1",
 			trigger: "reminders",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["schedule-reminder", "reminders-list"],
@@ -664,15 +664,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-morning-briefing",
 		name: "morning-briefing",
 		description:
-			"A morning briefing — pending plans, today's calendar, unread important mail, overnight events and reminders due, in one spoken and written summary.",
+			"Use when user asks \"aaj ka din batao\", subah ki khabar/briefing. NOT for single weather query.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "morning-briefing",
 			description:
-			"A morning briefing — pending plans, today's calendar, unread important mail, overnight events and reminders due, in one spoken and written summary.",
-			version: "1.0.0",
+			"Use when user asks \"aaj ka din batao\", subah ki khabar/briefing. NOT for single weather query.",
+			version: "1.0.1",
 			trigger: "morning-briefing",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["gmail-messages", "calendar-events", "plans-list"],
@@ -696,15 +696,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-device-control",
 		name: "device-control",
 		description:
-			"Control the phone — WiFi, Bluetooth, brightness, Do Not Disturb, volume, open apps and take screenshots. Use when the user asks the phone to change or open something.",
+			"Use when user asks \"torch jala do\", \"app kholo\", phone control. NOT for browser page work.",
 		category: "device",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "device-control",
 			description:
-			"Control the phone — WiFi, Bluetooth, brightness, Do Not Disturb, volume, open apps and take screenshots. Use when the user asks the phone to change or open something.",
-			version: "1.0.0",
+			"Use when user asks \"torch jala do\", \"app kholo\", phone control. NOT for browser page work.",
+			version: "1.0.1",
 			trigger: "device-control",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["shell-setting", "shell-app", "shell-screenshot"],
@@ -736,15 +736,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-flipify-store",
 		name: "flipify-store",
 		description:
-			"Answer Flipify store questions (orders, stock, prices) and draft dealer follow-ups. Use when the user asks about his Flipify storefront, an order, a product's stock or price, or a dealer.",
+			"Use when user asks \"flipify store ke order batao\". NOT for personal shopping.",
 		category: "commerce",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "flipify-store",
 			description:
-			"Answer Flipify store questions (orders, stock, prices) and draft dealer follow-ups. Use when the user asks about his Flipify storefront, an order, a product's stock or price, or a dealer.",
-			version: "1.0.0",
+			"Use when user asks \"flipify store ke order batao\". NOT for personal shopping.",
+			version: "1.0.1",
 			trigger: "flipify-store",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["flipify-orders", "flipify-stock", "flipify-prices", "gmail-send"],
@@ -777,15 +777,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-formmitra-tracker",
 		name: "formmitra-tracker",
 		description:
-			"Check FormMitra job listings, scholarships, and exam alerts on demand. Use when the user asks about new jobs, a scholarship last date, or an exam alert.",
+			"Use when user asks \"form ki last date batao\", job/form tracking. NOT for filling a form.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "formmitra-tracker",
 			description:
-			"Check FormMitra job listings, scholarships, and exam alerts on demand. Use when the user asks about new jobs, a scholarship last date, or an exam alert.",
-			version: "1.0.0",
+			"Use when user asks \"form ki last date batao\", job/form tracking. NOT for filling a form.",
+			version: "1.0.1",
 			trigger: "formmitra-tracker",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["web-search", "formmitra-digest"],
@@ -814,15 +814,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-whopclip-helper",
 		name: "whopclip-helper",
 		description:
-			"Drive the WhopClip clipping pipeline from Jarvis: campaigns, submissions, rewards, and daily status. Use when the user asks about clipping, a campaign, or a submission.",
+			"Use when user asks \"clip ka kaam batao\", Whop clipping help. NOT for general video editing.",
 		category: "commerce",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "whopclip-helper",
 			description:
-			"Drive the WhopClip clipping pipeline from Jarvis: campaigns, submissions, rewards, and daily status. Use when the user asks about clipping, a campaign, or a submission.",
-			version: "1.0.0",
+			"Use when user asks \"clip ka kaam batao\", Whop clipping help. NOT for general video editing.",
+			version: "1.0.1",
 			trigger: "whopclip-helper",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["whopclip-campaigns", "whopclip-submissions", "webview-browser"],
@@ -851,15 +851,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-health-connect",
 		name: "health-connect",
 		description:
-			"Read on-device Health Connect data: sleep, steps, workouts, and weekly summaries. Use when the user asks about his sleep, steps, or exercise.",
+			"Use when user asks \"aaj kitne kadam chale\", sleep/steps/health. NOT for medical advice.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "health-connect",
 			description:
-			"Read on-device Health Connect data: sleep, steps, workouts, and weekly summaries. Use when the user asks about his sleep, steps, or exercise.",
-			version: "1.0.0",
+			"Use when user asks \"aaj kitne kadam chale\", sleep/steps/health. NOT for medical advice.",
+			version: "1.0.1",
 			trigger: "health-connect",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["health-read"],
@@ -889,15 +889,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-price-watch",
 		name: "price-watch",
 		description:
-			"Watch a product's price and alert the user when it drops below a target. Use when the user wants a price-drop alert, a wishlist tracked, or products compared.",
+			"Use when user asks \"daam par nazar rakho\", price watch/alert. NOT for buying now.",
 		category: "commerce",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "price-watch",
 			description:
-			"Watch a product's price and alert the user when it drops below a target. Use when the user wants a price-drop alert, a wishlist tracked, or products compared.",
-			version: "1.0.0",
+			"Use when user asks \"daam par nazar rakho\", price watch/alert. NOT for buying now.",
+			version: "1.0.1",
 			trigger: "price-watch",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["webview-browser", "web-search", "price-watch-list"],
@@ -930,15 +930,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-upi-helper",
 		name: "upi-helper",
 		description:
-			"Track spending from on-device bank SMS notifications and open UPI payment links in the user's own UPI app. Use when the user asks how much he spent or wants to pay someone by UPI.",
+			"Use when user asks \"upi payment ki jaankari\", spending summary. Jarvis never pays/PIN. NOT for payment karna.",
 		category: "commerce",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "upi-helper",
 			description:
-			"Track spending from on-device bank SMS notifications and open UPI payment links in the user's own UPI app. Use when the user asks how much he spent or wants to pay someone by UPI.",
-			version: "1.0.0",
+			"Use when user asks \"upi payment ki jaankari\", spending summary. Jarvis never pays/PIN. NOT for payment karna.",
+			version: "1.0.1",
 			trigger: "upi-helper",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["sms-read", "upi-intent"],
@@ -976,15 +976,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-calls",
 		name: "calls",
 		description:
-			"Answer and talk on phone calls, dial numbers, open WhatsApp calls, and read the call log. Use when the user asks Jarvis to handle a call or dial someone.",
+			"Use when user asks \"usko call karo\". NOT for WhatsApp message.",
 		category: "communication",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "calls",
 			description:
-			"Answer and talk on phone calls, dial numbers, open WhatsApp calls, and read the call log. Use when the user asks Jarvis to handle a call or dial someone.",
-			version: "1.0.0",
+			"Use when user asks \"usko call karo\". NOT for WhatsApp message.",
+			version: "1.0.1",
 			trigger: "calls",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["call-answer", "call-dial", "call-log", "whatsapp-call-intent"],
@@ -1017,15 +1017,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-coding-builder",
 		name: "coding-builder",
 		description:
-			"Build a website or app from a spoken request: plan, build, push to GitHub, and deploy to Vercel, with evidence at each step. Use when the user says \"website banao\" or asks for code.",
+			"Use when user asks \"ek app banao\", code/project banana. NOT for document likhna.",
 		category: "productivity",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "coding-builder",
 			description:
-			"Build a website or app from a spoken request: plan, build, push to GitHub, and deploy to Vercel, with evidence at each step. Use when the user says \"website banao\" or asks for code.",
-			version: "1.0.0",
+			"Use when user asks \"ek app banao\", code/project banana. NOT for document likhna.",
+			version: "1.0.1",
 			trigger: "coding-builder",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["BUILD", "GITHUB_PUSH", "VERCEL_DEPLOY", "HTTP_CHECK"],
@@ -1058,15 +1058,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-tutor",
 		name: "tutor",
 		description:
-			"Study plans, quizzes, and exam-date alerts for the user's exam and job preparation. Use when the user asks about a syllabus, wants a quiz, or wants to study.",
+			"Use when user asks \"ye topic samjhao\", padhai/tutor. NOT for exam me nakal.",
 		category: "research",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "tutor",
 			description:
-			"Study plans, quizzes, and exam-date alerts for the user's exam and job preparation. Use when the user asks about a syllabus, wants a quiz, or wants to study.",
-			version: "1.0.0",
+			"Use when user asks \"ye topic samjhao\", padhai/tutor. NOT for exam me nakal.",
+			version: "1.0.1",
 			trigger: "tutor",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["web-search", "webview-browser"],
@@ -1095,15 +1095,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-travel-search",
 		name: "travel-search",
 		description:
-			"Search and compare flights and hotels by price and time. Search only: never books, never pays. Use when the user asks for the cheapest flight or a hotel.",
+			"Use when user asks \"train/flight ticket khojo\". NOT for payment/booking confirm.",
 		category: "travel",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "travel-search",
 			description:
-			"Search and compare flights and hotels by price and time. Search only: never books, never pays. Use when the user asks for the cheapest flight or a hotel.",
-			version: "1.0.0",
+			"Use when user asks \"train/flight ticket khojo\". NOT for payment/booking confirm.",
+			version: "1.0.1",
 			trigger: "travel-search",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["web-search", "webview-browser"],
@@ -1144,15 +1144,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-saved-routines",
 		name: "saved-routines",
 		description:
-			"Save and run repeating routines on a time, place, or event trigger (\"roz subah 7 baje X karo\", \"ghar pahunchte hi Y karo\") and reuse learned patterns. Use when the user asks Jarvis to do the same thing on a schedule or to remember a repeated task.",
+			"Use when user asks \"roz wala routine chalao\", saved routine. NOT for one-time reminder.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "saved-routines",
 			description:
-			"Save and run repeating routines on a time, place, or event trigger (\"roz subah 7 baje X karo\", \"ghar pahunchte hi Y karo\") and reuse learned patterns. Use when the user asks Jarvis to do the same thing on a schedule or to remember a repeated task.",
-			version: "1.1.0",
+			"Use when user asks \"roz wala routine chalao\", saved routine. NOT for one-time reminder.",
+			version: "1.1.1",
 			trigger: "saved-routines",
 			steps: [{ action: "ROUTINE" }],
 			allowed_tools: ["routine-store", "routine-run", "web-search"],
@@ -1189,15 +1189,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-browser-driving",
 		name: "browser-driving",
 		description:
-			"Drive Jarvis's own in-app browser for a task: open pages, tap, type, fill forms, extract data, download and upload files. Use when the user asks Jarvis to do something on a website.",
+			"Use when user asks \"website kholo form bharo\", browser kaam. NOT for phone app control.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "browser-driving",
 			description:
-			"Drive Jarvis's own in-app browser for a task: open pages, tap, type, fill forms, extract data, download and upload files. Use when the user asks Jarvis to do something on a website.",
-			version: "1.0.0",
+			"Use when user asks \"website kholo form bharo\", browser kaam. NOT for phone app control.",
+			version: "1.0.1",
 			trigger: "browser-driving",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["BROWSER_JOB", "webview-browser", "web-search"],
@@ -1229,15 +1229,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-files-on-device",
 		name: "files-on-device",
 		description:
-			"Browse, read, write, copy, move, search, and manage files and APKs on the phone. Use when the user asks about a file, wants a file found, edited, or an APK installed.",
+			"Use when user asks \"phone ki file khojo\", file list/read. NOT for web download search.",
 		category: "device",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "files-on-device",
 			description:
-			"Browse, read, write, copy, move, search, and manage files and APKs on the phone. Use when the user asks about a file, wants a file found, edited, or an APK installed.",
-			version: "1.0.0",
+			"Use when user asks \"phone ki file khojo\", file list/read. NOT for web download search.",
+			version: "1.0.1",
 			trigger: "files-on-device",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["files-list", "files-read", "files-write", "files-search", "apk-install"],
@@ -1278,15 +1278,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-terminal",
 		name: "terminal",
 		description:
-			"Run shell commands in the in-app terminal and report the output. Use when the user asks Jarvis to run a command or check something from the terminal.",
+			"Use when user asks \"terminal me command chalao\". NOT for normal chat sawal.",
 		category: "device",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "terminal",
 			description:
-			"Run shell commands in the in-app terminal and report the output. Use when the user asks Jarvis to run a command or check something from the terminal.",
-			version: "1.0.0",
+			"Use when user asks \"terminal me command chalao\". NOT for normal chat sawal.",
+			version: "1.0.1",
 			trigger: "terminal",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["terminal-shell"],
@@ -1314,15 +1314,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-trained-memory",
 		name: "trained-memory",
 		description:
-			"Remember what the user teaches Jarvis (text, links, PDFs, photos), recall it later, and forget it on request. Use when the user says \"yaad rakhna\", \"maine kya sikhaya tha?\", or \"bhool jao\".",
+			"Use when user asks \"ye baat yaad rakho\", trained memory. NOT for chat export.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "trained-memory",
 			description:
-			"Remember what the user teaches Jarvis (text, links, PDFs, photos), recall it later, and forget it on request. Use when the user says \"yaad rakhna\", \"maine kya sikhaya tha?\", or \"bhool jao\".",
-			version: "1.0.0",
+			"Use when user asks \"ye baat yaad rakho\", trained memory. NOT for chat export.",
+			version: "1.0.1",
 			trigger: "trained-memory",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["docs-ingest", "docs-extract", "memory-store", "memory-recall"],
@@ -1359,15 +1359,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-voice-control",
 		name: "voice-control",
 		description:
-			"Talk to Jarvis by voice: wake word, spoken commands, and spoken (Swara) replies. Use when the user speaks a command or asks Jarvis to speak an answer.",
+			"Use when user asks \"awaaz se control\", voice settings. NOT for call karna.",
 		category: "device",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "voice-control",
 			description:
-			"Talk to Jarvis by voice: wake word, spoken commands, and spoken (Swara) replies. Use when the user speaks a command or asks Jarvis to speak an answer.",
-			version: "1.0.0",
+			"Use when user asks \"awaaz se control\", voice settings. NOT for call karna.",
+			version: "1.0.1",
 			trigger: "voice-control",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["speech-to-text", "voice-speak"],
@@ -1395,15 +1395,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-notification-triage",
 		name: "notification-triage",
 		description:
-			"Read phone notifications, summarise the important ones, and draft or send direct replies. Use when the user asks what notifications came in or wants to reply to one.",
+			"Use when user asks \"notification batao kya aaya\". NOT for message bhejna bina puche.",
 		category: "communication",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "notification-triage",
 			description:
-			"Read phone notifications, summarise the important ones, and draft or send direct replies. Use when the user asks what notifications came in or wants to reply to one.",
-			version: "1.0.0",
+			"Use when user asks \"notification batao kya aaya\". NOT for message bhejna bina puche.",
+			version: "1.0.1",
 			trigger: "notification-triage",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["notification-read", "notification-reply", "fcm-push"],
@@ -1440,15 +1440,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-phone-health",
 		name: "phone-health",
 		description:
-			"Check the phone's health: battery, storage, memory, crashes, and diagnostics. Use when the user asks how the phone is doing or why something is slow.",
+			"Use when user asks \"battery/storage batao\", phone health. NOT for health/body data.",
 		category: "device",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "phone-health",
 			description:
-			"Check the phone's health: battery, storage, memory, crashes, and diagnostics. Use when the user asks how the phone is doing or why something is slow.",
-			version: "1.0.0",
+			"Use when user asks \"battery/storage batao\", phone health. NOT for health/body data.",
+			version: "1.0.1",
 			trigger: "phone-health",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["diagnostics-read"],
@@ -1473,15 +1473,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-cron-jobs",
 		name: "cron-jobs",
 		description:
-			"Manage the hub's scheduled jobs: list, create, enable, disable, and delete them. Use when the user asks about his scheduled jobs or wants one created or stopped.",
+			"Use when user asks \"har roz apne aap karo\", scheduled job. NOT for ek baar ka reminder.",
 		category: "productivity",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "cron-jobs",
 			description:
-			"Manage the hub's scheduled jobs: list, create, enable, disable, and delete them. Use when the user asks about his scheduled jobs or wants one created or stopped.",
-			version: "1.0.0",
+			"Use when user asks \"har roz apne aap karo\", scheduled job. NOT for ek baar ka reminder.",
+			version: "1.0.1",
 			trigger: "cron-jobs",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["cron-jobs", "cron-parse"],
@@ -1518,15 +1518,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-task-control",
 		name: "task-control",
 		description:
-			"Check the status of Jarvis's running plans and long LOOP tasks, resume one, or stop one on request. Use when the user asks where his work stands, wants a task resumed, or wants a task stopped.",
+			"Use when user asks \"ruka kaam phir shuru karo\", task resume/stop. NOT for naya kaam shuru.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "task-control",
 			description:
-			"Check the status of Jarvis's running plans and long LOOP tasks, resume one, or stop one on request. Use when the user asks where his work stands, wants a task resumed, or wants a task stopped.",
-			version: "1.0.0",
+			"Use when user asks \"ruka kaam phir shuru karo\", task resume/stop. NOT for naya kaam shuru.",
+			version: "1.0.1",
 			trigger: "task-control",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["plans-list", "plans-cancel", "plans-resume"],
@@ -1555,15 +1555,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-whiteboard",
 		name: "whiteboard",
 		description:
-			"Draw and write on Jarvis's whiteboard and post notes to it. Use when the user asks Jarvis to draw, sketch, or write something on the whiteboard.",
+			"Use when user asks \"whiteboard par likho/dikhao\". NOT for document file.",
 		category: "productivity",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "whiteboard",
 			description:
-			"Draw and write on Jarvis's whiteboard and post notes to it. Use when the user asks Jarvis to draw, sketch, or write something on the whiteboard.",
-			version: "1.0.0",
+			"Use when user asks \"whiteboard par likho/dikhao\". NOT for document file.",
+			version: "1.0.1",
 			trigger: "whiteboard",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["whiteboard-draw", "whiteboard-message"],
@@ -1596,15 +1596,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-live-screen",
 		name: "live-screen",
 		description:
-			"Read what is on the phone's screen right now (OCR snapshot) and describe it. Use when the user asks what is showing on his screen.",
+			"Use when user asks \"screen par kya hai batao\". NOT for OTP/banking screen.",
 		category: "device",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "live-screen",
 			description:
-			"Read what is on the phone's screen right now (OCR snapshot) and describe it. Use when the user asks what is showing on his screen.",
-			version: "1.0.0",
+			"Use when user asks \"screen par kya hai batao\". NOT for OTP/banking screen.",
+			version: "1.0.1",
 			trigger: "live-screen",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["live-screen-read"],
@@ -1628,15 +1628,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-captcha-assist",
 		name: "captcha-assist",
 		description:
-			"Help the user past a captcha: detect it, explain it, and solve simple ones or wait for his help. Use when a captcha blocks a browser task.",
+			"Use when user asks \"captcha aaya madad karo\". Human solves, Jarvis never auto-solves. NOT for login bypass.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "captcha-assist",
 			description:
-			"Help the user past a captcha: detect it, explain it, and solve simple ones or wait for his help. Use when a captcha blocks a browser task.",
-			version: "1.0.0",
+			"Use when user asks \"captcha aaya madad karo\". Human solves, Jarvis never auto-solves. NOT for login bypass.",
+			version: "1.0.1",
 			trigger: "captcha-assist",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["captcha-solve", "webview-browser"],
@@ -1664,15 +1664,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-hub-setup",
 		name: "hub-setup",
 		description:
-			"Check and explain Jarvis setup status: licence, pairing, Google connection, and permissions. Use when the user asks if Jarvis is set up or why something is not working.",
+			"Use when user asks \"hub setup/jodo\", pairing/setup. NOT for roz ka kaam.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "hub-setup",
 			description:
-			"Check and explain Jarvis setup status: licence, pairing, Google connection, and permissions. Use when the user asks if Jarvis is set up or why something is not working.",
-			version: "1.0.0",
+			"Use when user asks \"hub setup/jodo\", pairing/setup. NOT for roz ka kaam.",
+			version: "1.0.1",
 			trigger: "hub-setup",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["licence-status", "pairing-status", "google-status", "permissions-check"],
@@ -1697,15 +1697,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-supabase-tables",
 		name: "supabase-tables",
 		description:
-			"Create tables in the user's own Supabase project from a description. Use when the user asks Jarvis to make database tables in Supabase.",
+			"Use when user asks \"supabase table data batao\". NOT for phone files.",
 		category: "productivity",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "supabase-tables",
 			description:
-			"Create tables in the user's own Supabase project from a description. Use when the user asks Jarvis to make database tables in Supabase.",
-			version: "1.0.0",
+			"Use when user asks \"supabase table data batao\". NOT for phone files.",
+			version: "1.0.1",
 			trigger: "supabase-tables",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["SUPABASE_TABLES"],
@@ -1733,15 +1733,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-learn-skill",
 		name: "learn-skill",
 		description:
-			"Learn a missing capability: research it, install it as a skill, verify it with a real test, and roll it back on failure. Use when the user says \"ye kaam seekho\" or Jarvis hits a task it cannot do.",
+			"Use when user asks \"ye naya kaam seekho\", learn capability. NOT for yaad rakho memory.",
 		category: "productivity",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "learn-skill",
 			description:
-			"Learn a missing capability: research it, install it as a skill, verify it with a real test, and roll it back on failure. Use when the user says \"ye kaam seekho\" or Jarvis hits a task it cannot do.",
-			version: "1.0.0",
+			"Use when user asks \"ye naya kaam seekho\", learn capability. NOT for yaad rakho memory.",
+			version: "1.0.1",
 			trigger: "learn-skill",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["web-search", "webview-browser", "skill-install"],
@@ -1769,15 +1769,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-browser-clipboard",
 		name: "browser-clipboard",
 		description:
-			"Read the clipboard and paste it where Jarvis needs it: open a copied link, or fill a form with copied text. Use when the user says \"jo copy kiya hai\" or wants copied text used.",
+			"Use when user asks \"copy chipkao browser me\". NOT for chat copy.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "browser-clipboard",
 			description:
-			"Read the clipboard and paste it where Jarvis needs it: open a copied link, or fill a form with copied text. Use when the user says \"jo copy kiya hai\" or wants copied text used.",
-			version: "1.0.0",
+			"Use when user asks \"copy chipkao browser me\". NOT for chat copy.",
+			version: "1.0.1",
 			trigger: "browser-clipboard",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["clipboard-read", "clipboard-paste"],
@@ -1806,15 +1806,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-browser-find",
 		name: "browser-find",
 		description:
-			"Find text inside the page Jarvis has open: search, count matches, and jump to the next one. Use when the user says \"is page par X dhoondo\".",
+			"Use when user asks \"page me shabd khojo\". NOT for internet search.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "browser-find",
 			description:
-			"Find text inside the page Jarvis has open: search, count matches, and jump to the next one. Use when the user says \"is page par X dhoondo\".",
-			version: "1.0.0",
+			"Use when user asks \"page me shabd khojo\". NOT for internet search.",
+			version: "1.0.1",
 			trigger: "browser-find",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["find-in-page"],
@@ -1843,15 +1843,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-browser-downloads",
 		name: "browser-downloads",
 		description:
-			"List the files Jarvis downloaded, check their progress, and open one. Use when the user asks \"downloads dikhao\" or wants a downloaded file opened.",
+			"Use when user asks \"download file batao\". NOT for phone file search.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "browser-downloads",
 			description:
-			"List the files Jarvis downloaded, check their progress, and open one. Use when the user asks \"downloads dikhao\" or wants a downloaded file opened.",
-			version: "1.0.0",
+			"Use when user asks \"download file batao\". NOT for phone file search.",
+			version: "1.0.1",
 			trigger: "browser-downloads",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["downloads-list", "downloads-open"],
@@ -1880,15 +1880,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-browser-tabs",
 		name: "browser-tabs",
 		description:
-			"Manage Jarvis's browser tabs: list them, open a new one, switch, close, and restore a closed tab. Use when the user says \"naya tab kholo\", \"tabs dikhao\", or \"band tab wapas kholo\".",
+			"Use when user asks \"browser tab batao/kholo\". NOT for history purani site.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "browser-tabs",
 			description:
-			"Manage Jarvis's browser tabs: list them, open a new one, switch, close, and restore a closed tab. Use when the user says \"naya tab kholo\", \"tabs dikhao\", or \"band tab wapas kholo\".",
-			version: "1.0.0",
+			"Use when user asks \"browser tab batao/kholo\". NOT for history purani site.",
+			version: "1.0.1",
 			trigger: "browser-tabs",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["tabs-list", "tabs-open", "tabs-close", "tabs-switch", "tabs-restore"],
@@ -1921,15 +1921,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-browser-history",
 		name: "browser-history",
 		description:
-			"Show Jarvis's browser history, reopen a page from it, or clear it. Use when the user says \"history dikhao\", \"kal wala page phir kholo\", or \"history saaf karo\".",
+			"Use when user asks \"pehle kholi website history\". NOT for open tabs.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "browser-history",
 			description:
-			"Show Jarvis's browser history, reopen a page from it, or clear it. Use when the user says \"history dikhao\", \"kal wala page phir kholo\", or \"history saaf karo\".",
-			version: "1.0.0",
+			"Use when user asks \"pehle kholi website history\". NOT for open tabs.",
+			version: "1.0.1",
 			trigger: "browser-history",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["history-list", "history-open", "history-delete", "history-clear"],
@@ -1958,15 +1958,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-browser-background",
 		name: "browser-background",
 		description:
-			"Run a browser job in the background: start it, check where it stands, and get the result when it finishes. Use when the user says \"background me ye karo\" or asks where a background job stands.",
+			"Use when user asks \"browser peeche chalao\" background kaam. NOT for visible page.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "browser-background",
 			description:
-			"Run a browser job in the background: start it, check where it stands, and get the result when it finishes. Use when the user says \"background me ye karo\" or asks where a background job stands.",
-			version: "1.0.0",
+			"Use when user asks \"browser peeche chalao\" background kaam. NOT for visible page.",
+			version: "1.0.1",
 			trigger: "browser-background",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["BROWSER_JOB", "browser-jobs-list", "browser-jobs-status"],
@@ -1999,15 +1999,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-browser-cookies",
 		name: "browser-cookies",
 		description:
-			"Show how many cookies a site has stored and clear a site's cookies. Use when the user asks \"is site ke cookies kitne hain\" or \"cookies clear karo\".",
+			"Use when user asks \"login yaad rakho cookies\". NOT for password batana.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "browser-cookies",
 			description:
-			"Show how many cookies a site has stored and clear a site's cookies. Use when the user asks \"is site ke cookies kitne hain\" or \"cookies clear karo\".",
-			version: "1.0.0",
+			"Use when user asks \"login yaad rakho cookies\". NOT for password batana.",
+			version: "1.0.1",
 			trigger: "browser-cookies",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["cookies-count", "cookies-clear"],
@@ -2036,15 +2036,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-chat-export",
 		name: "chat-export",
 		description:
-			"Export the chat to a file — PDF, Text, or JSON. Use when the user says \"chat export karo\".",
+			"Use when user asks \"chat export/bhej do\". NOT for ek message bhejna.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "chat-export",
 			description:
-			"Export the chat to a file — PDF, Text, or JSON. Use when the user says \"chat export karo\".",
-			version: "1.0.0",
+			"Use when user asks \"chat export/bhej do\". NOT for ek message bhejna.",
+			version: "1.0.1",
 			trigger: "chat-export",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["chat-export"],
@@ -2074,15 +2074,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-weather-news",
 		name: "weather-news",
 		description:
-			"Weather + the day's headlines for a city, no key needed. Use when the user asks \"mausam kaisa hai\" or \"aaj ki khabrein sunao\".",
+			"Use when user asks \"aaj mausam kaisa\", khabar. NOT for subah briefing poori.",
 		category: "research",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "weather-news",
 			description:
-				"Weather + the day's headlines for a city, no key needed. Use when the user asks \"mausam kaisa hai\" or \"aaj ki khabrein sunao\".",
-			version: "1.0.0",
+				"Use when user asks \"aaj mausam kaisa\", khabar. NOT for subah briefing poori.",
+			version: "1.0.1",
 			trigger: "weather-news",
 			steps: [{ action: "WEATHER_NEWS" }],
 			allowed_tools: ["WEATHER_NEWS"],
@@ -2106,15 +2106,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-music-media",
 		name: "music-media",
 		description:
-			"Play, pause, skip and now-playing from the phone's own media apps + Spotify search. Use when the user says \"gaana bajao\" or \"abhi kya baj raha hai\".",
+			"Use when user asks \"gaana chalao\", music/media. NOT for podcast khaas.",
 		category: "device",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "music-media",
 			description:
-				"Play, pause, skip and now-playing from the phone's own media apps + Spotify search. Use when the user says \"gaana bajao\" or \"abhi kya baj raha hai\".",
-			version: "1.0.0",
+				"Use when user asks \"gaana chalao\", music/media. NOT for podcast khaas.",
+			version: "1.0.1",
 			trigger: "music-media",
 			steps: [{ action: "MEDIA_CONTROL" }],
 			allowed_tools: ["MEDIA_CONTROL"],
@@ -2143,15 +2143,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-navigation",
 		name: "navigation",
 		description:
-			"Open a route in Google Maps (or the browser) for a place the user names. Use when the user says \"Patna Junction ka rasta dikhao\" or asks how to get somewhere.",
+			"Use when user asks \"rasta batao maps\", navigation. NOT for yatra plan.",
 		category: "travel",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "navigation",
 			description:
-			"Open a route in Google Maps (or the browser) for a place the user names. Use when the user says \"Patna Junction ka rasta dikhao\" or asks how to get somewhere.",
-			version: "1.0.0",
+			"Use when user asks \"rasta batao maps\", navigation. NOT for yatra plan.",
+			version: "1.0.1",
 			trigger: "navigation",
 			steps: [{ action: "NAVIGATE_MAPS" }],
 			allowed_tools: ["maps-open", "web-search"],
@@ -2180,15 +2180,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-image-generation",
 		name: "image-generation",
 		description:
-			"Make an image from a text description and save it to the Gallery. Use when the user says \"ek sunset wali photo banao\" or asks for an image.",
+			"Use when user asks \"tasveer banao\", image banana. NOT for photo edit.",
 		category: "productivity",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "image-generation",
 			description:
-			"Make an image from a text description and save it to the Gallery. Use when the user says \"ek sunset wali photo banao\" or asks for an image.",
-			version: "1.0.0",
+			"Use when user asks \"tasveer banao\", image banana. NOT for photo edit.",
+			version: "1.0.1",
 			trigger: "image-generation",
 			steps: [{ action: "GENERATE_IMAGE" }],
 			allowed_tools: ["image-generate", "gallery-save"],
@@ -2212,15 +2212,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-translation",
 		name: "translation",
 		description:
-			"Translate text between languages, on-device and offline once the language pack is there. Use when the user says \"ye Hindi me translate karo\" or asks what something means in another language.",
+			"Use when user asks \"hindi me badlo translate\". NOT for recording likhna.",
 		category: "communication",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "translation",
 			description:
-			"Translate text between languages, on-device and offline once the language pack is there. Use when the user says \"ye Hindi me translate karo\" or asks what something means in another language.",
-			version: "1.0.0",
+			"Use when user asks \"hindi me badlo translate\". NOT for recording likhna.",
+			version: "1.0.1",
 			trigger: "translation",
 			steps: [{ action: "TRANSLATE" }],
 			allowed_tools: ["translate-text"],
@@ -2252,15 +2252,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-smart-home",
 		name: "smart-home",
 		description:
-			"Switch Home Assistant devices on/off or set them (lights, fans, climate, locks) once Home Assistant is connected. Use when the user says \"living room ki light on karo\". Dormant until connected — it never invents a device.",
+			"Use when user asks \"ghar ki light band karo\", smart home. NOT for phone torch.",
 		category: "device",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "smart-home",
 			description:
-			"Switch Home Assistant devices on/off or set them (lights, fans, climate, locks) once Home Assistant is connected. Use when the user says \"living room ki light on karo\". Dormant until connected — it never invents a device.",
-			version: "1.0.0",
+			"Use when user asks \"ghar ki light band karo\", smart home. NOT for phone torch.",
+			version: "1.0.1",
 			trigger: "smart-home",
 			steps: [{ action: "SMART_HOME" }],
 			allowed_tools: ["home-assistant-states", "home-assistant-service"],
@@ -2293,15 +2293,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-expense-tracker",
 		name: "expense-tracker",
 		description:
-			"Kharcha hisaab — bank SMS + manual log se monthly totals and category split. Use when the user asks \"is mahine kitna kharcha hua\" or \"Rs 500 sabzi note kar lo\".",
+			"Use when user asks \"kharcha likho hisaab\", expense. NOT for UPI payment.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "expense-tracker",
 			description:
-				"Kharcha hisaab — bank SMS + manual log se monthly totals and category split. Use when the user asks \"is mahine kitna kharcha hua\" or \"Rs 500 sabzi note kar lo\".",
-			version: "1.0.0",
+				"Use when user asks \"kharcha likho hisaab\", expense. NOT for UPI payment.",
+			version: "1.0.1",
 			trigger: "expense-tracker",
 			steps: [{ action: "EXPENSE_TRACKER" }],
 			allowed_tools: ["EXPENSE_TRACKER"],
@@ -2334,15 +2334,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-data-analysis",
 		name: "data-analysis",
 		description:
-			"Analyse a CSV/spreadsheet on the phone — totals, averages, trend, top rows. Use when the user asks \"sales.csv analyse karo\" or \"is sheet ka total kitna hai\".",
+			"Use when user asks \"data ka hisaab nikalo\", CSV analysis. NOT for kharcha likhna.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "data-analysis",
 			description:
-				"Analyse a CSV/spreadsheet on the phone — totals, averages, trend, top rows. Use when the user asks \"sales.csv analyse karo\" or \"is sheet ka total kitna hai\".",
-			version: "1.0.0",
+				"Use when user asks \"data ka hisaab nikalo\", CSV analysis. NOT for kharcha likhna.",
+			version: "1.0.1",
 			trigger: "data-analysis",
 			steps: [{ action: "ANALYSE_DATA" }],
 			allowed_tools: ["ANALYSE_DATA"],
@@ -2370,15 +2370,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-contacts-relationships",
 		name: "contacts-relationships",
 		description:
-			"Contacts — naam se number, aane wale birthdays, per-contact notes. Use when the user asks \"Raj ka number do\" or \"agle mahine kiske birthday hain\".",
+			"Use when user asks \"number contacts me khojo\". NOT for call karna seedha.",
 		category: "communication",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "contacts-relationships",
 			description:
-				"Contacts — naam se number, aane wale birthdays, per-contact notes. Use when the user asks \"Raj ka number do\" or \"agle mahine kiske birthday hain\".",
-			version: "1.0.0",
+				"Use when user asks \"number contacts me khojo\". NOT for call karna seedha.",
+			version: "1.0.1",
 			trigger: "contacts-relationships",
 			steps: [{ action: "CONTACTS" }],
 			allowed_tools: ["CONTACTS"],
@@ -2402,15 +2402,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-package-tracking",
 		name: "package-tracking",
 		description:
-			"Track parcels from shipment SMS — carrier + status from the phone's own messages, no key needed. Use when the user asks \"mera parcel kahan hai\" or \"track my package\".",
+			"Use when user asks \"parcel kahan pahuncha\". NOT for order karna.",
 		category: "commerce",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "package-tracking",
 			description:
-				"Track parcels from shipment SMS — carrier + status from the phone's own messages, no key needed. Use when the user asks \"mera parcel kahan hai\" or \"track my package\".",
-			version: "1.0.0",
+				"Use when user asks \"parcel kahan pahuncha\". NOT for order karna.",
+			version: "1.0.1",
 			trigger: "package-tracking",
 			steps: [{ action: "PACKAGE_TRACKING" }],
 			allowed_tools: ["PACKAGE_TRACKING"],
@@ -2439,15 +2439,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-podcasts-audiobooks",
 		name: "podcasts-audiobooks",
 		description:
-			"Play, pause, resume and now-playing for podcasts and audiobooks from the phone's own media apps. Use when the user says \"podcast chalao\" or \"continue my podcast\".",
+			"Use when user asks \"podcast chalao sunna hai\". NOT for gaana.",
 		category: "device",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "podcasts-audiobooks",
 			description:
-				"Play, pause, resume and now-playing for podcasts and audiobooks from the phone's own media apps. Use when the user says \"podcast chalao\" or \"continue my podcast\".",
-			version: "1.0.0",
+				"Use when user asks \"podcast chalao sunna hai\". NOT for gaana.",
+			version: "1.0.1",
 			trigger: "podcasts-audiobooks",
 			steps: [{ action: "PODCAST_PLAY" }],
 			allowed_tools: ["PODCAST_PLAY"],
@@ -2477,15 +2477,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-cafe-intake",
 		name: "cafe-intake",
 		description:
-			"Start a consent-bound Cafe case for any government form, certificate, scholarship or document anywhere in India. Use when the user says \"form bharna hai\", \"certificate banana hai\" or \"apply kar do\".",
+			"Use when user asks \"certificate form shuru karo\", cafe intake. NOT for status check.",
 		category: "civic",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "cafe-intake",
 			description:
-				"Start a consent-bound Cafe case for any government form, certificate, scholarship or document anywhere in India. Use when the user says \"form bharna hai\", \"certificate banana hai\" or \"apply kar do\".",
-			version: "1.0.0",
+				"Use when user asks \"certificate form shuru karo\", cafe intake. NOT for status check.",
+			version: "1.0.1",
 			trigger: "cafe-intake",
 			steps: [{ action: "CAFE" }],
 			allowed_tools: ["CAFE", "BROWSER_AGENT"],
@@ -2520,15 +2520,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-cafe-tracker",
 		name: "cafe-tracker",
 		description:
-			"Track Cafe applications: status, acknowledgement, parked steps, next-check dates. Use when the user asks \"mera certificate kahan tak pahuncha\" or \"application status batao\".",
+			"Use when user asks \"mere form ka status\". NOT for naya form.",
 		category: "civic",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "cafe-tracker",
 			description:
-				"Track Cafe applications: status, acknowledgement, parked steps, next-check dates. Use when the user asks \"mera certificate kahan tak pahuncha\" or \"application status batao\".",
-			version: "1.0.0",
+				"Use when user asks \"mere form ka status\". NOT for naya form.",
+			version: "1.0.1",
 			trigger: "cafe-tracker",
 			steps: [{ action: "CAFE" }],
 			allowed_tools: ["CAFE", "BROWSER_AGENT"],
@@ -2556,15 +2556,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-certificates-edistrict",
 		name: "certificates-edistrict",
 		description:
-			"Apply for residence, caste, income, NCL, EWS or character certificates on any state's e-District/ServicePlus portal by pattern. Use when the user says \"aavaas praman patra\", \"jaati certificate\" or \"income certificate banana hai\".",
+			"Use when user asks \"jaati/aay praman patra banao\". NOT for scholarship.",
 		category: "civic",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "certificates-edistrict",
 			description:
-				"Apply for residence, caste, income, NCL, EWS or character certificates on any state's e-District/ServicePlus portal by pattern. Use when the user says \"aavaas praman patra\", \"jaati certificate\" or \"income certificate banana hai\".",
-			version: "1.0.0",
+				"Use when user asks \"jaati/aay praman patra banao\". NOT for scholarship.",
+			version: "1.0.1",
 			trigger: "certificates-edistrict",
 			steps: [{ action: "CAFE" }],
 			allowed_tools: ["CAFE", "BROWSER_AGENT"],
@@ -2611,15 +2611,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-scholarship-apply",
 		name: "scholarship-apply",
 		description:
-			"Apply for scholarships on NSP or state portals by pattern, with OTR, document checklist and institute-verification tracking. Use when the user says \"scholarship apply kar do\" or \"chhatravritti ka form bharna hai\".",
+			"Use when user asks \"scholarship apply karo\". NOT for certificate.",
 		category: "civic",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "scholarship-apply",
 			description:
-				"Apply for scholarships on NSP or state portals by pattern, with OTR, document checklist and institute-verification tracking. Use when the user says \"scholarship apply kar do\" or \"chhatravritti ka form bharna hai\".",
-			version: "1.0.0",
+				"Use when user asks \"scholarship apply karo\". NOT for certificate.",
+			version: "1.0.1",
 			trigger: "scholarship-apply",
 			steps: [{ action: "CAFE" }],
 			allowed_tools: ["CAFE", "BROWSER_AGENT"],
@@ -2653,15 +2653,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-train-enquiry",
 		name: "train-enquiry",
 		description:
-			"Train PNR status, live running status and booking preparation on official NTES/IRCTC pages. Use when the user asks \"PNR status batao\", \"train kahan hai\" or \"train ticket book karna hai\".",
+			"Use when user asks \"train kahan hai running status\". NOT for ticket booking payment.",
 		category: "travel",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "train-enquiry",
 			description:
-				"Train PNR status, live running status and booking preparation on official NTES/IRCTC pages. Use when the user asks \"PNR status batao\", \"train kahan hai\" or \"train ticket book karna hai\".",
-			version: "1.0.0",
+				"Use when user asks \"train kahan hai running status\". NOT for ticket booking payment.",
+			version: "1.0.1",
 			trigger: "train-enquiry",
 			steps: [{ action: "COMMON_SERVICE" }],
 			allowed_tools: ["COMMON_SERVICE"],
@@ -2685,15 +2685,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-vehicle-details",
 		name: "vehicle-details",
 		description:
-			"Vehicle details by number plate from official Parivahan/VAHAN (masked owner, insurance/PUC/fitness expiry) with expiry reminders. Use when the user asks \"gaadi ka number dal ke details batao\" or about RC/challan/insurance expiry.",
+			"Use when user asks \"gaadi number se jaankari\". Masked owner only. NOT for malik ka personal data.",
 		category: "travel",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "vehicle-details",
 			description:
-				"Vehicle details by number plate from official Parivahan/VAHAN (masked owner, insurance/PUC/fitness expiry) with expiry reminders. Use when the user asks \"gaadi ka number dal ke details batao\" or about RC/challan/insurance expiry.",
-			version: "1.0.0",
+				"Use when user asks \"gaadi number se jaankari\". Masked owner only. NOT for malik ka personal data.",
+			version: "1.0.1",
 			trigger: "vehicle-details",
 			steps: [{ action: "COMMON_SERVICE" }],
 			allowed_tools: ["COMMON_SERVICE"],
@@ -2717,15 +2717,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-bills-recharge",
 		name: "bills-recharge",
 		description:
-			"Bill and recharge remember, remind and prepare: electricity, mobile, DTH, broadband, gas, FASTag due-date reminders and payment preparation. Use when the user asks \"bijli bill yaad dilao\", \"recharge plan batao\" or \"bill bharna hai\".",
+			"Use when user asks \"bijli bill/recharge\". Payment user karega. NOT for Jarvis payment.",
 		category: "commerce",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "bills-recharge",
 			description:
-				"Bill and recharge remember, remind and prepare: electricity, mobile, DTH, broadband, gas, FASTag due-date reminders and payment preparation. Use when the user asks \"bijli bill yaad dilao\", \"recharge plan batao\" or \"bill bharna hai\".",
-			version: "1.0.0",
+				"Use when user asks \"bijli bill/recharge\". Payment user karega. NOT for Jarvis payment.",
+			version: "1.0.1",
 			trigger: "bills-recharge",
 			steps: [{ action: "COMMON_SERVICE" }],
 			allowed_tools: ["COMMON_SERVICE"],
@@ -2749,15 +2749,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-roz-marra-lookup",
 		name: "roz-marra-lookup",
 		description:
-			"Everyday lookups with dated, sourced answers: gold/silver, petrol/diesel and mandi prices, flight status, cricket score, currency conversion, AQI, calculator/unit/EMI. Use when the user asks \"aaj sone ka bhav\", \"petrol rate\", \"score kya hai\" or any roz-marra hisaab.",
+			"Use when user asks \"roz ka kaam jaankari nikalo\", daily lookup. NOT for lambi research.",
 		category: "research",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "roz-marra-lookup",
 			description:
-				"Everyday lookups with dated, sourced answers: gold/silver, petrol/diesel and mandi prices, flight status, cricket score, currency conversion, AQI, calculator/unit/EMI. Use when the user asks \"aaj sone ka bhav\", \"petrol rate\", \"score kya hai\" or any roz-marra hisaab.",
-			version: "1.0.0",
+				"Use when user asks \"roz ka kaam jaankari nikalo\", daily lookup. NOT for lambi research.",
+			version: "1.0.1",
 			trigger: "roz-marra-lookup",
 			steps: [{ action: "COMMON_SERVICE" }],
 			allowed_tools: ["COMMON_SERVICE"],

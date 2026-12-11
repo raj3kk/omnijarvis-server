@@ -1,6 +1,7 @@
 ---
 name: cafe-tracker
-description: Track Cafe applications: status, acknowledgement, parked steps, next-check dates. Use when the user asks "mera certificate kahan tak pahuncha" or "application status batao".
+description: Use when user asks "mere form ka status". NOT for naya form.
+version: 1.0.1
 allowed-tools: CAFE, BROWSER_AGENT
 gate: confirm
 origin: catalog

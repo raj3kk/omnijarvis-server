@@ -1,6 +1,7 @@
 ---
 name: hub-setup
-description: Check and explain Jarvis setup status: licence, pairing, Google connection, and permissions. Use when the user asks if Jarvis is set up or why something is not working.
+description: Use when user asks "hub setup/jodo", pairing/setup. NOT for roz ka kaam.
+version: 1.0.1
 allowed-tools: licence-status, pairing-status, google-status, permissions-check
 gate: none
 origin: catalog

@@ -1,6 +1,7 @@
 ---
 name: data-analysis
-description: Analyse a CSV/spreadsheet on the phone — totals, averages, trend, top rows. Use when the user asks "sales.csv analyse karo" or "is sheet ka total kitna hai".
+description: Use when user asks "data ka hisaab nikalo", CSV analysis. NOT for kharcha likhna.
+version: 1.0.1
 allowed-tools: ANALYSE_DATA
 gate: none
 origin: catalog

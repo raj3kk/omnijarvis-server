@@ -1,6 +1,7 @@
 ---
 name: browser-tabs
-description: Manage Jarvis's browser tabs: list them, open a new one, switch, close, and restore a closed tab. Use when the user says "naya tab kholo", "tabs dikhao", or "band tab wapas kholo".
+description: Use when user asks "browser tab batao/kholo". NOT for history purani site.
+version: 1.0.1
 allowed-tools: tabs-list, tabs-open, tabs-close, tabs-switch, tabs-restore
 gate: confirm
 origin: catalog

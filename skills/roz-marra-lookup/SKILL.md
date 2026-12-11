@@ -1,6 +1,7 @@
 ---
 name: roz-marra-lookup
-description: Everyday lookups with dated, sourced answers: gold/silver, petrol/diesel and mandi prices, flight status, cricket score, currency conversion, AQI, calculator/unit/EMI. Use when the user asks "aaj sone ka bhav", "petrol rate", "score kya hai" or any roz-marra hisaab.
+description: Use when user asks "roz ka kaam jaankari nikalo", daily lookup. NOT for lambi research.
+version: 1.0.1
 allowed-tools: COMMON_SERVICE
 gate: none
 origin: catalog

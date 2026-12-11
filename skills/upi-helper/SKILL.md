@@ -1,6 +1,7 @@
 ---
 name: upi-helper
-description: Track spending from on-device bank SMS notifications and open UPI payment links in the user's own UPI app. Use when the user asks how much he spent or wants to pay someone by UPI.
+description: Use when user asks "upi payment ki jaankari", spending summary. Jarvis never pays/PIN. NOT for payment karna.
+version: 1.0.1
 allowed-tools: sms-read, upi-intent
 gate: approval
 origin: catalog

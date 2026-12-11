@@ -1,6 +1,7 @@
 ---
 name: browser-downloads
-description: List the files Jarvis downloaded, check their progress, and open one. Use when the user asks "downloads dikhao" or wants a downloaded file opened.
+description: Use when user asks "download file batao". NOT for phone file search.
+version: 1.0.1
 allowed-tools: downloads-list, downloads-open
 gate: none
 origin: catalog

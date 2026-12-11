@@ -1,6 +1,7 @@
 ---
 name: captcha-assist
-description: Help the user past a captcha: detect it, explain it, and solve simple ones or wait for his help. Use when a captcha blocks a browser task.
+description: Use when user asks "captcha aaya madad karo". Human solves, Jarvis never auto-solves. NOT for login bypass.
+version: 1.0.1
 allowed-tools: captcha-solve, webview-browser
 gate: confirm
 origin: catalog

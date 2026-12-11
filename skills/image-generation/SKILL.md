@@ -1,6 +1,7 @@
 ---
 name: image-generation
-description: Make an image from a text description and save it to the Gallery. Use when the user says "ek sunset wali photo banao" or asks for an image.
+description: Use when user asks "tasveer banao", image banana. NOT for photo edit.
+version: 1.0.1
 allowed-tools: image-generate, gallery-save
 gate: none
 origin: catalog

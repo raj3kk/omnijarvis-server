@@ -1,6 +1,7 @@
 ---
 name: supabase-tables
-description: Create tables in the user's own Supabase project from a description. Use when the user asks Jarvis to make database tables in Supabase.
+description: Use when user asks "supabase table data batao". NOT for phone files.
+version: 1.0.1
 allowed-tools: SUPABASE_TABLES
 gate: approval
 origin: catalog

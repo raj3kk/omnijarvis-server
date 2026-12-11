@@ -1,6 +1,7 @@
 ---
 name: bills-recharge
-description: Bill and recharge remember, remind and prepare: electricity, mobile, DTH, broadband, gas, FASTag due-date reminders and payment preparation. Use when the user asks "bijli bill yaad dilao", "recharge plan batao" or "bill bharna hai".
+description: Use when user asks "bijli bill/recharge". Payment user karega. NOT for Jarvis payment.
+version: 1.0.1
 allowed-tools: COMMON_SERVICE
 gate: none
 origin: catalog

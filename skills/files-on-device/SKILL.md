@@ -1,6 +1,7 @@
 ---
 name: files-on-device
-description: Browse, read, write, copy, move, search, and manage files and APKs on the phone. Use when the user asks about a file, wants a file found, edited, or an APK installed.
+description: Use when user asks "phone ki file khojo", file list/read. NOT for web download search.
+version: 1.0.1
 allowed-tools: files-list, files-read, files-write, files-search, apk-install
 gate: confirm
 origin: catalog

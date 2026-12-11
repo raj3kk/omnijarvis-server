@@ -1,6 +1,7 @@
 ---
 name: device-control
-description: Control the phone — WiFi, Bluetooth, brightness, Do Not Disturb, volume, open apps and take screenshots. Use when the user asks the phone to change or open something.
+description: Use when user asks "torch jala do", "app kholo", phone control. NOT for browser page work.
+version: 1.0.1
 allowed-tools: shell-setting, shell-app, shell-screenshot
 gate: confirm
 origin: catalog

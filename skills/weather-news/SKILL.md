@@ -1,6 +1,7 @@
 ---
 name: weather-news
-description: Weather + the day's headlines for a city, no key needed. Use when the user asks "mausam kaisa hai" or "aaj ki khabrein sunao".
+description: Use when user asks "aaj mausam kaisa", khabar. NOT for subah briefing poori.
+version: 1.0.1
 allowed-tools: WEATHER_NEWS
 gate: none
 origin: catalog

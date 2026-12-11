@@ -1,6 +1,7 @@
 ---
 name: live-screen
-description: Read what is on the phone's screen right now (OCR snapshot) and describe it. Use when the user asks what is showing on his screen.
+description: Use when user asks "screen par kya hai batao". NOT for OTP/banking screen.
+version: 1.0.1
 allowed-tools: live-screen-read
 gate: none
 origin: catalog

@@ -1,6 +1,7 @@
 ---
 name: browser-background
-description: Run a browser job in the background: start it, check where it stands, and get the result when it finishes. Use when the user says "background me ye karo" or asks where a background job stands.
+description: Use when user asks "browser peeche chalao" background kaam. NOT for visible page.
+version: 1.0.1
 allowed-tools: BROWSER_JOB, browser-jobs-list, browser-jobs-status
 gate: confirm
 origin: catalog

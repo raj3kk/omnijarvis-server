@@ -1,7 +1,7 @@
 ---
 name: transcription
-description: Use when the user shares a recording and wants the words as text.
-version: 1.0.1
+description: Use when user asks "is recording ko likh do", audio/video to text. NOT for translation.
+version: 1.0.2
 trigger: transcribe
 allowed-tools: speech-to-text
 gate: none

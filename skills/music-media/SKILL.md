@@ -1,6 +1,7 @@
 ---
 name: music-media
-description: Play, pause, skip and now-playing from the phone's own media apps + Spotify search. Use when the user says "gaana bajao" or "abhi kya baj raha hai".
+description: Use when user asks "gaana chalao", music/media. NOT for podcast khaas.
+version: 1.0.1
 allowed-tools: MEDIA_CONTROL
 gate: none
 origin: catalog

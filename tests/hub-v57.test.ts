@@ -1,4 +1,4 @@
-// Hub v57 — app self-update: /api/app/update + min-version gate +
+// Hub v58 — app self-update: /api/app/update + min-version gate +
 // kill-switch + rollback note (migration 0046, vc142 point 3).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -46,7 +46,7 @@ describe("hub v57 app self-update (vc142)", () => {
     await seedReleases(db as never);
     const r = await update(db, 70);
     expect(r.status).toBe(200);
-    expect(r.body.hub_version).toBe("57");
+    expect(r.body.hub_version).toBe("58");
     expect(r.body.update_available).toBe(true);
     expect(r.body.force_update).toBe(false);
     expect(r.body.latest.version_code).toBe(74);
