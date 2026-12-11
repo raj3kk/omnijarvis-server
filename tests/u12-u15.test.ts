@@ -249,14 +249,22 @@ describe("U12 POST /api/browser/resolve with solve_id", () => {
 });
 
 describe("U13 skills submit cap", () => {
-  it("free tenant: 1st submit ok, 2nd -> 403 skills_submit_cap", async () => {
+  it("free tenant: submits ok up to 24 active, 25th -> 403 skills_submit_cap", async () => {
     const db = new FakeD1();
     await seedTenant(db, "t-free", "free");
     const first = await callHub(db, "POST", "/api/skills/submit", { tenant_id: "t-free", manifest: validManifest({ name: "s1" }) }, INTERNAL);
     expect(first.status).toBe(200);
-    const second = await callHub(db, "POST", "/api/skills/submit", { tenant_id: "t-free", manifest: validManifest({ name: "s2" }) }, INTERNAL);
-    expect(second.status).toBe(403);
-    expect(second.body).toMatchObject({ error: "skills_submit_cap", plan_tier: "free", active: 1 });
+    // Seed the remaining 23 active slots directly (quarantined rows).
+    for (let i = 0; i < 23; i++) {
+      await db
+        .prepare("INSERT INTO global_skills (id, manifest, status, submitted_by, created_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(`sk-seed-${i}`, JSON.stringify(validManifest({ name: `seed-${i}` })), "quarantined", "t-free", FIXED_NOW)
+        .run();
+    }
+    const over = await callHub(db, "POST", "/api/skills/submit", { tenant_id: "t-free", manifest: validManifest({ name: "s25" }) }, INTERNAL);
+    expect(over.status).toBe(403);
+    expect(over.body).toMatchObject({ error: "skills_submit_cap", plan_tier: "free", active: 24 });
+    expect(String(over.body.detail)).toContain("24 skills");
   });
 
   it("pro tenant: two submits both ok (uncapped)", async () => {
@@ -271,6 +279,13 @@ describe("U13 skills submit cap", () => {
   it("rejected skills do not count toward the cap", async () => {
     const db = new FakeD1();
     await seedTenant(db, "t-free2", "free");
+    // 23 active + 1 rejected: one slot remains, so a submit still fits.
+    for (let i = 0; i < 23; i++) {
+      await db
+        .prepare("INSERT INTO global_skills (id, manifest, status, submitted_by, created_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(`sk-act-${i}`, JSON.stringify(validManifest({ name: `act-${i}` })), "quarantined", "t-free2", FIXED_NOW)
+        .run();
+    }
     await db
       .prepare("INSERT INTO global_skills (id, manifest, status, submitted_by, created_at) VALUES (?, ?, ?, ?, ?)")
       .bind("sk-rej", JSON.stringify(validManifest({ name: "rej" })), "rejected", "t-free2", FIXED_NOW)

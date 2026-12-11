@@ -137,7 +137,7 @@ describe("pairing -> skills-sync (real tenant)", () => {
     expect((await getDevice(db, "dev-1"))?.tenant_id).toBe("tenant-real");
   });
 
-  it("licence with no tenant row -> pairing 404 tenant_not_found (never a derived label)", async () => {
+  it("licence with no tenant row -> auto-provisioned free tenant; re-pair idempotent", async () => {
     const db = new FakeD1();
     await seedLicence(db, "L-2", "ghost@example.com");
     const key = await genDeviceKey();
@@ -146,12 +146,23 @@ describe("pairing -> skills-sync (real tenant)", () => {
       licence_key: "L-2",
       public_key: key.publicKeyB64,
     });
-    expect(auto.status).toBe(404);
-    expect(auto.body.error).toBe("tenant_not_found");
+    expect(auto.status).toBe(200);
+    const tenantId = String(auto.body.tenant_id);
+    expect(tenantId).toMatch(/^lic-[0-9a-f]{16}$/);
+    expect((await getDevice(db, "dev-1"))?.tenant_id).toBe(tenantId);
+    const tenant = await db
+      .prepare("SELECT owner_email, plan_tier FROM tenants WHERE id = ?")
+      .bind(tenantId)
+      .first<{ owner_email: string; plan_tier: string }>();
+    expect(tenant).toEqual({ owner_email: "ghost@example.com", plan_tier: "free" });
+    // Second pairing resolves the SAME tenant (no duplicate row).
     const init = await callHub(db, "POST", "/api/pairing/init", { device_id: "dev-1", licence_key: "L-2" });
-    expect(init.status).toBe(404);
-    expect(init.body.error).toBe("tenant_not_found");
-    expect(await getDevice(db, "dev-1")).toBeNull();
+    expect(init.status).toBe(200);
+    const tokenRow = await db
+      .prepare("SELECT tenant_id FROM pairing_tokens WHERE token = ?")
+      .bind(String(init.body.token))
+      .first<{ tenant_id: string }>();
+    expect(tokenRow?.tenant_id).toBe(tenantId);
   });
 
   it("broken pre-fix state: device row with a non-existent tenant -> sync 404 tenant_not_found", async () => {
