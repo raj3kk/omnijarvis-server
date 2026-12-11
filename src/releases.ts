@@ -36,6 +36,10 @@ export interface ReleaseRow {
   is_current: number;
   created_at: number;
   published_by: string | null;
+  // Hub v57 (migration 0046): app self-update policy on the row.
+  min_version_code?: number | null;
+  update_blocked?: number | null;
+  rollback_note?: string | null;
 }
 
 /** The shape the API + pages use (changelog parsed, download URL built). */
@@ -53,6 +57,9 @@ export interface ReleaseItem {
   is_current: boolean;
   created_at: number;
   published_by: string | null;
+  min_version_code: number;
+  update_blocked: boolean;
+  rollback_note: string;
 }
 
 export function releaseDownloadUrl(driveFileId: string): string {
@@ -93,11 +100,17 @@ export function parseReleaseRow(row: ReleaseRow): ReleaseItem {
     is_current: row.is_current === 1,
     created_at: row.created_at,
     published_by: row.published_by ?? null,
+    min_version_code:
+      typeof row.min_version_code === "number" && row.min_version_code > 0
+        ? Math.floor(row.min_version_code)
+        : 0,
+    update_blocked: row.update_blocked === 1,
+    rollback_note: typeof row.rollback_note === "string" ? row.rollback_note : "",
   };
 }
 
 const RELEASE_COLUMNS =
-  "id, version, version_name, version_code, size_bytes, size_label, sha256, drive_file_id, changelog, is_current, created_at, published_by";
+  "id, version, version_name, version_code, size_bytes, size_label, sha256, drive_file_id, changelog, is_current, created_at, published_by, min_version_code, update_blocked, rollback_note";
 
 /**
  * The current release (is_current = 1, newest first). Null when the
@@ -136,6 +149,9 @@ export interface CreateReleaseInput {
   drive_file_id: string;
   changelog: string[];
   published_by?: string;
+  min_version_code?: number;
+  update_blocked?: boolean;
+  rollback_note?: string;
 }
 
 export type CreateReleaseResult =
@@ -212,10 +228,17 @@ export async function createRelease(
     is_current: 0,
     created_at: nowMs,
     published_by: typeof input.published_by === "string" ? input.published_by : "admin",
+    min_version_code:
+      Number.isInteger(input.min_version_code) && (input.min_version_code as number) > 0
+        ? (input.min_version_code as number)
+        : 0,
+    update_blocked: input.update_blocked === true ? 1 : 0,
+    rollback_note:
+      typeof input.rollback_note === "string" ? input.rollback_note.trim().slice(0, 500) : "",
   };
   await db
     .prepare(
-      `INSERT INTO releases (${RELEASE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO releases (${RELEASE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       row.id,
@@ -230,6 +253,9 @@ export async function createRelease(
       row.is_current,
       row.created_at,
       row.published_by,
+      row.min_version_code ?? 0,
+      row.update_blocked ?? 0,
+      row.rollback_note ?? "",
     )
     .run();
   return { ok: true, release: parseReleaseRow(row) };
@@ -309,7 +335,7 @@ export async function seedReleases(db: D1Like): Promise<void> {
   ];
   for (const row of rows) {
     await db
-      .prepare(`INSERT INTO releases (${RELEASE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .prepare(`INSERT INTO releases (${RELEASE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(
         row.id,
         row.version,
@@ -323,7 +349,112 @@ export async function seedReleases(db: D1Like): Promise<void> {
         row.is_current,
         row.created_at,
         row.published_by,
+        row.min_version_code ?? 0,
+        row.update_blocked ?? 0,
+        row.rollback_note ?? "",
       )
       .run();
   }
+}
+
+/**
+ * Hub v57 — app self-update check (GET /api/app/update). Public:
+ * release facts are already on /download; no personal data in or out.
+ * Kill-switch (update_blocked) wins over everything: a blocked current
+ * release is never offered, even to a below-minimum install (the note
+ * explains; force-updating into a known-bad build is worse).
+ */
+export interface AppUpdateCheck {
+  current_version_code: number;
+  update_available: boolean;
+  force_update: boolean;
+  update_blocked: boolean;
+  min_version_code: number;
+  rollback_note: string;
+  install_note: string;
+  latest: ReleaseItem | null;
+}
+
+export const UPDATE_INSTALL_NOTE =
+  "Naya version purane ke upar hi install karo — app uninstall mat karo, warna data aur pairing chali jayegi.";
+
+export function appUpdateCheck(
+  latest: ReleaseItem | null,
+  currentVersionCode: number,
+): AppUpdateCheck {
+  const vc = Number.isInteger(currentVersionCode) && currentVersionCode > 0
+    ? currentVersionCode
+    : 0;
+  if (!latest) {
+    return {
+      current_version_code: vc,
+      update_available: false,
+      force_update: false,
+      update_blocked: false,
+      min_version_code: 0,
+      rollback_note: "",
+      install_note: UPDATE_INSTALL_NOTE,
+      latest: null,
+    };
+  }
+  const blocked = latest.update_blocked === true;
+  const newer = latest.version_code > vc;
+  const belowMin = latest.min_version_code > 0 && vc > 0 && vc < latest.min_version_code;
+  return {
+    current_version_code: vc,
+    update_available: !blocked && newer,
+    force_update: !blocked && newer && belowMin,
+    update_blocked: blocked,
+    min_version_code: latest.min_version_code,
+    rollback_note: latest.rollback_note,
+    install_note: UPDATE_INSTALL_NOTE,
+    latest,
+  };
+}
+
+/** Admin: set min-version / kill-switch / rollback note on a release. */
+export async function setReleaseUpdatePolicy(
+  db: D1Like,
+  releaseId: string,
+  policy: { min_version_code?: number; update_blocked?: boolean; rollback_note?: string },
+): Promise<{ ok: true; release: ReleaseItem } | { ok: false; error: string }> {
+  const row = await db
+    .prepare(`SELECT ${RELEASE_COLUMNS} FROM releases WHERE id = ?`)
+    .bind(releaseId)
+    .first<ReleaseRow>();
+  if (!row) return { ok: false, error: "release_not_found" };
+  const minVc =
+    policy.min_version_code === undefined
+      ? (row.min_version_code ?? 0)
+      : Number.isInteger(policy.min_version_code) &&
+          policy.min_version_code >= 0 &&
+          policy.min_version_code <= 999999
+        ? policy.min_version_code
+        : -1;
+  if (minVc < 0) return { ok: false, error: "invalid_min_version_code" };
+  const blocked =
+    policy.update_blocked === undefined
+      ? (row.update_blocked ?? 0)
+      : policy.update_blocked
+        ? 1
+        : 0;
+  const note =
+    policy.rollback_note === undefined
+      ? (row.rollback_note ?? "")
+      : String(policy.rollback_note).trim().slice(0, 500);
+  await db
+    .prepare(
+      "UPDATE releases SET min_version_code = ?, update_blocked = ?, rollback_note = ? WHERE id = ?",
+    )
+    .bind(minVc, blocked, note, releaseId)
+    .run();
+  return {
+    ok: true,
+    release: parseReleaseRow({
+      ...row,
+      min_version_code: minVc,
+      update_blocked: blocked,
+      rollback_note: note,
+    }),
+  };
 }

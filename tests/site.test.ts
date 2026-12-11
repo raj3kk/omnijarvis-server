@@ -147,6 +147,9 @@ describe("download + landing read the releases registry (Slice 3)", () => {
       is_current: true,
       created_at: 1796434980000,
       published_by: "admin",
+      min_version_code: 0,
+      update_blocked: false,
+      rollback_note: "",
     };
     const html = downloadPage(release, "25");
     expect(html).toContain("1.31.0");
@@ -163,7 +166,7 @@ describe("download + landing read the releases registry (Slice 3)", () => {
     const html = downloadPage();
     expect(html).toContain("1.36.17");
     expect(html).toContain("17.17 MiB");
-    expect(html).toContain("The current hub version is v56.");
+    expect(html).toContain("The current hub version is v57.");
     expect(landingPage()).toContain("App v1.36.17 · 17.17 MiB");
   });
 });
