@@ -1,0 +1,1 @@
+{"properties":{"attendees":{"items":{"type":"string"},"type":"array"},"date":{"description":"Meeting date, YYYY-MM-DD","type":"string"},"meeting_title":{"type":"string"},"transcript":{"description":"Meeting notes or transcript text","type":"string"}},"required":["transcript"],"type":"object"}

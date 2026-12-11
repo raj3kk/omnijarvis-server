@@ -9,7 +9,7 @@ import { FakeD1 } from "./fake-d1";
 import { handleRequest, type Env } from "../src/hub";
 import { OWNER_ADMIN_EMAIL, adminDashboardPage } from "../src/admin";
 import { newSessionToken } from "../src/licence-web";
-import { seedCatalogSkills } from "../src/skills-catalog";
+import { bumpPatchVersion, seedCatalogSkills } from "../src/skills-catalog";
 
 const INTERNAL = { "x-internal-secret": "test-internal" };
 
@@ -365,6 +365,12 @@ describe("Slice 2 get one + edit — manifest round-trip, id stable, audit field
     await seedTenant(db);
     await seedCatalogSkills(db);
     const cookie = await ownerCookie(db);
+    // Version-relative (hub v52): cat-scheduling is 1.0.1 since the
+    // trigger-only pass — a metadata-only edit bumps whatever the
+    // stored version is, so read it first instead of pinning 1.0.1.
+    const before = await callHub(db, "GET", "/api/admin/skills/catalog/cat-scheduling", null, { cookie });
+    const storedVersion = (before.body.manifest as Record<string, unknown>).version as string;
+    const bumped = bumpPatchVersion(storedVersion);
     const res = await callHub(
       db,
       "POST",
@@ -380,7 +386,7 @@ describe("Slice 2 get one + edit — manifest round-trip, id stable, audit field
     // Hub v44 (S3-3): a metadata-only edit auto-bumps the stored
     // manifest version, so "manifest" joins the changed fields and the
     // audit row records the resulting version + bump flag.
-    expect(res.body.version).toBe("1.0.1");
+    expect(res.body.version).toBe(bumped);
     expect(res.body.version_bumped).toBe(true);
     const rows = await auditRows(db);
     expect(rows).toHaveLength(1);
@@ -388,7 +394,7 @@ describe("Slice 2 get one + edit — manifest round-trip, id stable, audit field
     expect(rows[0].target).toBe("cat-scheduling");
     const detail = JSON.parse(String(rows[0].detail)) as Record<string, unknown>;
     expect(detail.fields).toEqual(["description", "tier", "manifest"]);
-    expect(detail.version).toBe("1.0.1");
+    expect(detail.version).toBe(bumped);
     expect(detail.version_bumped).toBe(true);
     expect(JSON.stringify(detail)).not.toContain("New description");
   });

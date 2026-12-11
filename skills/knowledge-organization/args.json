@@ -1,0 +1,1 @@
+{"properties":{"action":{"enum":["save","find","organize"],"type":"string"},"content":{"type":"string"},"tags":{"items":{"type":"string"},"type":"array"},"title":{"type":"string"}},"required":["action"],"type":"object"}

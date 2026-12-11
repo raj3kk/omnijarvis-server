@@ -1,0 +1,1 @@
+{"properties":{"action":{"enum":["create","read","extract","certificate"],"type":"string"},"fields":{"description":"Fields to extract","items":{"type":"string"},"type":"array"},"text":{"description":"Document text to store or draft","type":"string"},"title":{"type":"string"}},"required":["action"],"type":"object"}

@@ -1,0 +1,1 @@
+{"properties":{"category":{"type":"string"},"max_price":{"type":"number"},"query":{"description":"Exact product, model and variant","type":"string"}},"required":["query"],"type":"object"}

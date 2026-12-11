@@ -1,0 +1,1 @@
+{"properties":{"depth":{"default":"quick","enum":["quick","deep"],"type":"string"},"max_sources":{"default":5,"type":"integer"},"query":{"type":"string"}},"required":["query"],"type":"object"}

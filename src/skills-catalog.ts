@@ -131,21 +131,31 @@ export function seedCreatedAt(index: number): number {
  * package-tracking, podcasts-audiobooks) and may install 1 of them;
  * the other 37 are Pro, i.e. the library is the Pro selling point
  * per the locked pricing.
+ *
+ * Hub v52 (superpowers writing-skills, migration 0041): the first 12
+ * skills (indices 0..11, migration 0018) are trigger-only descriptions
+ * ("Use when…", no workflow summary — an agent that reads a summary
+ * follows the summary instead of reading the playbook) at version
+ * 1.0.1, and each now has its playbook attached as
+ * skills/<name>/SKILL.md + skills/<name>/args.json (they were the 12
+ * manifest-only skills: behaviour lived only in the manifest text).
+ * The 0018 seed rows are frozen — C-T6 skips these 12 and C-T16
+ * asserts the 0041 UPDATEs carry the current manifests.
  */
 export const STARTER_SKILLS: StarterSkill[] = [
 	{
 		id: "cat-email-management",
 		name: "email-management",
 		description:
-			"Read, search, draft and send email on the connected Gmail account. Use when the user asks about an email, wants a reply drafted, or wants mail sent.",
+			"Use when the user asks about an email, wants a reply drafted, or wants mail sent.",
 		category: "communication",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "email-management",
 			description:
-				"Read, search, draft and send email on the connected Gmail account. Use when the user asks about an email, wants a reply drafted, or wants mail sent.",
-			version: "1.0.0",
+				"Use when the user asks about an email, wants a reply drafted, or wants mail sent.",
+			version: "1.0.1",
 			trigger: "email",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["gmail-messages", "gmail-send"],
@@ -177,15 +187,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-scheduling",
 		name: "scheduling",
 		description:
-			"Check the calendar and create or cancel events on the connected Google Calendar. Use when the user asks what is free, or wants an event made.",
+			"Use when the user asks what is free, or wants an event made or cancelled.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "scheduling",
 			description:
-				"Check the calendar and create or cancel events on the connected Google Calendar. Use when the user asks what is free, or wants an event made.",
-			version: "1.0.0",
+				"Use when the user asks what is free, or wants an event made or cancelled.",
+			version: "1.0.1",
 			trigger: "schedule",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["calendar-events"],
@@ -211,15 +221,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-web-research",
 		name: "web-research",
 		description:
-			"Answer questions that need current facts from the web, with a source and a date for every claim. Use when the user asks something that needs live information.",
+			"Use when the user asks something that needs live information.",
 		category: "research",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "web-research",
 			description:
-				"Answer questions that need current facts from the web, with a source and a date for every claim. Use when the user asks something that needs live information.",
-			version: "1.0.0",
+				"Use when the user asks something that needs live information.",
+			version: "1.0.1",
 			trigger: "research",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["web-search", "webview-browser"],
@@ -242,15 +252,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-documents",
 		name: "documents",
 		description:
-			"Write documents, pull structured fields out of them, and make shareable certificate links. Use when the user wants a report, a note, or fields extracted from a file.",
+			"Use when the user wants a report, a note, or fields extracted from a file.",
 		category: "productivity",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "documents",
 			description:
-				"Write documents, pull structured fields out of them, and make shareable certificate links. Use when the user wants a report, a note, or fields extracted from a file.",
-			version: "1.0.0",
+				"Use when the user wants a report, a note, or fields extracted from a file.",
+			version: "1.0.1",
 			trigger: "document",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["docs-ingest", "docs-extract", "docs-certificate"],
@@ -284,15 +294,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-place-discovery",
 		name: "place-discovery",
 		description:
-			"Find and compare places to go, restaurants, cafes, shops, parks and services, with a Maps link each. Use when the user asks where to go or what is nearby.",
+			"Use when the user asks where to go or what is nearby.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "place-discovery",
 			description:
-				"Find and compare places to go, restaurants, cafes, shops, parks and services, with a Maps link each. Use when the user asks where to go or what is nearby.",
-			version: "1.0.0",
+				"Use when the user asks where to go or what is nearby.",
+			version: "1.0.1",
 			trigger: "place",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["web-search", "maps-link"],
@@ -325,15 +335,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-trip-planning",
 		name: "trip-planning",
 		description:
-			"Plan a trip, compare transport and stays by total price, and lay out the itinerary. Use when the user wants a trip planned. It never books or pays.",
+			"Use when the user wants a trip planned. It never books or pays.",
 		category: "travel",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "trip-planning",
 			description:
-				"Plan a trip, compare transport and stays by total price, and lay out the itinerary. Use when the user wants a trip planned. It never books or pays.",
-			version: "1.0.0",
+				"Use when the user wants a trip planned. It never books or pays.",
+			version: "1.0.1",
 			trigger: "trip",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["web-search", "calendar-events"],
@@ -359,15 +369,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-shopping",
 		name: "shopping",
 		description:
-			"Find a product and compare merchant offers by delivered total, then hand over the checkout link. Use when the user wants to buy or price-check something. It never buys.",
+			"Use when the user wants to buy or price-check something. It never buys.",
 		category: "commerce",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "shopping",
 			description:
-				"Find a product and compare merchant offers by delivered total, then hand over the checkout link. Use when the user wants to buy or price-check something. It never buys.",
-			version: "1.0.0",
+				"Use when the user wants to buy or price-check something. It never buys.",
+			version: "1.0.1",
 			trigger: "shop",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["web-search"],
@@ -393,15 +403,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-messaging",
 		name: "messaging",
 		description:
-			"Draft and send messages in the Jarvis in-app chat. Use when the user wants a message written or sent. WhatsApp and SMS are not available in v1.",
+			"Use when the user wants a message written or sent in the Jarvis in-app chat. WhatsApp and SMS are not available in v1.",
 		category: "communication",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "messaging",
 			description:
-				"Draft and send messages in the Jarvis in-app chat. Use when the user wants a message written or sent. WhatsApp and SMS are not available in v1.",
-			version: "1.0.0",
+				"Use when the user wants a message written or sent in the Jarvis in-app chat. WhatsApp and SMS are not available in v1.",
+			version: "1.0.1",
 			trigger: "message",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["in-app-chat", "fcm-push"],
@@ -424,15 +434,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-meeting-follow-up",
 		name: "meeting-follow-up",
 		description:
-			"Turn meeting notes or a transcript into decisions, owners, action items and a sendable recap. Use after a meeting when the user shares notes or a transcript.",
+			"Use after a meeting when the user shares notes or a transcript.",
 		category: "communication",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "meeting-follow-up",
 			description:
-				"Turn meeting notes or a transcript into decisions, owners, action items and a sendable recap. Use after a meeting when the user shares notes or a transcript.",
-			version: "1.0.0",
+				"Use after a meeting when the user shares notes or a transcript.",
+			version: "1.0.1",
 			trigger: "meeting",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["gmail-send", "drive-upload"],
@@ -459,15 +469,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-knowledge-organization",
 		name: "knowledge-organization",
 		description:
-			"Save notes and documents to Drive, find them again, and keep the user's own folders and tags. Use when the user wants something saved, found, or filed.",
+			"Use when the user wants something saved, found, or filed.",
 		category: "productivity",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "knowledge-organization",
 			description:
-				"Save notes and documents to Drive, find them again, and keep the user's own folders and tags. Use when the user wants something saved, found, or filed.",
-			version: "1.0.0",
+				"Use when the user wants something saved, found, or filed.",
+			version: "1.0.1",
 			trigger: "organize",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["drive-files", "drive-upload"],
@@ -491,15 +501,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-live-page-checks",
 		name: "live-page-checks",
 		description:
-			"Read a live product page and report its current price, stock or availability with the check time. Use when the user asks what something costs or whether it is in stock right now.",
+			"Use when the user names a product page and asks what it costs or whether it is in stock right now.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "live-page-checks",
 			description:
-				"Read a live product page and report its current price, stock or availability with the check time. Use when the user asks what something costs or whether it is in stock right now.",
-			version: "1.0.0",
+				"Use when the user names a product page and asks what it costs or whether it is in stock right now.",
+			version: "1.0.1",
 			trigger: "check page",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["webview-browser"],
@@ -525,15 +535,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-transcription",
 		name: "transcription",
 		description:
-			"Turn audio the user provides into text with speaker labels and a summary, using on-device speech recognition. Use when the user shares a recording and wants the words as text.",
+			"Use when the user shares a recording and wants the words as text.",
 		category: "productivity",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "transcription",
 			description:
-				"Turn audio the user provides into text with speaker labels and a summary, using on-device speech recognition. Use when the user shares a recording and wants the words as text.",
-			version: "1.0.0",
+				"Use when the user shares a recording and wants the words as text.",
+			version: "1.0.1",
 			trigger: "transcribe",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["speech-to-text"],

@@ -1,0 +1,1 @@
+{"properties":{"check":{"enum":["price","stock","availability"],"type":"string"},"target_price":{"description":"Alert when the price drops to this","type":"number"},"url":{"description":"Exact product page URL","type":"string"}},"required":["url","check"],"type":"object"}
