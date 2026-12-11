@@ -157,15 +157,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-email-management",
 		name: "email-management",
 		description:
-			"Use when the user asks about an email, wants a reply drafted, or wants mail sent.",
+			"Use when the user asks \"email check karo\", \"mail ka jawab likho\", wants a reply drafted or mail sent. NOT for WhatsApp/SMS messages.",
 		category: "communication",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "email-management",
 			description:
-				"Use when the user asks about an email, wants a reply drafted, or wants mail sent.",
-			version: "1.0.1",
+				"Use when the user asks \"email check karo\", \"mail ka jawab likho\", wants a reply drafted or mail sent. NOT for WhatsApp/SMS messages.",
+			version: "1.0.2",
 			trigger: "email",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["gmail-messages", "gmail-send"],
@@ -197,15 +197,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-scheduling",
 		name: "scheduling",
 		description:
-			"Use when the user asks what is free, or wants an event made or cancelled.",
+			"Use when the user asks \"kal meeting laga do\", \"free kab hoon\", wants an event made or cancelled. NOT for alarms/reminders.",
 		category: "productivity",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "scheduling",
 			description:
-				"Use when the user asks what is free, or wants an event made or cancelled.",
-			version: "1.0.1",
+				"Use when the user asks \"kal meeting laga do\", \"free kab hoon\", wants an event made or cancelled. NOT for alarms/reminders.",
+			version: "1.0.2",
 			trigger: "schedule",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["calendar-events"],
@@ -231,15 +231,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-web-research",
 		name: "web-research",
 		description:
-			"Use when the user asks something that needs live information.",
+			"Use when the user asks \"internet par khojo\", \"jaankari nikalo\" or needs live information. NOT for files already on the phone.",
 		category: "research",
 		tier: "free",
 		manifest: {
 			format: "anthropic",
 			name: "web-research",
 			description:
-				"Use when the user asks something that needs live information.",
-			version: "1.0.1",
+				"Use when the user asks \"internet par khojo\", \"jaankari nikalo\" or needs live information. NOT for files already on the phone.",
+			version: "1.0.2",
 			trigger: "research",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["web-search", "webview-browser"],
@@ -262,15 +262,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-documents",
 		name: "documents",
 		description:
-			"Use when the user wants a report, a note, or fields extracted from a file.",
+			"Use when the user asks \"document banao\", \"letter likho\", wants a report/note or fields extracted. NOT for photo editing.",
 		category: "productivity",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "documents",
 			description:
-				"Use when the user wants a report, a note, or fields extracted from a file.",
-			version: "1.0.1",
+				"Use when the user asks \"document banao\", \"letter likho\", wants a report/note or fields extracted. NOT for photo editing.",
+			version: "1.0.2",
 			trigger: "document",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["docs-ingest", "docs-extract", "docs-certificate"],
@@ -304,15 +304,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-place-discovery",
 		name: "place-discovery",
 		description:
-			"Use when the user asks where to go or what is nearby.",
+			"Use when the user asks \"paas me achha khana batao\", where to go or what is nearby. NOT for online shopping.",
 		category: "research",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "place-discovery",
 			description:
-				"Use when the user asks where to go or what is nearby.",
-			version: "1.0.1",
+				"Use when the user asks \"paas me achha khana batao\", where to go or what is nearby. NOT for online shopping.",
+			version: "1.0.2",
 			trigger: "place",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["web-search", "maps-link"],
@@ -345,15 +345,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-trip-planning",
 		name: "trip-planning",
 		description:
-			"Use when the user wants a trip planned. It never books or pays.",
+			"Use when the user asks \"yatra ka plan banao\", \"ghumne jana hai\". It never books or pays. NOT for ticket payment.",
 		category: "travel",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "trip-planning",
 			description:
-				"Use when the user wants a trip planned. It never books or pays.",
-			version: "1.0.1",
+				"Use when the user asks \"yatra ka plan banao\", \"ghumne jana hai\". It never books or pays. NOT for ticket payment.",
+			version: "1.0.2",
 			trigger: "trip",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["web-search", "calendar-events"],
@@ -379,15 +379,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-shopping",
 		name: "shopping",
 		description:
-			"Use when the user wants to buy or price-check something. It never buys.",
+			"Use when the user asks \"ye cheez kharidni hai\", \"daam compare karo\", wants to buy or price-check. It never buys. NOT for bill payment.",
 		category: "commerce",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "shopping",
 			description:
-				"Use when the user wants to buy or price-check something. It never buys.",
-			version: "1.0.1",
+				"Use when the user asks \"ye cheez kharidni hai\", \"daam compare karo\", wants to buy or price-check. It never buys. NOT for bill payment.",
+			version: "1.0.2",
 			trigger: "shop",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["web-search"],
@@ -413,15 +413,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-messaging",
 		name: "messaging",
 		description:
-			"Use when the user wants a message written or sent in the Jarvis in-app chat. WhatsApp and SMS are not available in v1.",
+			"Use when the user asks \"message likho\", \"usko message bhejo\" in the Jarvis in-app chat. NOT for email.",
 		category: "communication",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "messaging",
 			description:
-				"Use when the user wants a message written or sent in the Jarvis in-app chat. WhatsApp and SMS are not available in v1.",
-			version: "1.0.1",
+				"Use when the user asks \"message likho\", \"usko message bhejo\" in the Jarvis in-app chat. NOT for email.",
+			version: "1.0.2",
 			trigger: "message",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["in-app-chat", "fcm-push"],
@@ -444,15 +444,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-meeting-follow-up",
 		name: "meeting-follow-up",
 		description:
-			"Use after a meeting when the user shares notes or a transcript.",
+			"Use after a meeting when the user shares notes/transcript: \"meeting ke notes se kaam nikalo\". NOT for scheduling a new meeting.",
 		category: "communication",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "meeting-follow-up",
 			description:
-				"Use after a meeting when the user shares notes or a transcript.",
-			version: "1.0.1",
+				"Use after a meeting when the user shares notes/transcript: \"meeting ke notes se kaam nikalo\". NOT for scheduling a new meeting.",
+			version: "1.0.2",
 			trigger: "meeting",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["gmail-send", "drive-upload"],
@@ -479,15 +479,15 @@ export const STARTER_SKILLS: StarterSkill[] = [
 		id: "cat-knowledge-organization",
 		name: "knowledge-organization",
 		description:
-			"Use when the user wants something saved, found, or filed.",
+			"Use when the user asks \"notes sambhalo\", \"jaankari jodo\", wants something saved/found/filed. NOT for web search.",
 		category: "productivity",
 		tier: "pro",
 		manifest: {
 			format: "anthropic",
 			name: "knowledge-organization",
 			description:
-				"Use when the user wants something saved, found, or filed.",
-			version: "1.0.1",
+				"Use when the user asks \"notes sambhalo\", \"jaankari jodo\", wants something saved/found/filed. NOT for web search.",
+			version: "1.0.2",
 			trigger: "organize",
 			steps: [{ action: "follow-skill-instructions" }],
 			allowed_tools: ["drive-files", "drive-upload"],

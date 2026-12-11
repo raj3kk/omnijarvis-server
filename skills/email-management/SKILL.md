@@ -1,7 +1,7 @@
 ---
 name: email-management
-description: Use when the user asks about an email, wants a reply drafted, or wants mail sent.
-version: 1.0.1
+description: Use when the user asks "email check karo", "mail ka jawab likho", wants a reply drafted or mail sent. NOT for WhatsApp/SMS messages.
+version: 1.0.2
 trigger: email
 allowed-tools: gmail-messages, gmail-send
 gate: approval

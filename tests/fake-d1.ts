@@ -58,6 +58,8 @@ const PK: Record<string, string[]> = {
   key_audit: ["id"],
   // R2 shared memory (0016 jarvis_events, d1_migrations): TEXT id / name.
   jarvis_events: ["id"],
+  search_cache: ["cache_key"],
+  search_usage: ["tenant_id", "day"],
   d1_migrations: ["name"],
   // R4 (0017): Gmail-send idempotency + cap warnings.
   idempotency_keys: ["tenant_id", "key"],

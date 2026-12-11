@@ -1598,12 +1598,15 @@ describe("C-T16 migration 0041 (hub v52 superpowers writing-skills): 12 x 0018 U
 		expect(code).not.toMatch(/DELETE\s+FROM/i);
 	});
 
-	it("the 12 UPDATEs carry the current STARTER_SKILLS[0..11] description + manifest", () => {
+	it("the 12 UPDATEs are the 0041 ids (top-10 contents superseded by 0045)", () => {
 		const rows = parseUpdates();
 		expect(rows).toHaveLength(12);
 		expect(rows.map((r) => r.id)).toEqual(V52.map((s) => s.id));
-		rows.forEach((row, i) => {
-			const s = V52[i];
+		// Hub v56: STARTER_SKILLS[0..9] carry Hinglish trigger +
+		// NOT-for descriptions at 1.0.2 (migration 0045, asserted
+		// in hub-v56.test.ts); [10..11] still match 0041 exactly.
+		rows.slice(10).forEach((row, i) => {
+			const s = V52[10 + i];
 			expect(row.description).toBe(s.description);
 			expect(row.manifest).toEqual(
 				JSON.parse(JSON.stringify(s.manifest)),
@@ -1616,9 +1619,12 @@ describe("C-T16 migration 0041 (hub v52 superpowers writing-skills): 12 x 0018 U
 		for (const row of rows) {
 			expect(row.manifest.version).toBe("1.0.1");
 		}
-		for (const s of V52) {
+		V52.slice(0, 10).forEach((s) => {
+			expect(s.manifest.version).toBe("1.0.2");
+		});
+		V52.slice(10).forEach((s) => {
 			expect(s.manifest.version).toBe("1.0.1");
-		}
+		});
 	});
 
 	it("every edited description is trigger-only (Use when…, no summary lead)", () => {
@@ -1707,7 +1713,7 @@ describe("C-T16 migration 0041 (hub v52 superpowers writing-skills): 12 x 0018 U
 		await seedCatalogSkills(db);
 		const stored = await getCatalogSkill(db, "cat-email-management");
 		expect(stored).not.toBeNull();
-		expect(parseCatalogManifest(stored!)?.version).toBe("1.0.1");
+		expect(parseCatalogManifest(stored!)?.version).toBe("1.0.2");
 		// (a) Admin edit, same version + changed content -> bump fires.
 		const edited = {
 			...parseCatalogManifest(stored!)!,
@@ -1719,7 +1725,7 @@ describe("C-T16 migration 0041 (hub v52 superpowers writing-skills): 12 x 0018 U
 		});
 		expect(res.ok).toBe(true);
 		if (!res.ok) return;
-		expect(res.version).toBe("1.0.2");
+		expect(res.version).toBe("1.0.3");
 		expect(res.version_bumped).toBe(true);
 		// (b) Seed re-insert with a different manifest is a no-op
 		// (ON CONFLICT DO NOTHING): the seed path never bumps, so a
@@ -1738,7 +1744,7 @@ describe("C-T16 migration 0041 (hub v52 superpowers writing-skills): 12 x 0018 U
 			created_at: seedCreatedAt(0),
 		});
 		const after = await getCatalogSkill(db, "cat-email-management");
-		expect(parseCatalogManifest(after!)?.version).toBe("1.0.2");
+		expect(parseCatalogManifest(after!)?.version).toBe("1.0.3");
 		expect(after!.description).not.toBe(
 			"Seed-path description that must NOT land.",
 		);
