@@ -1,0 +1,1 @@
+{"properties":{"query":{"description":"The user's words: biller, amount, due date or plan question","type":"string"}},"required":[],"type":"object"}

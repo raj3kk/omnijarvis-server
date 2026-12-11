@@ -16,8 +16,8 @@
  *
  * Design rules (locked pricing, MUSE_SELF_INTERROGATION §2.4 + D2;
  * zero-install decision 2026-12-11):
- *  - Free = all 28 free-tier skills, auto-installed. Pro/Business =
- *    all 65 (planLimits().skills: free 28, pro/business
+ *  - Free = all 32 free-tier skills, auto-installed. Pro/Business =
+ *    all 69 (planLimits().skills: free 32, pro/business
  *    MAX_SAFE_INTEGER). No skill ever needs a manual install/update.
  *  - Each catalog row carries a minimum `tier` (free/pro/business).
  *    The list is tier-filtered: a tenant sees only rows its plan
@@ -91,7 +91,7 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 65 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 69 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
@@ -107,7 +107,12 @@ export function seedCreatedAt(index: number): number {
  * (migration 0039: expense-tracker, data-analysis,
  * contacts-relationships — the app executors land in 1.48.0).
  * and 2 P3 skills (migration 0040: package-tracking,
- * podcasts-audiobooks — the app executors land in 1.49.0).
+ * podcasts-audiobooks — the app executors land in 1.49.0) and 4
+ * Cafe 1 civic skills (migration 0043: cafe-intake, cafe-tracker,
+ * certificates-edistrict, scholarship-apply) and 4 common-services
+ * skills (migration 0044: train-enquiry, vehicle-details,
+ * bills-recharge, roz-marra-lookup — the app executor is
+ * COMMON_SERVICE, the ServicePattern engine).
  * Every manifest is a REAL Anthropic-normal-form v1 manifest: name,
  * description, version, trigger, steps (single follow-skill-instructions
  * pointer), allowed_tools, instructions (the playbook body), args (the
@@ -125,14 +130,15 @@ export function seedCreatedAt(index: number): number {
  * express object steps (frontmatter is strings/lists only), so
  * C-T12 / C-T14 / C-T15 compare the file manifest with steps taken from here.
  *
- * Tier split: Free sees 28 (the daily drivers — email, scheduling,
+ * Tier split: Free sees 32 (the daily drivers — email, scheduling,
  * web research, reminders, morning briefing, FormMitra, health, tutor,
  * routines, trained memory, voice control, phone health, task control,
  * hub setup, chat export, weather-news, music-media, navigation,
  * translation, expense-tracker, data-analysis, contacts-relationships,
  * package-tracking, podcasts-audiobooks, cafe-intake, cafe-tracker,
- * certificates-edistrict, scholarship-apply) and all 28 auto-install
- * (free cap = 28, guarded by a CI test asserting cap >= free-seed
+ * certificates-edistrict, scholarship-apply, train-enquiry,
+ * vehicle-details, bills-recharge, roz-marra-lookup) and all 32
+ * auto-install (free cap = 32, guarded by a CI test asserting cap >= free-seed
  * count); the other 37 are Pro, i.e. the full library is the Pro
  * selling point per the locked pricing.
  *
@@ -2643,6 +2649,134 @@ export const STARTER_SKILLS: StarterSkill[] = [
 			origin: "catalog",
 		} as SkillManifest,
 	},
+	{
+		id: "cat-train-enquiry",
+		name: "train-enquiry",
+		description:
+			"Train PNR status, live running status and booking preparation on official NTES/IRCTC pages. Use when the user asks \"PNR status batao\", \"train kahan hai\" or \"train ticket book karna hai\".",
+		category: "travel",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "train-enquiry",
+			description:
+				"Train PNR status, live running status and booking preparation on official NTES/IRCTC pages. Use when the user asks \"PNR status batao\", \"train kahan hai\" or \"train ticket book karna hai\".",
+			version: "1.0.0",
+			trigger: "train-enquiry",
+			steps: [{ action: "COMMON_SERVICE" }],
+			allowed_tools: ["COMMON_SERVICE"],
+			instructions:
+				"# Train Enquiry\n\nUse this skill when the user asks about a train: \"PNR status batao\", \"train 12345 kahan hai\", \"Patna se Delhi train ticket\", seat availability or fare.\n\n## Steps\n\n1. Run the COMMON_SERVICE executor with the user's exact words. It validates the PNR (10 digits, only with PNR context) or train number (5 digits) in code and opens the official NTES/IRCTC enquiry page in the user's own browser session at human pace.\n2. Report only what the official page shows, with source and checked-at time. Chart/waitlist/RAC, delay and platform are read, never guessed.\n3. Booking is prepare-only: journey and passenger details can be readied, but login, captcha and payment are always the user's step. Jarvis never pays and never enters a PIN.\n4. Save the PNR/train on-device when the user asks for a watch or reminder, and re-check on the existing scheduler.\n\n## Limits\n\n- No unofficial rail API is used (irctc.dev is unverified) — PNRs never go to a third party or a search engine.\n- IRCTC anti-bot systems deactivate suspicious accounts, so every step stays human-paced in the user's session; no machine-speed submit, Tatkal included.\n- OTP and captcha are human-only. If the page asks, park and say exactly what the user must do.\n- Train enquiry rides the COMMON_SERVICE executor. Until that app release lands, say plainly when the action needs the new executor instead of pretending it worked.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "The user's words: PNR, train number, or from-to journey"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-vehicle-details",
+		name: "vehicle-details",
+		description:
+			"Vehicle details by number plate from official Parivahan/VAHAN (masked owner, insurance/PUC/fitness expiry) with expiry reminders. Use when the user asks \"gaadi ka number dal ke details batao\" or about RC/challan/insurance expiry.",
+		category: "travel",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "vehicle-details",
+			description:
+				"Vehicle details by number plate from official Parivahan/VAHAN (masked owner, insurance/PUC/fitness expiry) with expiry reminders. Use when the user asks \"gaadi ka number dal ke details batao\" or about RC/challan/insurance expiry.",
+			version: "1.0.0",
+			trigger: "vehicle-details",
+			steps: [{ action: "COMMON_SERVICE" }],
+			allowed_tools: ["COMMON_SERVICE"],
+			instructions:
+				"# Vehicle Details\n\nUse this skill when the user asks about a vehicle by number plate: \"BR11AB1234 ki details\", RC status, challan, insurance or PUC expiry.\n\n## Steps\n\n1. Run the COMMON_SERVICE executor with the user's exact words. It validates the Indian plate format in code and opens Parivahan \"Know Your Vehicle Details\" (official MoRTH/VAHAN) in the user's browser session.\n2. The mobile OTP and captcha on Parivahan are the user's step, always. Park and say so plainly; never read, ask for, or auto-fill an OTP, and never solve a captcha silently.\n3. Report only what the official page shows: vehicle class, fuel, registration date, RTO, insurance/PUC/fitness validity, hypothecation. Owner name is partly masked by design.\n4. For the user's own vehicle, save the plate on-device and set an expiry reminder when the user gives the insurance/PUC date.\n\n## Limits\n\n- Full owner name, address and phone are NOT public and are never promised. Anyone claiming them is in the grey zone.\n- Plate lookups stay on-device; nothing is sent to the hub or a third-party API.\n- Vehicle details ride the COMMON_SERVICE executor. Until that app release lands, say plainly when the action needs the new executor instead of pretending it worked.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "The user's words, including the number plate"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-bills-recharge",
+		name: "bills-recharge",
+		description:
+			"Bill and recharge remember, remind and prepare: electricity, mobile, DTH, broadband, gas, FASTag due-date reminders and payment preparation. Use when the user asks \"bijli bill yaad dilao\", \"recharge plan batao\" or \"bill bharna hai\".",
+		category: "commerce",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "bills-recharge",
+			description:
+				"Bill and recharge remember, remind and prepare: electricity, mobile, DTH, broadband, gas, FASTag due-date reminders and payment preparation. Use when the user asks \"bijli bill yaad dilao\", \"recharge plan batao\" or \"bill bharna hai\".",
+			version: "1.0.0",
+			trigger: "bills-recharge",
+			steps: [{ action: "COMMON_SERVICE" }],
+			allowed_tools: ["COMMON_SERVICE"],
+			instructions:
+				"# Bills & Recharge\n\nUse this skill when the user asks about a bill or recharge: \"bijli bill yaad dilao\", \"mobile recharge plan\", \"DTH validity\", \"FASTag balance\", \"bill bharna hai\".\n\n## Steps\n\n1. Run the COMMON_SERVICE executor with the user's exact words. It saves the biller and consumer number on-device (masked in display), notes the amount and due date the user states, and sets a due-date reminder on the existing scheduler.\n2. Live bill amount is fetched in the biller's app or the user's UPI app session — Jarvis has no Bharat Connect (BBPS) licence or API, so it never invents an amount.\n3. Payment preparation: a UPI link is opened only from a real UPI ID and amount the user stated. The user pays and enters the PIN in his own UPI app. Jarvis never pays.\n4. Recharge plan comparison uses an entity-built web search and reports price plus validity with source and date.\n5. Warn about fake electricity-disconnection SMS/calls: never call or pay numbers from such messages.\n\n## Limits\n\n- No auto-pay, no PIN entry, no OTP handling, ever.\n- Consumer numbers stay on-device and are masked when shown.\n- Bills ride the COMMON_SERVICE executor. Until that app release lands, say plainly when the action needs the new executor instead of pretending it worked.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "The user's words: biller, amount, due date or plan question"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-roz-marra-lookup",
+		name: "roz-marra-lookup",
+		description:
+			"Everyday lookups with dated, sourced answers: gold/silver, petrol/diesel and mandi prices, flight status, cricket score, currency conversion, AQI, calculator/unit/EMI. Use when the user asks \"aaj sone ka bhav\", \"petrol rate\", \"score kya hai\" or any roz-marra hisaab.",
+		category: "research",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "roz-marra-lookup",
+			description:
+				"Everyday lookups with dated, sourced answers: gold/silver, petrol/diesel and mandi prices, flight status, cricket score, currency conversion, AQI, calculator/unit/EMI. Use when the user asks \"aaj sone ka bhav\", \"petrol rate\", \"score kya hai\" or any roz-marra hisaab.",
+			version: "1.0.0",
+			trigger: "roz-marra-lookup",
+			steps: [{ action: "COMMON_SERVICE" }],
+			allowed_tools: ["COMMON_SERVICE"],
+			instructions:
+				"# Roz-Marra Lookup\n\nUse this skill for everyday lookups: \"aaj sone ka bhav\", \"petrol ka rate\", \"makka mandi bhav\", \"flight 6E123 status\", \"cricket score\", \"100 dollar kitne rupaye\", \"AQI batao\", calculator, unit conversion and EMI hisaab.\n\n## Steps\n\n1. Run the COMMON_SERVICE executor with the user's exact words. Intent and entities are extracted in code; search queries are built from validated entities, never the raw utterance.\n2. Currency uses the keyless Frankfurter daily rate and always shows the rate date. AQI uses Open-Meteo modelled air quality and is labelled as a model estimate, not a CPCB station reading.\n3. Gold, fuel, mandi, flight status and cricket use an entity-built web search answered from extracted result cards. Every number carries its source and date; a stale rate is labelled stale, never presented as today's.\n4. Calculator, unit conversion, percentage and EMI run on-device with exact arithmetic. EMI always reports total interest too. Bigha/kattha vary by district, so ask the district measure instead of assuming.\n\n## Limits\n\n- No non-commercial flight API (AviationStack/OpenSky) and no unofficial price feed is hard-depended on; native feeds need the recorded licence/key decisions first.\n- Mandi prices are wholesale modal prices, not retail — say so every time. Gold rates exclude GST and making charges — say so.\n- Roz-marra lookup rides the COMMON_SERVICE executor. Until that app release lands, say plainly when the action needs the new executor instead of pretending it worked.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "The user's words for the lookup or hisaab"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
 ];
 
 // --- D1 helpers (skill_catalog is 0018; installs track per-tenant use) ---
@@ -2888,7 +3022,7 @@ export type InstallCatalogResult =
  * Order (fail-closed, cheapest check first): skill exists → skill is
  * enabled (Slice 2: a disabled skill refuses with skill_disabled) →
  * tenant's plan reaches the skill's tier → install cap
- * (planLimits().skills: Free 28, Pro/Business uncapped) → idempotent
+ * (planLimits().skills: Free 32, Pro/Business uncapped) → idempotent
  * insert + trace.
  * Returns the manifest JSON so the phone can store the skill locally.
  */

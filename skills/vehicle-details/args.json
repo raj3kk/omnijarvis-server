@@ -1,0 +1,1 @@
+{"properties":{"query":{"description":"The user's words, including the number plate","type":"string"}},"required":[],"type":"object"}
