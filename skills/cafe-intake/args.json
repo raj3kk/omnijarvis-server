@@ -1,0 +1,1 @@
+{"properties":{"person":{"description":"Person the case is for","type":"string"},"service":{"description":"Service id or user's words","type":"string"},"state":{"description":"State, when state service","type":"string"}},"required":["person","service"],"type":"object"}

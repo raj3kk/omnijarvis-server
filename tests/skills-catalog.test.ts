@@ -3,8 +3,8 @@
  *
  * C-T1 every starter manifest validates (frozen schema) + carries
  * args + gate + origin catalog · C-T2 seed + tier-filtered list
- * (Free 24, Pro/Business 61) · C-T3 install happy path returns the
- * manifest · C-T4 Free=24 cap (all 24 free install; cap guard vs seed)
+ * (Free 28, Pro/Business 65) · C-T3 install happy path returns the
+ * manifest · C-T4 Free=28 cap (all 28 free install; cap guard vs seed)
  * + Pro uncapped · C-T5 tier gate (Free cannot install a Pro skill)
  * + skill_not_found + idempotent re-install · C-T6 migration 0018 SQL
  * rows match STARTER_SKILLS exactly (single source of truth) · C-T7
@@ -89,14 +89,14 @@ async function seedTenant(
 }
 
 describe("C-T1 starter manifests are real (validate + args + gate)", () => {
-	it("all 61 validate against the frozen manifest schema", () => {
-		expect(STARTER_SKILLS).toHaveLength(61);
+	it("all 65 validate against the frozen manifest schema", () => {
+		expect(STARTER_SKILLS).toHaveLength(65);
 		expect(validateStarterSkills()).toEqual([]);
 	});
 
 	it("ids are unique cat-<name>, tiers are free/pro, gates are set", () => {
 		const ids = STARTER_SKILLS.map((s) => s.id);
-		expect(new Set(ids).size).toBe(61);
+		expect(new Set(ids).size).toBe(65);
 		for (const s of STARTER_SKILLS) {
 			expect(s.id).toBe(`cat-${s.name}`);
 			expect(["free", "pro", "business"]).toContain(s.tier);
@@ -110,7 +110,7 @@ describe("C-T1 starter manifests are real (validate + args + gate)", () => {
 		}
 	});
 
-	it("Free sees 24 starters, Pro sees the other 37", () => {
+	it("Free sees 28 starters, Pro sees the other 37", () => {
 		expect(
 			STARTER_SKILLS.filter((s) => s.tier === "free").map((s) => s.name),
 		).toEqual([
@@ -142,6 +142,11 @@ describe("C-T1 starter manifests are real (validate + args + gate)", () => {
 			// 1.49.0 (P3): N11 package-tracking + N12 podcasts-audiobooks, both free.
 			"package-tracking",
 			"podcasts-audiobooks",
+			// Cafe 1: civic core, all free (C-D7 proposal).
+			"cafe-intake",
+			"cafe-tracker",
+			"certificates-edistrict",
+			"scholarship-apply",
 		]);
 		expect(STARTER_SKILLS.filter((s) => s.tier === "pro")).toHaveLength(37);
 	});
@@ -155,19 +160,19 @@ describe("C-T1 starter manifests are real (validate + args + gate)", () => {
 });
 
 describe("C-T2 seed + tier-filtered list", () => {
-	it("seeds 61 rows and lists them tier-filtered with installed flags", async () => {
+	it("seeds 65 rows and lists them tier-filtered with installed flags", async () => {
 		const db = new FakeD1();
 		await seedTenant(db, { id: "t-free", plan: "free" });
 		await seedTenant(db, { id: "t-pro", plan: "pro" });
-		expect(await seedCatalogSkills(db)).toEqual({ count: 61 });
+		expect(await seedCatalogSkills(db)).toEqual({ count: 65 });
 		// Re-seed is a no-op (ON CONFLICT DO NOTHING).
-		expect(await seedCatalogSkills(db)).toEqual({ count: 61 });
+		expect(await seedCatalogSkills(db)).toEqual({ count: 65 });
 
 		const freeList = await listCatalogSkills(db, {
 			tenantId: "t-free",
 			planTier: "free",
 		});
-		expect(freeList.count).toBe(24);
+		expect(freeList.count).toBe(28);
 		expect(freeList.plan_tier).toBe("free");
 		expect(freeList.skills.map((s) => s.name)).toEqual([
 			"email-management",
@@ -198,6 +203,11 @@ describe("C-T2 seed + tier-filtered list", () => {
 			// 1.49.0 (P3): N11 package-tracking + N12 podcasts-audiobooks, both free.
 			"package-tracking",
 			"podcasts-audiobooks",
+			// Cafe 1: civic core, all free (C-D7 proposal).
+			"cafe-intake",
+			"cafe-tracker",
+			"certificates-edistrict",
+			"scholarship-apply",
 		]);
 		expect(freeList.skills.every((s) => s.installed === false)).toBe(true);
 
@@ -205,7 +215,7 @@ describe("C-T2 seed + tier-filtered list", () => {
 			tenantId: "t-pro",
 			planTier: "pro",
 		});
-		expect(proList.count).toBe(61);
+		expect(proList.count).toBe(65);
 		expect(proList.skills.map((s) => s.name)).toEqual(
 			STARTER_SKILLS.map((s) => s.name),
 		);
@@ -237,7 +247,7 @@ describe("C-T2 seed + tier-filtered list", () => {
 			planTier: "free",
 		});
 		expect(list.skills.map((s) => s.id)).not.toContain("cat-broken");
-		expect(list.count).toBe(24);
+		expect(list.count).toBe(28);
 		const traces = await db
 			.prepare("SELECT kind, detail FROM traces WHERE kind = ?")
 			.bind("skill_catalog_skip")
@@ -278,15 +288,15 @@ describe("C-T3 install happy path", () => {
 	});
 });
 
-describe("C-T4 Free=24 cap (zero-install), Pro uncapped", () => {
-	it("guard: free cap >= free-seed count (25th free skill breaks CI, not users)", () => {
+describe("C-T4 Free=28 cap (zero-install), Pro uncapped", () => {
+	it("guard: free cap >= free-seed count (29th free skill breaks CI, not users)", () => {
 		const freeSeed = STARTER_SKILLS.filter((s) => s.tier === "free").length;
-		expect(freeSeed).toBe(24);
+		expect(freeSeed).toBe(28);
 		expect(planLimits("free").skills).toBeGreaterThanOrEqual(freeSeed);
-		expect(planLimits("free").skills).toBe(24);
+		expect(planLimits("free").skills).toBe(28);
 	});
 
-	it("a Free tenant installs ALL 24 free skills one-by-one", async () => {
+	it("a Free tenant installs ALL 28 free skills one-by-one", async () => {
 		const db = new FakeD1();
 		await seedCatalogSkills(db);
 		for (const s of STARTER_SKILLS.filter((x) => x.tier === "free")) {
@@ -298,10 +308,10 @@ describe("C-T4 Free=24 cap (zero-install), Pro uncapped", () => {
 			});
 			expect(res.ok).toBe(true);
 		}
-		expect(await countInstalledCatalogSkills(db, "t-free")).toBe(24);
+		expect(await countInstalledCatalogSkills(db, "t-free")).toBe(28);
 	});
 
-	it("install-all: Free gets 24, re-run idempotent, exclude_ids honoured", async () => {
+	it("install-all: Free gets 28, re-run idempotent, exclude_ids honoured", async () => {
 		const db = new FakeD1();
 		await seedCatalogSkills(db);
 		const first = await installAllCatalogSkills(db, {
@@ -309,15 +319,15 @@ describe("C-T4 Free=24 cap (zero-install), Pro uncapped", () => {
 			planTier: "free",
 			nowMs: FIXED_NOW,
 		});
-		expect(first.count).toBe(24);
-		expect(first.newly_installed_ids).toHaveLength(24);
+		expect(first.count).toBe(28);
+		expect(first.newly_installed_ids).toHaveLength(28);
 		expect(first.skipped_ids).toEqual([]);
 		const again = await installAllCatalogSkills(db, {
 			tenantId: "t-free",
 			planTier: "free",
 			nowMs: FIXED_NOW,
 		});
-		expect(again.count).toBe(24);
+		expect(again.count).toBe(28);
 		expect(again.newly_installed_ids).toEqual([]);
 		expect(again.installed_ids).toEqual(first.installed_ids);
 		// exclude_ids on a fresh tenant: excluded skill is not installed.
@@ -327,12 +337,12 @@ describe("C-T4 Free=24 cap (zero-install), Pro uncapped", () => {
 			excludeIds: ["cat-scheduling", "cat-nope"],
 			nowMs: FIXED_NOW,
 		});
-		expect(partial.count).toBe(23);
+		expect(partial.count).toBe(27);
 		expect(partial.installed_ids).not.toContain("cat-scheduling");
-		expect(await countInstalledCatalogSkills(db, "t-free-2")).toBe(23);
+		expect(await countInstalledCatalogSkills(db, "t-free-2")).toBe(27);
 	});
 
-	it("install-all: Pro gets all 61; unknown tier fails closed to free 24", async () => {
+	it("install-all: Pro gets all 65; unknown tier fails closed to free 28", async () => {
 		const db = new FakeD1();
 		await seedCatalogSkills(db);
 		const pro = await installAllCatalogSkills(db, {
@@ -340,16 +350,16 @@ describe("C-T4 Free=24 cap (zero-install), Pro uncapped", () => {
 			planTier: "pro",
 			nowMs: FIXED_NOW,
 		});
-		expect(pro.count).toBe(61);
+		expect(pro.count).toBe(65);
 		const unknown = await installAllCatalogSkills(db, {
 			tenantId: "t-unknown",
 			planTier: "gold",
 			nowMs: FIXED_NOW,
 		});
-		expect(unknown.count).toBe(24);
+		expect(unknown.count).toBe(28);
 	});
 
-	it("downgrade with installs: rows kept, list shows 24 installed, new install capped", async () => {
+	it("downgrade with installs: rows kept, list shows 28 installed, new install capped", async () => {
 		const db = new FakeD1();
 		await seedCatalogSkills(db);
 		await installAllCatalogSkills(db, {
@@ -357,13 +367,13 @@ describe("C-T4 Free=24 cap (zero-install), Pro uncapped", () => {
 			planTier: "pro",
 			nowMs: FIXED_NOW,
 		});
-		expect(await countInstalledCatalogSkills(db, "t-down")).toBe(61);
+		expect(await countInstalledCatalogSkills(db, "t-down")).toBe(65);
 		// Downgraded to free: pro rows hidden, free rows still installed.
 		const list = await listCatalogSkills(db, {
 			tenantId: "t-down",
 			planTier: "free",
 		});
-		expect(list.count).toBe(24);
+		expect(list.count).toBe(28);
 		expect(list.skills.every((s) => s.installed)).toBe(true);
 		// install-all after downgrade is a no-op success (dedupe first).
 		const bulk = await installAllCatalogSkills(db, {
@@ -371,9 +381,9 @@ describe("C-T4 Free=24 cap (zero-install), Pro uncapped", () => {
 			planTier: "free",
 			nowMs: FIXED_NOW,
 		});
-		expect(bulk.count).toBe(24);
+		expect(bulk.count).toBe(28);
 		expect(bulk.newly_installed_ids).toEqual([]);
-		expect(await countInstalledCatalogSkills(db, "t-down")).toBe(61);
+		expect(await countInstalledCatalogSkills(db, "t-down")).toBe(65);
 	});
 
 	it("a Pro tenant installs the whole library", async () => {
@@ -388,7 +398,7 @@ describe("C-T4 Free=24 cap (zero-install), Pro uncapped", () => {
 			});
 			expect(res.ok).toBe(true);
 		}
-		expect(await countInstalledCatalogSkills(db, "t-pro")).toBe(61);
+		expect(await countInstalledCatalogSkills(db, "t-pro")).toBe(65);
 	});
 });
 
@@ -1660,7 +1670,7 @@ describe("C-T16 migration 0041 (hub v52 superpowers writing-skills): 12 x 0018 U
 		}
 	});
 
-	it("no catalogue skill is manifest-only anymore: all 61 have SKILL.md + args.json", () => {
+	it("no catalogue skill is manifest-only anymore: all 65 have SKILL.md + args.json", () => {
 		for (const s of STARTER_SKILLS) {
 			expect(
 				existsSync(
@@ -1720,5 +1730,92 @@ describe("C-T16 migration 0041 (hub v52 superpowers writing-skills): 12 x 0018 U
 		expect(after!.description).not.toBe(
 			"Seed-path description that must NOT land.",
 		);
+	});
+});
+describe("C-T17 migration 0043 Cafe 1 SQL matches STARTER_SKILLS[61..64] + playbooks", () => {
+	const SQL43 = readFileSync(
+		new URL("../d1/migrations/0043_cafe1_skills.sql", import.meta.url),
+		"utf8",
+	);
+	const CAFE = [
+		"cafe-intake",
+		"cafe-tracker",
+		"certificates-edistrict",
+		"scholarship-apply",
+	] as const;
+
+	it("adds only rows + records itself, non-destructive", () => {
+		expect(SQL43).not.toContain("CREATE TABLE");
+		expect(SQL43.match(/INSERT INTO skill_catalog /g)).toHaveLength(4);
+		expect(SQL43).toContain(
+			"INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('0043_cafe1_skills.sql'",
+		);
+		const code = SQL43.replace(/--[^\n]*/g, "");
+		expect(code).not.toMatch(/DROP\s+TABLE/i);
+		expect(code).not.toMatch(/DELETE\s+FROM/i);
+	});
+
+	it("the 4 SQL rows equal STARTER_SKILLS[61..64], all free civic core", () => {
+		const re =
+			/^INSERT INTO skill_catalog \(id, name, description, manifest, category, tier, created_at\) VALUES \('((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', '((?:[^']|'')*)', (\d+)\) ON CONFLICT\(id\) DO NOTHING;$/;
+		const rows = SQL43.split("\n")
+			.map((line) => re.exec(line))
+			.filter((m) => m !== null)
+			.map((m) => {
+				const unesc = (s: string) => s.replaceAll("''", "'");
+				return {
+					id: unesc(m![1]),
+					name: unesc(m![2]),
+					description: unesc(m![3]),
+					manifest: JSON.parse(unesc(m![4])),
+					category: unesc(m![5]),
+					tier: unesc(m![6]),
+					created_at: Number(m![7]),
+				};
+			});
+		expect(rows).toHaveLength(4);
+		rows.forEach((row, i) => {
+			const s = STARTER_SKILLS[61 + i];
+			expect(row.id).toBe(s.id);
+			expect(row.name).toBe(s.name);
+			expect(row.description).toBe(s.description);
+			expect(row.category).toBe("civic");
+			expect(row.tier).toBe("free");
+			expect(row.created_at).toBe(seedCreatedAt(61 + i));
+			expect(row.manifest).toEqual(JSON.parse(JSON.stringify(s.manifest)));
+			expect(s.manifest.steps).toEqual([{ action: "CAFE" }]);
+		});
+		expect(STARTER_SKILLS[61].manifest.gate).toBe("approval");
+		expect(STARTER_SKILLS[62].manifest.gate).toBe("confirm");
+	});
+
+	it("each Cafe SKILL.md + args.json equals its manifest (steps excepted)", () => {
+		for (let i = 0; i < CAFE.length; i++) {
+			const name = CAFE[i];
+			const md = readFileSync(
+				new URL(`../skills/${name}/SKILL.md`, import.meta.url),
+				"utf8",
+			);
+			const parsed = parseAnthropicSkillMd(md);
+			expect(parsed.ok).toBe(true);
+			if (!parsed.ok) continue;
+			const parsedManifest = parsed.manifest as Record<string, unknown>;
+			const args = JSON.parse(
+				readFileSync(
+					new URL(`../skills/${name}/args.json`, import.meta.url),
+					"utf8",
+				),
+			) as Record<string, unknown>;
+			const manifestKeys = [
+				"format", "name", "description", "version", "trigger",
+				"steps", "allowed_tools", "instructions", "gate", "origin",
+			];
+			const fromFile: Record<string, unknown> = { args };
+			for (const k of manifestKeys) fromFile[k] = parsedManifest[k];
+			fromFile.steps = STARTER_SKILLS[61 + i].manifest.steps;
+			expect(fromFile).toEqual(
+				JSON.parse(JSON.stringify(STARTER_SKILLS[61 + i].manifest)),
+			);
+		}
 	});
 });

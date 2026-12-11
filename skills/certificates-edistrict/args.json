@@ -1,0 +1,1 @@
+{"properties":{"certificate":{"description":"Certificate type","enum":["residence","caste","income","ncl","ews","character"],"type":"string"},"district":{"description":"District","type":"string"},"person":{"description":"Person the certificate is for","type":"string"},"state":{"description":"State","type":"string"}},"required":["person","certificate"],"type":"object"}
