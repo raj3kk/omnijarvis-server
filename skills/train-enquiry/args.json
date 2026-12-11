@@ -1,0 +1,1 @@
+{"properties":{"query":{"description":"The user's words: PNR, train number, or from-to journey","type":"string"}},"required":[],"type":"object"}
