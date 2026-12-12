@@ -16,8 +16,8 @@
  *
  * Design rules (locked pricing, MUSE_SELF_INTERROGATION §2.4 + D2;
  * zero-install decision 2026-12-11):
- *  - Free = all 38 free-tier skills, auto-installed. Pro/Business =
- *    all 75 (planLimits().skills: free 38, pro/business
+ *  - Free = all 41 free-tier skills, auto-installed. Pro/Business =
+ *    all 78 (planLimits().skills: free 41, pro/business
  *    MAX_SAFE_INTEGER). No skill ever needs a manual install/update.
  *  - Each catalog row carries a minimum `tier` (free/pro/business).
  *    The list is tier-filtered: a tenant sees only rows its plan
@@ -91,7 +91,7 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 75 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 78 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
@@ -2975,6 +2975,102 @@ export const STARTER_SKILLS: StarterSkill[] = [
 			origin: "catalog",
 		} as SkillManifest,
 	},
+	{
+		id: "cat-page-state-recovery",
+		name: "page-state-recovery",
+		description:
+			"Use when app restart/process-death ke baad wahi page/state wapas chahiye, back dabane par pichhla page, chat section/draft/browser tab/project jahan chhoda tha wahi mile: snapshot restore explicit intent se neeche, stale/invalid par home. NOT for OTP/password/PIN draft save karna ya galat page par zabardasti bhejna.",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "page-state-recovery",
+			description:
+				"Use when app restart/process-death ke baad wahi page/state wapas chahiye, back dabane par pichhla page, chat section/draft/browser tab/project jahan chhoda tha wahi mile: snapshot restore explicit intent se neeche, stale/invalid par home. NOT for OTP/password/PIN draft save karna ya galat page par zabardasti bhejna.",
+			version: "1.0.0",
+			trigger: "page-state-recovery",
+			steps: [{ action: "RESUME_TASK" }],
+			allowed_tools: ["RESUME_TASK"],
+			instructions:
+				"# Page/state recovery (wahi page, wahi haalat)\n\n1. Har navigation par snapshot save hota hai: section, back-stack, chat section, aadha draft, chuna project/file, browser active tab/URL/scroll.\n2. Restart par wahi page khulta hai. Notification/overlay ka explicit tab aur pending project preview restore se upar hain. 7 din purana ya invalid snapshot = home, galat jagah kabhi nahi.\n3. Back = pichhla page, phir home, home par app band (normal).\n4. OTP/password/PIN jaisa draft kabhi save nahi hota; browser URL me token/otp param save nahi hota.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "User ke exact words"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-logs-pdf-export",
+		name: "logs-pdf-export",
+		description:
+			"Use when Jarvis kya kar raha/kya kiya/kahan atka dekhna ho, problem ka saboot parent/support ko dena ho: Logs section me har log time/level/source/code/signature ke saath, kab-se-kab-tak range select, search/filter, PDF save/share. NOT for OTP/password/token log karna ya bina user tap ke kahin upload karna.",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "logs-pdf-export",
+			description:
+				"Use when Jarvis kya kar raha/kya kiya/kahan atka dekhna ho, problem ka saboot parent/support ko dena ho: Logs section me har log time/level/source/code/signature ke saath, kab-se-kab-tak range select, search/filter, PDF save/share. NOT for OTP/password/token log karna ya bina user tap ke kahin upload karna.",
+			version: "1.0.0",
+			trigger: "logs-pdf-export",
+			steps: [{ action: "ANALYSE_DATA" }],
+			allowed_tools: ["ANALYSE_DATA"],
+			instructions:
+				"# Logs + PDF export (problem ka saboot)\n\n1. Logs section (29) me pura workflow hai: browser, subagent, executor, crash, error \u2014 time, level, source, code, signature (ek jaisi galti group + count).\n2. Kab-se-kab-tak range chuno: 1 ghanta/Aaj/Kal/24 ghante/7 din/Sab ya apna date-time. Search aur level/source filter bhi hai.\n3. PDF save ya share user ke tap par hi hota hai \u2014 parent/support ko wahi bhejo. Auto-upload kabhi nahi.\n4. OTP, password, PIN, token, key, card, phone, email log/PDF me kabhi nahi aata \u2014 sab redacted.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "User ke exact words"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-project-builder-quality",
+		name: "project-builder-quality",
+		description:
+			"Use when website/app/project banana ya sudharna ho aur output complete, sahi quality, preview kaam kare ye pakka karna ho: file completeness, duplicate id, band tag, dead button/link, JS/CSS balance, preview bundle proof, score + kami list. NOT for placeholder/lorem content, site files me key/password, ya bina preview proof ke done bolna.",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "project-builder-quality",
+			description:
+				"Use when website/app/project banana ya sudharna ho aur output complete, sahi quality, preview kaam kare ye pakka karna ho: file completeness, duplicate id, band tag, dead button/link, JS/CSS balance, preview bundle proof, score + kami list. NOT for placeholder/lorem content, site files me key/password, ya bina preview proof ke done bolna.",
+			version: "1.0.0",
+			trigger: "project-builder-quality",
+			steps: [{ action: "ANALYSE_DATA" }],
+			allowed_tools: ["ANALYSE_DATA"],
+			instructions:
+				"# Project builder quality (complete + preview proof)\n\n1. Build ke baad quality gate: index/style/script complete, referenced file maujood, duplicate id nahi, tag band, button/link kaam se juda, input label, charset/viewport/lang, JS/CSS balance, placeholder/secret nahi.\n2. Preview proof bundle par check hota hai: CSS/JS inline, koi local file ref bacha nahi \u2014 doosre phone par bhi chalega.\n3. Score + kami list user ko dikhti hai. Kami hai to fix karke dobara check; bina pass hue done kabhi nahi bolo.\n4. Preview dekhna kabhi block nahi hota \u2014 gate sirf done claim par hai.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "User ke exact words"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
 ];
 
 // --- D1 helpers (skill_catalog is 0018; installs track per-tenant use) ---
@@ -3220,7 +3316,7 @@ export type InstallCatalogResult =
  * Order (fail-closed, cheapest check first): skill exists → skill is
  * enabled (Slice 2: a disabled skill refuses with skill_disabled) →
  * tenant's plan reaches the skill's tier → install cap
- * (planLimits().skills: Free 38, Pro/Business uncapped) → idempotent
+ * (planLimits().skills: Free 41, Pro/Business uncapped) → idempotent
  * insert + trace.
  * Returns the manifest JSON so the phone can store the skill locally.
  */
