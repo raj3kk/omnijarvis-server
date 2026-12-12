@@ -35,6 +35,8 @@ export const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = 
   // per tenant only bites on a runaway loop — same budget as the
   // other upload-shaped routes.
   frames: { limit: 30, windowMs: 60_000 },
+  // Hub v60 (vc150, B5 webhook fire/poll): 30/min per webhook/tenant.
+  webhook: { limit: 30, windowMs: 60_000 },
   billing: { limit: 30, windowMs: 60_000 },
   billingAdmin: { limit: 30, windowMs: 60_000 },
   e2b: { limit: 30, windowMs: 60_000 },

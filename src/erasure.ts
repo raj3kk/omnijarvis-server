@@ -13,7 +13,7 @@ import type { D1Like } from "./db";
 export const ERASURE_TABLES = [
   "memories", "doc_jobs", "certificates", "scheduled_jobs",
   "hub_frames", "browser_tasks", "main_jobs", "jarvis_events",
-  "crash_reports", "skill_telemetry", "captcha_solves", "backups",
+  "crash_reports", "skill_telemetry", "captcha_solves", "backups", "webhook_events",
   "traces",
 ] as const;
 
