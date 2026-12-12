@@ -162,11 +162,11 @@ describe("HUB-4: /api/skills/sync Free cap follows the library, not the watermar
 });
 
 describe("HUB-5: catalog uninstall (S5)", () => {
-  it("uninstall frees a slot at the Free cap of 41: 42nd refused, then allowed after uninstall", async () => {
+  it("uninstall frees a slot at the Free cap of 45: 46th refused, then allowed after uninstall", async () => {
     const db = new FakeD1();
     await seedCatalogSkills(db);
-    // A 42nd free skill (admin-created shape) is what hits the cap now
-    // that all 41 seeded free skills auto-install.
+    // A 46th free skill (admin-created shape) is what hits the cap now
+    // that all 45 seeded free skills auto-install.
     const extra = STARTER_SKILLS[0];
     await insertCatalogSkill(db, {
       id: "cat-extra-free",
@@ -179,7 +179,7 @@ describe("HUB-5: catalog uninstall (S5)", () => {
       source: "admin",
     });
     const bulk = await installAllCatalogSkills(db, { tenantId: "t-free", planTier: "free", nowMs: FIXED_NOW });
-    expect(bulk.count).toBe(41);
+    expect(bulk.count).toBe(45);
     expect(bulk.skipped_ids).toEqual(["cat-extra-free"]);
     const capped = await installCatalogSkill(db, {
       tenantId: "t-free",
@@ -191,12 +191,12 @@ describe("HUB-5: catalog uninstall (S5)", () => {
       ok: false,
       error: "skills_install_cap",
       plan_tier: "free",
-      installed: 41,
-      cap: 41,
+      installed: 45,
+      cap: 45,
     });
     const undone = await uninstallCatalogSkill(db, { tenantId: "t-free", skillId: "cat-email-management" });
     expect(undone).toEqual({ ok: true, removed: true, deduped: false });
-    expect(await countInstalledCatalogSkills(db, "t-free")).toBe(40);
+    expect(await countInstalledCatalogSkills(db, "t-free")).toBe(44);
     const retry = await installCatalogSkill(db, {
       tenantId: "t-free",
       planTier: "free",
@@ -204,7 +204,7 @@ describe("HUB-5: catalog uninstall (S5)", () => {
       nowMs: FIXED_NOW,
     });
     expect(retry.ok).toBe(true);
-    expect(await countInstalledCatalogSkills(db, "t-free")).toBe(41);
+    expect(await countInstalledCatalogSkills(db, "t-free")).toBe(45);
   });
 
   it("uninstall is idempotent when not installed; unknown skill -> skill_not_found", async () => {

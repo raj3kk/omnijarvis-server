@@ -16,8 +16,8 @@
  *
  * Design rules (locked pricing, MUSE_SELF_INTERROGATION §2.4 + D2;
  * zero-install decision 2026-12-11):
- *  - Free = all 41 free-tier skills, auto-installed. Pro/Business =
- *    all 78 (planLimits().skills: free 41, pro/business
+ *  - Free = all 45 free-tier skills, auto-installed. Pro/Business =
+ *    all 82 (planLimits().skills: free 45, pro/business
  *    MAX_SAFE_INTEGER). No skill ever needs a manual install/update.
  *  - Each catalog row carries a minimum `tier` (free/pro/business).
  *    The list is tier-filtered: a tenant sees only rows its plan
@@ -91,7 +91,7 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 78 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 82 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
@@ -3071,6 +3071,134 @@ export const STARTER_SKILLS: StarterSkill[] = [
 			origin: "catalog",
 		} as SkillManifest,
 	},
+	{
+		id: "cat-exam-result",
+		name: "exam-result",
+		description:
+			"Use when exam/board ka result, marksheet, merit list ya cut-off check karna ho (Bihar Board, CBSE, SSC, NEET aadi): official site khoj taiyaari, roll number/DOB vyakti khud official page par. NOT for roll number/OTP maangna, nakli result site par detail daalna, ya bina official saboot pass/marks bolna.",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "exam-result",
+			description:
+				"Use when exam/board ka result, marksheet, merit list ya cut-off check karna ho (Bihar Board, CBSE, SSC, NEET aadi): official site khoj taiyaari, roll number/DOB vyakti khud official page par. NOT for roll number/OTP maangna, nakli result site par detail daalna, ya bina official saboot pass/marks bolna.",
+			version: "1.0.0",
+			trigger: "exam-result",
+			steps: [{ action: "COMMON_SERVICE" }],
+			allowed_tools: ["COMMON_SERVICE"],
+			instructions:
+				"# Exam result (official site hi sach)\n\n1. Board/exam/class/year samjho; missing ho to ek sawal. Roll number, janm tareekh, registration id kabhi mat maango \u2014 identifier vyakti khud official page par daalta hai, search/log me kabhi nahi.\n2. Result sirf sarkari site (.gov.in/.nic.in ya board ki official site) par sach hai. Paisa/OTP maangne wali result site dhokha hai.\n3. Captcha vyakti ka step hai, auto-solve kabhi nahi. Pass/marks ka daava official page dikhne par hi.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "User ke exact words"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-job-search",
+		name: "job-search",
+		description:
+			"Use when naukri/job/vacancy/bharti khojni ho, sarkari ya private, padhai ke hisaab se: taza suchna, eligibility/last-date official notification se, document checklist, apply taiyaari. NOT for naukri ke naam par paisa dena, form fee khud bharna, ya naukri milne ka vaada.",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "job-search",
+			description:
+				"Use when naukri/job/vacancy/bharti khojni ho, sarkari ya private, padhai ke hisaab se: taza suchna, eligibility/last-date official notification se, document checklist, apply taiyaari. NOT for naukri ke naam par paisa dena, form fee khud bharna, ya naukri milne ka vaada.",
+			version: "1.0.0",
+			trigger: "job-search",
+			steps: [{ action: "COMMON_SERVICE" }],
+			allowed_tools: ["COMMON_SERVICE"],
+			instructions:
+				"# Naukri khoj (dhokha-guard ke saath)\n\n1. Kaam/padhai/sarkari-private samjho; missing ho to ek sawal.\n2. Eligibility aur aakhri tareekh official notification se confirm karo \u2014 guide site ki tareekh par bharosa nahi.\n3. Naukri ke naam par paisa/registration fee maang dhokha hai. Sarkari form fee sirf official portal par, vyakti khud deta hai.\n4. Photo/signature/certificate taiyaar rakho; apply/submit/OTP vyakti ka step. Naukri ka vaada kabhi nahi.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "User ke exact words"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-nearby-places",
+		name: "nearby-places",
+		description:
+			"Use when paas me hospital, dawai, ATM, bank, petrol pump, mechanic, dhaba, CSC, station aadi khojna ho: sheher/area ke naam se khoj, address/phone/timing. NOT for exact location/GPS search me daalna, ya invented doori/rating/khula-band bolna.",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "nearby-places",
+			description:
+				"Use when paas me hospital, dawai, ATM, bank, petrol pump, mechanic, dhaba, CSC, station aadi khojna ho: sheher/area ke naam se khoj, address/phone/timing. NOT for exact location/GPS search me daalna, ya invented doori/rating/khula-band bolna.",
+			version: "1.0.0",
+			trigger: "nearby-places",
+			steps: [{ action: "COMMON_SERVICE" }],
+			allowed_tools: ["COMMON_SERVICE"],
+			instructions:
+				"# Paas me jagah (location suraksha)\n\n1. Category + sheher/area samjho; sheher missing ho to sirf sheher ka naam poochho.\n2. Exact location/GPS search query me kabhi nahi \u2014 sirf user ka bataya sheher/area.\n3. Doori/rating/khula-band page jo dikhaye wahi; invented kabhi nahi. Jaane se pehle call karke confirm karne ko bolo.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "User ke exact words"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-cafe-passport-licence",
+		name: "cafe-passport-licence",
+		description:
+			"Use when passport banana/renewal/tatkal/appointment ya driving licence learner/permanent/renewal chahiye ho: consent ke saath case, variant document checklist, fill taiyaari, fee sach. NOT for aadhaar/passport/licence number khud bharna, bina test licence ya bina biometrics passport ka vaada, ya nakli portal par paisa.",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "cafe-passport-licence",
+			description:
+				"Use when passport banana/renewal/tatkal/appointment ya driving licence learner/permanent/renewal chahiye ho: consent ke saath case, variant document checklist, fill taiyaari, fee sach. NOT for aadhaar/passport/licence number khud bharna, bina test licence ya bina biometrics passport ka vaada, ya nakli portal par paisa.",
+			version: "1.0.0",
+			trigger: "cafe-passport-licence",
+			steps: [{ action: "CAFE" }],
+			allowed_tools: ["CAFE"],
+			instructions:
+				"# Cafe3 passport + driving licence\n\n1. Vyakti ki anumati (consent) bina case/detail nahi. Variant samjho: passport naya/renewal/reissue/tatkal; licence learner/permanent/renewal/duplicate/pata badlav.\n2. Document checklist variant se do; portal par usi din confirm. Fee official portal (passportindia.gov.in / sarathi.parivahan.gov.in) par jo dikhe wahi \u2014 agent zyada maange dhokha, paisa vyakti khud.\n3. Aadhaar/passport number/licence number/OTP vyakti khud bharta hai \u2014 Jarvis kabhi nahi bharta, save nahi karta.\n4. Captcha human-assist; PSK biometrics / RTO test ke liye jana hoga \u2014 bina uske vaada kabhi nahi.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "User ke exact words"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
 ];
 
 // --- D1 helpers (skill_catalog is 0018; installs track per-tenant use) ---
@@ -3316,7 +3444,7 @@ export type InstallCatalogResult =
  * Order (fail-closed, cheapest check first): skill exists → skill is
  * enabled (Slice 2: a disabled skill refuses with skill_disabled) →
  * tenant's plan reaches the skill's tier → install cap
- * (planLimits().skills: Free 41, Pro/Business uncapped) → idempotent
+ * (planLimits().skills: Free 45, Pro/Business uncapped) → idempotent
  * insert + trace.
  * Returns the manifest JSON so the phone can store the skill locally.
  */

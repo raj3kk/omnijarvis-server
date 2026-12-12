@@ -155,7 +155,7 @@ describe("Slice 2 session gating — 404 not_found without auth, 404 for non-adm
       headers: { "x-admin-token": "test-admin" },
     });
     expect(res.status).toBe(200);
-    expect(res.body.count).toBe(78);
+    expect(res.body.count).toBe(82);
   });
 });
 
@@ -173,7 +173,7 @@ describe("Slice 2 admin list — all rows, disabled included, installs counted",
     const cookie = await ownerCookie(db);
     const res = await callHub(db, "GET", "/api/admin/skills/list", null, { cookie });
     expect(res.status).toBe(200);
-    expect(res.body.count).toBe(78);
+    expect(res.body.count).toBe(82);
     const skills = res.body.skills as Array<Record<string, unknown>>;
     expect(skills[0].id).toBe("cat-email-management");
     expect(skills.every((s) => s.enabled === true)).toBe(true);
@@ -198,7 +198,7 @@ describe("Slice 2 admin list — all rows, disabled included, installs counted",
     );
     expect(off.status).toBe(200);
     const res = await callHub(db, "GET", "/api/admin/skills/list", null, { cookie });
-    expect(res.body.count).toBe(78);
+    expect(res.body.count).toBe(82);
     const skills = res.body.skills as Array<Record<string, unknown>>;
     expect(skills.find((s) => s.id === "cat-scheduling")?.enabled).toBe(false);
   });
@@ -229,7 +229,7 @@ describe("Slice 2 create — valid + audit, duplicates + validation errors", () 
     expect(detail.tier).toBe("pro");
     // The new skill shows up in the admin list (73 rows now: 72 catalog + 1 admin).
     const list = await callHub(db, "GET", "/api/admin/skills/list", null, { cookie });
-    expect(list.body.count).toBe(79);
+    expect(list.body.count).toBe(83);
   });
 
   it("create via x-admin-token works, audit actor is 'admin'", async () => {
@@ -479,7 +479,7 @@ describe("Slice 2 disable/enable — phone catalog + install follow the flag", (
       fakeEnv(db),
     );
     const listBody = (await list.json()) as Record<string, unknown>;
-    expect(listBody.count).toBe(77);
+    expect(listBody.count).toBe(81);
     expect((listBody.skills as Array<Record<string, unknown>>).map((s) => s.id)).not.toContain("cat-scheduling");
 
     const install = await handleRequest(
@@ -503,7 +503,7 @@ describe("Slice 2 disable/enable — phone catalog + install follow the flag", (
       }),
       fakeEnv(db),
     );
-    expect(((await list2.json()) as Record<string, unknown>).count).toBe(78);
+    expect(((await list2.json()) as Record<string, unknown>).count).toBe(82);
     expect(await auditRows(db)).toHaveLength(2);
   });
 
