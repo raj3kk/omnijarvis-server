@@ -94,7 +94,7 @@ describe("hub v63 drive/billing/ws (vc155)", () => {
   });
 
   it("hub routes device-signed hain, version 63", () => {
-    expect(HUB_SRC).toContain('const VERSION = "67"');
+    expect(HUB_SRC).toContain('const VERSION = "68"');
     expect(HUB_SRC).toContain('path === "/api/google/drive/files"');
     expect(HUB_SRC).toContain('path === "/api/billing/ready-state"');
   });

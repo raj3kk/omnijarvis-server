@@ -99,7 +99,7 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
     const list = await callHub(db, "GET", `/api/skills/catalog?tenant_id=${tenantId}`, {}, listHeaders);
     expect(list.status).toBe(200);
     expect(list.body.plan_tier).toBe("free");
-    expect(list.body.count).toBe(38);
+    expect(list.body.count).toBe(41);
 
     // Device-signed install-all: all 36 in one request.
     const bulkHeaders = await signedHeaders(key, "dev-new", `catalog-install-all:${tenantId}`);
@@ -111,8 +111,8 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
       bulkHeaders,
     );
     expect(bulk.status).toBe(200);
-    expect(bulk.body.count).toBe(38);
-    expect(bulk.body.newly_installed_ids).toHaveLength(38);
+    expect(bulk.body.count).toBe(41);
+    expect(bulk.body.newly_installed_ids).toHaveLength(41);
     expect(bulk.body.skipped_ids).toEqual([]);
 
     // Idempotent re-run: same set, nothing newly installed.
@@ -124,11 +124,11 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
       await signedHeaders(key, "dev-new", `catalog-install-all:${tenantId}`),
     );
     expect(again.status).toBe(200);
-    expect(again.body.count).toBe(38);
+    expect(again.body.count).toBe(41);
     expect(again.body.newly_installed_ids).toEqual([]);
     expect(again.body.installed_ids).toEqual(bulk.body.installed_ids);
 
-    // Upgrade to Pro: next install-all exposes + installs all 75.
+    // Upgrade to Pro: next install-all exposes + installs all 78.
     await db.prepare("UPDATE tenants SET plan_tier = ? WHERE id = ?").bind("pro", tenantId).run();
     const pro = await callHub(
       db,
@@ -139,7 +139,7 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
     );
     expect(pro.status).toBe(200);
     expect(pro.body.plan_tier).toBe("pro");
-    expect(pro.body.count).toBe(75);
+    expect(pro.body.count).toBe(78);
     expect(pro.body.newly_installed_ids).toHaveLength(37);
   });
 
@@ -163,7 +163,7 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
       INTERNAL,
     );
     expect(partial.status).toBe(200);
-    expect(partial.body.count).toBe(36);
+    expect(partial.body.count).toBe(39);
     expect(partial.body.installed_ids).not.toContain("cat-scheduling");
 
     const noAuth = await callHub(db, "POST", "/api/skills/catalog/install-all", { tenant_id: tenantId });
