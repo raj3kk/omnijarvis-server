@@ -1019,7 +1019,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 		return db;
 	}
 
-	it("C-R1 GET /api/skills/catalog — Free lists 36, Pro lists 73, installed flags start false", async () => {
+	it("C-R1 GET /api/skills/catalog — Free lists 38, Pro lists 75, installed flags start false", async () => {
 		const db = await setupCatalogDb();
 		const env = fakeEnv(db);
 		const freeRes = await handleRequest(
@@ -1032,7 +1032,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 		expect(freeRes.status).toBe(200);
 		const freeBody = (await freeRes.json()) as Record<string, unknown>;
 		expect(freeBody.plan_tier).toBe("free");
-		expect(freeBody.count).toBe(36);
+		expect(freeBody.count).toBe(38);
 		const freeSkills = freeBody.skills as Array<Record<string, unknown>>;
 		expect(freeSkills.map((s) => s.id)).toEqual([
 			"cat-email-management",
@@ -1077,6 +1077,8 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 			"cat-booking-prepare",
 			"cat-web-scraping",
 			"cat-chat-surface-survival",
+			"cat-shopping-compare",
+			"cat-daily-money",
 		]);
 		expect(freeSkills.every((s) => s.installed === false)).toBe(true);
 		expect(typeof (freeSkills[0].manifest as Record<string, unknown>).name).toBe("string");
@@ -1088,7 +1090,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 			env,
 		);
 		const proBody = (await proRes.json()) as Record<string, unknown>;
-		expect(proBody.count).toBe(73);
+		expect(proBody.count).toBe(75);
 	});
 
 	it("C-R1 auth — no secret -> 401; unknown tenant -> 404; missing tenant_id -> 400", async () => {
@@ -1157,7 +1159,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 		expect(listed.find((s) => s.id === "cat-scheduling")?.installed).toBe(false);
 	});
 
-	it("C-R3 install gates — Free + Pro skill -> 403 skill_tier_required; Free installs all 36; unknown skill -> 404", async () => {
+	it("C-R3 install gates — Free + Pro skill -> 403 skill_tier_required; Free installs all 38; unknown skill -> 404", async () => {
 		const db = await setupCatalogDb();
 		const env = fakeEnv(db);
 		const tier = await handleRequest(
@@ -1172,7 +1174,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 		const tierBody = (await tier.json()) as Record<string, unknown>;
 		expect(tierBody.error).toBe("skill_tier_required");
 		expect(tierBody.required_tier).toBe("pro");
-		// Zero-install: Free installs every free skill (cap 36), no cap hit.
+		// Zero-install: Free installs every free skill (cap 38), no cap hit.
 		for (const skillId of ["cat-email-management", "cat-scheduling"]) {
 			const res = await handleRequest(
 				new Request("https://hub/api/skills/catalog/install", {
@@ -1184,7 +1186,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 			);
 			expect(res.status).toBe(200);
 		}
-		// Bulk seed completes the set: 36 installed, 34 newly.
+		// Bulk seed completes the set: 38 installed, 36 newly.
 		const bulk = await handleRequest(
 			new Request("https://hub/api/skills/catalog/install-all", {
 				method: "POST",
@@ -1195,8 +1197,8 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 		);
 		expect(bulk.status).toBe(200);
 		const bulkBody = (await bulk.json()) as Record<string, unknown>;
-		expect(bulkBody.count).toBe(36);
-		expect(bulkBody.newly_installed_ids).toHaveLength(34);
+		expect(bulkBody.count).toBe(38);
+		expect(bulkBody.newly_installed_ids).toHaveLength(36);
 		const unknown = await handleRequest(
 			new Request("https://hub/api/skills/catalog/install", {
 				method: "POST",

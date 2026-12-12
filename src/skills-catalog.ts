@@ -16,8 +16,8 @@
  *
  * Design rules (locked pricing, MUSE_SELF_INTERROGATION §2.4 + D2;
  * zero-install decision 2026-12-11):
- *  - Free = all 36 free-tier skills, auto-installed. Pro/Business =
- *    all 73 (planLimits().skills: free 36, pro/business
+ *  - Free = all 38 free-tier skills, auto-installed. Pro/Business =
+ *    all 75 (planLimits().skills: free 38, pro/business
  *    MAX_SAFE_INTEGER). No skill ever needs a manual install/update.
  *  - Each catalog row carries a minimum `tier` (free/pro/business).
  *    The list is tier-filtered: a tenant sees only rows its plan
@@ -91,7 +91,7 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 73 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 75 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
@@ -2911,6 +2911,70 @@ export const STARTER_SKILLS: StarterSkill[] = [
 			origin: "catalog",
 		} as SkillManifest,
 	},
+	{
+		id: "cat-shopping-compare",
+		name: "shopping-compare",
+		description:
+			"Use when kuch kharidna ho, Amazon/Flipkart/Meesho par price tulna, budget me best cheez, ya order id note karna ho: compare card landed price (price+delivery+COD fee) honesty ke saath, checkout taiyaari, payment gate par park. NOT for payment khud karna, UPI PIN/card/OTP daalna, ya captcha auto-solve.",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "shopping-compare",
+			description:
+				"Use when kuch kharidna ho, Amazon/Flipkart/Meesho par price tulna, budget me best cheez, ya order id note karna ho: compare card landed price (price+delivery+COD fee) honesty ke saath, checkout taiyaari, payment gate par park. NOT for payment khud karna, UPI PIN/card/OTP daalna, ya captcha auto-solve.",
+			version: "1.0.0",
+			trigger: "shopping-compare",
+			steps: [{ action: "COMMON_SERVICE" }],
+			allowed_tools: ["COMMON_SERVICE"],
+			instructions:
+				"# Shopping tulna + checkout taiyaari (paisa user ka)\n\n1. Product, budget aur pasand platform samjho; kuch missing ho to ek saaf sawal. Raw words search mat karo \u2014 entity-built query use karo, pincode/mobile/address query me kabhi nahi.\n2. Tulna kul landed price par: price + delivery charge + COD fee + installation. Bank/exchange offer shart ke saath hota hai, MRP discount dikhawa ho sakta hai. Price/availability invent kabhi nahi \u2014 page jo dikhaye wahi, date ke saath.\n3. Pasand chunne par cart/checkout taiyaar karo, phir payment gate par ruko. Paisa user khud apne app/site me dega; UPI PIN, card, OTP Jarvis kabhi nahi daalta. Captcha human-only, auto-solve kabhi nahi.\n4. Fraud guard: hadd se sasta daam, anjaan seller ko advance payment, WhatsApp order link, lookalike domain \u2014 ruk ke official app/site se verify karwao.\n5. Order ho jaye to order id phone par note karo (masked dikhao), delivery watch offer karo.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "User ke exact words"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-daily-money",
+		name: "daily-money",
+		description:
+			"Use when UPI se paisa bhejna ho, kharcha kitna hua poochha jaye, ya bill/recharge taiyaari ho: UPI link sirf user-bataye VPA+amount par (app khulta hai, PIN user ka), bank-SMS debit kharcha summary, bill/recharge payment gate park. NOT for PIN daalna, naam se UPI id guess karna, ya live bill amount andaze se batana.",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "daily-money",
+			description:
+				"Use when UPI se paisa bhejna ho, kharcha kitna hua poochha jaye, ya bill/recharge taiyaari ho: UPI link sirf user-bataye VPA+amount par (app khulta hai, PIN user ka), bank-SMS debit kharcha summary, bill/recharge payment gate park. NOT for PIN daalna, naam se UPI id guess karna, ya live bill amount andaze se batana.",
+			version: "1.0.0",
+			trigger: "daily-money",
+			steps: [{ action: "COMMON_SERVICE" }],
+			allowed_tools: ["COMMON_SERVICE"],
+			instructions:
+				"# Roz ka paisa (UPI / kharcha / bill \u2014 PIN hamesha user ka)\n\n1. UPI bhejna: link sirf user-bataye sahi UPI id + rakam par banao. Naam se UPI id guess kabhi nahi \u2014 galat id matlab paisa galat aadmi ko. Link sirf user ka UPI app kholta hai, PIN user khud daalega.\n2. Fraud yaad dilao: paisa PAANE ke liye PIN kabhi nahi lagta. Collect request ya QR scan par PIN manga jaye to fraud hai.\n3. Kharcha: bank SMS ke sirf debit gino, credit/refund nahi. SMS body kabhi chat/log me nahi, sirf kul rakam. Permission na ho to saaf batao, total invent nahi.\n4. Bill/recharge: taiyaari + due-date reminder, payment gate par park. Live amount biller/UPI app me hi dikhega \u2014 BBPS licence nahi hai, andaze se amount kabhi nahi. Plan tulna validity-din + roz data + bundle shart ke saath.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "User ke exact words"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
 ];
 
 // --- D1 helpers (skill_catalog is 0018; installs track per-tenant use) ---
@@ -3156,7 +3220,7 @@ export type InstallCatalogResult =
  * Order (fail-closed, cheapest check first): skill exists → skill is
  * enabled (Slice 2: a disabled skill refuses with skill_disabled) →
  * tenant's plan reaches the skill's tier → install cap
- * (planLimits().skills: Free 36, Pro/Business uncapped) → idempotent
+ * (planLimits().skills: Free 38, Pro/Business uncapped) → idempotent
  * insert + trace.
  * Returns the manifest JSON so the phone can store the skill locally.
  */
