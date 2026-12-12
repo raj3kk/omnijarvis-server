@@ -16,8 +16,8 @@
  *
  * Design rules (locked pricing, MUSE_SELF_INTERROGATION §2.4 + D2;
  * zero-install decision 2026-12-11):
- *  - Free = all 35 free-tier skills, auto-installed. Pro/Business =
- *    all 72 (planLimits().skills: free 35, pro/business
+ *  - Free = all 36 free-tier skills, auto-installed. Pro/Business =
+ *    all 73 (planLimits().skills: free 36, pro/business
  *    MAX_SAFE_INTEGER). No skill ever needs a manual install/update.
  *  - Each catalog row carries a minimum `tier` (free/pro/business).
  *    The list is tier-filtered: a tenant sees only rows its plan
@@ -91,7 +91,7 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 72 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 73 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
@@ -2879,6 +2879,38 @@ export const STARTER_SKILLS: StarterSkill[] = [
 			origin: "catalog",
 		} as SkillManifest,
 	},
+	{
+		id: "cat-chat-surface-survival",
+		name: "chat-surface-survival",
+		description:
+			"Use when Jarvis ko jawab dena ho ya kaam atke/fail ho: chat me sirf user ke liye baat (result/question/blocker), system/plan/tool/subagent background me, spoken==shown; har condition (fail/stuck/timeout/network/quota/permission/site-block/crash/aadha kaam) me solution ladder se aage badho, kaam ruke nahi. NOT for captcha auto-solve, OTP/password chat me, ya payment khud karna.",
+		category: "productivity",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "chat-surface-survival",
+			description:
+				"Use when Jarvis ko jawab dena ho ya kaam atke/fail ho: chat me sirf user ke liye baat (result/question/blocker), system/plan/tool/subagent background me, spoken==shown; har condition (fail/stuck/timeout/network/quota/permission/site-block/crash/aadha kaam) me solution ladder se aage badho, kaam ruke nahi. NOT for captcha auto-solve, OTP/password chat me, ya payment khud karna.",
+			version: "1.0.0",
+			trigger: "chat-surface-survival",
+			steps: [{ action: "RESUME_TASK" }],
+			allowed_tools: ["RESUME_TASK"],
+			instructions:
+				"# Chat Surface + Survival (bola wahi, dikha wahi; kaam ruke nahi)\n\n## Chat vs background\n1. Chat me sirf user ke liye baat: result, genuine question, blocker, confirmation. Jitna bolo utna hi chat me; jitna user ko dikhna chahiye utna hi show karo.\n2. System conversation, plan, tool output, subagent command/discussion \u2014 sab background me. User ko progress ka saaf ek-line summary/HUD, internal detail kabhi nahi. Kuch skip/lost nahi: background log me sab rakho.\n3. List/table/link user ke kaam ka ho to chat me dikhao, awaaz me summary + \"detail chat me hai\" bolo. Ack/process (\"ho raha hai\", \"soch raha hoon\") na bolo na dikhao.\n\n## Har condition survive\n4. Fail/timeout/model-busy: silent retry backoff, phir route badlo, phir model badlo, phir park karke khud dobara koshish \u2014 user ko ek saaf line, dobara bolne ki zaroorat nahi.\n5. Network gaya: kaam save, park, net aate hi wahin se auto-resume. Quota khatm: doosra model, phir reset tak park + bina-AI kaam jaari.\n6. Permission nahi: ek baar saaf batao, setting kholo, baaki kaam jaari rakho. Site block: doosra tareeka, bypass kabhi nahi, phir HUD handoff.\n7. Captcha human-only (auto-solve kabhi nahi), OTP/password page par user khud daale (chat me kabhi nahi), payment hamesha user ka.\n8. Subagent atka/mara: restart ek baar, phir khud karo \u2014 user ko sirf final result. Crash/phone restart/aadha kaam: journal se resume, ho gaya step dobara nahi, irreversible (payment/send/post) pehle verify, shak ho to user se ek sawal.\n9. Galat/khaali jawab: verify karke dobara, doosra route, phir galti maan ke sahi jawab. Park kabhi terminal fail nahi; rukna sirf user-stop ya unsafe par.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "User ke exact words"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
 ];
 
 // --- D1 helpers (skill_catalog is 0018; installs track per-tenant use) ---
@@ -3124,7 +3156,7 @@ export type InstallCatalogResult =
  * Order (fail-closed, cheapest check first): skill exists → skill is
  * enabled (Slice 2: a disabled skill refuses with skill_disabled) →
  * tenant's plan reaches the skill's tier → install cap
- * (planLimits().skills: Free 35, Pro/Business uncapped) → idempotent
+ * (planLimits().skills: Free 36, Pro/Business uncapped) → idempotent
  * insert + trace.
  * Returns the manifest JSON so the phone can store the skill locally.
  */

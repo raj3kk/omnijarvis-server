@@ -20,7 +20,7 @@ const good = {
 
 describe("hub v58 never-silent + skill depth (vc143)", () => {
   it("all 71 catalogue descriptions Hinglish trigger + NOT-for", () => {
-    expect(STARTER_SKILLS.length).toBe(72);
+    expect(STARTER_SKILLS.length).toBe(73);
     for (const s of STARTER_SKILLS) {
       expect(s.description).toContain("NOT for");
       expect(s.manifest.description).toContain("NOT for");
