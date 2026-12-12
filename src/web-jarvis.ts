@@ -415,7 +415,7 @@ export async function handleJarvisApi(
       chain_label: modelStatus(opts).chain_label,
     });
   }
-  // Hub v78 preview fix: Website tab bina chat section chune bhi
+  // Hub v79 preview fix: Website tab bina chat section chune bhi
   // preview banaye. Html saath jata hai (srcdoc) + owner-only link.
   if (path === "/api/jarvis/website" && method === "POST") {
     const brief = clean(body.brief, 300).trim();
@@ -662,7 +662,20 @@ a{color:#ff8fab}
 <div class="card litehide"><h3>Quick links</h3>
 <a href="/admin">Admin</a> · <a href="/licence/dashboard">Licence/Billing</a> ·
 <a href="/pricing">Pricing</a> · <a href="/download">APK Download</a> · <a href="/support">Support</a></div>
-<div class="card"><h3>Phone-only (web me mock nahi)</h3><p class="note" id="phoneOnly"></p></div></section>
+<div class="card"><h3>Phone-only (web me mock nahi) 📱</h3><p class="note" id="phoneOnly"></p>
+<ul class="note">
+<li>Accessibility actions + Shizuku shell hands — phone par asal</li>
+<li>HUD overlay dusre apps ke upar + permission Allow/Allow-all-time/Deny — phone par asal (web panel equivalent hai)</li>
+<li>Swara awaaz (Edge hi-IN-SwaraNeural) + Android mic — web me browser TTS/STT, label saaf</li>
+<li>Asal notifications / WhatsApp triage / call announce — phone par; web me paste-text triage</li>
+<li>Battery / keep-alive / Vivo OEM settings — phone par</li>
+<li>App WebView sign-in/cookies + AI Mode hidden browser — phone par; web me apna browser mechanism hai</li>
+<li>Asal UPI payment / OTP daalna — hamesha human, dono me gate</li>
+</ul></div>
+<div class="card"><h3>Sara kuch — completeness (kuch chhoota nahi)</h3>
+<p class="note">Web me asal: Command sections, Team+Live View, Browser tabs/history/click-type, Deep Research, Website Builder preview, API Key BYOK, Cafe, Common-services, Scraping, Triage (paste), Creator, Skills catalogue+run (safe subset), Memory recall, Goals/Tracking/Feed/Ideas/Library/People/Trained/Automation/Spaces CRUD, Logs+PDF export, MCP tool call, Lookup prepare/gate, Backup export/import, First-run, Self-update check, Admin/Billing links, Lite mode, HUD web panel.</p>
+<p class="note">GAP saaf (slot ke saath, pass ka jhootha dawa nahi): asal PNR/shopping/vehicle data (free official API nahi — prepare/gate hai), vault auto-login (suraksha design + owner confirm slot), public website publish hosting (paisa/hosting user confirm slot), AI Mode live search (provider slice slot; RSS+research hai), Qdrant semantic recall web chat se (ranked recall hai, Qdrant jodna slot), Gmail/Drive asal data (OAuth phone se).</p>
+<p class="note">Parity rule: jo APK me nahi wo web me nahi; accha web-only item APK me add hoga (model tag/banner, inline preview card, lite mode, backup — APK slot).</p></div></section>
 
 <section id="sec-command"><h2>Command</h2>
 <div class="card"><input id="newTitle" placeholder="Naye section ka naam (auto-create nahi hota)">

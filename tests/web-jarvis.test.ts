@@ -179,7 +179,7 @@ describe("model/voice sach + page", () => {
       "speechSynthesis", "SpeechRecognition", "Swara nahi", "phone-only", "HUD", "Lite mode",
       "First-run", "MCP", "auto-start kabhi nahi", "aiBanner", "AI chain",
       "cmdPreview", "srcdoc", "Workflow engine (deterministic)", "API key set karo",
-      "Section chune bina bhi chalega", "API Key — APK jaisa BYOK setup", "Gemini key remove karo", "Account:"]) expect(html).toContain(w);
+      "Section chune bina bhi chalega", "API Key — APK jaisa BYOK setup", "Gemini key remove karo", "Account:", "Sara kuch — completeness", "Phone-only (web me mock nahi)", "GAP saaf"]) expect(html).toContain(w);
   });
   it("page JS syntax sahi hai (browser me chalega)", () => {
     const html = jarvisPage("owner@example.com");
