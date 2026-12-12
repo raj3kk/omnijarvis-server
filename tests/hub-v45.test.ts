@@ -84,8 +84,8 @@ describe("Hub v45 (1.36.16 current: migration 0034)", () => {
     expect(page.text).toContain("17.17 MiB");
     expect(page.text).toContain("19IMTCSRoTdo92n2trGq7ZHERhgFcu7z0");
     expect(page.text).toContain("Skills now really run");
-    expect(page.text).toContain("Hub v65");
-    expect(page.text).toContain("The current hub version is v65.");
+    expect(page.text).toContain("Hub v66");
+    expect(page.text).toContain("The current hub version is v66.");
     expect(page.text).not.toContain("1.36.15");
   });
 

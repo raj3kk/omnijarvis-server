@@ -162,11 +162,11 @@ describe("HUB-4: /api/skills/sync Free cap follows the library, not the watermar
 });
 
 describe("HUB-5: catalog uninstall (S5)", () => {
-  it("uninstall frees a slot at the Free cap of 35: 36th refused, then allowed after uninstall", async () => {
+  it("uninstall frees a slot at the Free cap of 36: 37th refused, then allowed after uninstall", async () => {
     const db = new FakeD1();
     await seedCatalogSkills(db);
-    // A 35th free skill (admin-created shape) is what hits the cap now
-    // that all 34 seeded free skills auto-install.
+    // A 37th free skill (admin-created shape) is what hits the cap now
+    // that all 36 seeded free skills auto-install.
     const extra = STARTER_SKILLS[0];
     await insertCatalogSkill(db, {
       id: "cat-extra-free",
@@ -191,8 +191,8 @@ describe("HUB-5: catalog uninstall (S5)", () => {
       ok: false,
       error: "skills_install_cap",
       plan_tier: "free",
-      installed: 35,
-      cap: 35,
+      installed: 36,
+      cap: 36,
     });
     const undone = await uninstallCatalogSkill(db, { tenantId: "t-free", skillId: "cat-email-management" });
     expect(undone).toEqual({ ok: true, removed: true, deduped: false });

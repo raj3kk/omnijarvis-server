@@ -229,7 +229,7 @@ describe("Slice 2 create — valid + audit, duplicates + validation errors", () 
     expect(detail.tier).toBe("pro");
     // The new skill shows up in the admin list (73 rows now: 72 catalog + 1 admin).
     const list = await callHub(db, "GET", "/api/admin/skills/list", null, { cookie });
-    expect(list.body.count).toBe(73);
+    expect(list.body.count).toBe(74);
   });
 
   it("create via x-admin-token works, audit actor is 'admin'", async () => {
@@ -479,7 +479,7 @@ describe("Slice 2 disable/enable — phone catalog + install follow the flag", (
       fakeEnv(db),
     );
     const listBody = (await list.json()) as Record<string, unknown>;
-    expect(listBody.count).toBe(71);
+    expect(listBody.count).toBe(72);
     expect((listBody.skills as Array<Record<string, unknown>>).map((s) => s.id)).not.toContain("cat-scheduling");
 
     const install = await handleRequest(

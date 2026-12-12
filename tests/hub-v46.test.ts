@@ -84,8 +84,8 @@ describe("Hub v46 (1.36.17 current: migration 0035)", () => {
     expect(page.text).toContain("17.17 MiB");
     expect(page.text).toContain("1hNhxw7Rt-SPdH4dzijvLg5Q1KQ69a0Xa");
     expect(page.text).toContain("Google sign-in now stays inside");
-    expect(page.text).toContain("Hub v65");
-    expect(page.text).toContain("The current hub version is v65.");
+    expect(page.text).toContain("Hub v66");
+    expect(page.text).toContain("The current hub version is v66.");
     expect(page.text).not.toContain("1.36.16");
   });
 
