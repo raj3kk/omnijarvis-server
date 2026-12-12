@@ -50,9 +50,9 @@ describe("public site pages (site.ts)", () => {
 
   it("download: APK version + size + install-over rule", () => {
     const html = downloadPage();
-    expect(html).toContain("2.0.0");
+    expect(html).toContain("2.0.1");
     expect(html).toContain("93.78 MiB");
-    expect(html).toContain("1fv9NSxQt4dQgBvvuFrmNc5efcyS010CJ");
+    expect(html).toContain("1MFGCbsPgIJTWQPBr4itO8O-_dwoMsSLl");
     expect(html).toContain("Google sign-in now stays inside");
     expect(html).toContain("Never uninstall");
     expect(html).toContain("drive.google.com");
@@ -162,11 +162,11 @@ describe("download + landing read the releases registry (Slice 3)", () => {
     expect(landingPage(release)).toContain("App v1.31.0 · 16.30 MiB");
   });
 
-  it("downloadPage() with no release still falls back to the 2.0.0 constants", () => {
+  it("downloadPage() with no release still falls back to the 2.0.1 constants", () => {
     const html = downloadPage();
-    expect(html).toContain("2.0.0");
+    expect(html).toContain("2.0.1");
     expect(html).toContain("93.78 MiB");
-    expect(html).toContain("The current hub version is v84.");
-    expect(landingPage()).toContain("App v2.0.0 · 93.78 MiB");
+    expect(html).toContain("The current hub version is v85.");
+    expect(landingPage()).toContain("App v2.0.1 · 93.78 MiB");
   });
 });
