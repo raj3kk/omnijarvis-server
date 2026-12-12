@@ -43,7 +43,11 @@ export function jarvisPage(email: string): string {
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#fdf6ec;color:#2b1608}
 #topbar{position:sticky;top:0;background:#7a2e0e;color:#fff;display:flex;gap:12px;align-items:center;padding:12px 16px;z-index:20}
 #burger{background:none;border:0;color:#fff;font-size:24px;cursor:pointer}
-#topTitle{font-size:19px;font-weight:700}.note{color:#8a6a55;font-size:13px}
+#topTitle{font-size:19px;font-weight:700;max-width:45vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#curTitle{font-size:17px;line-height:1.35;margin:10px 0 6px;max-height:46px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+#sections{display:flex;gap:6px;overflow-x:auto;padding:4px 0}
+#sections button{flex:0 0 auto;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+h3{font-size:17px;line-height:1.35;word-break:break-word}.note{color:#8a6a55;font-size:13px}
 #drawer{position:fixed;left:0;top:0;bottom:0;width:300px;max-width:85vw;background:#fff8f0;z-index:40;
  transform:translateX(-105%);transition:transform .25s;display:flex;flex-direction:column;box-shadow:4px 0 24px #0004}
 #drawer.open{transform:none}
@@ -86,7 +90,7 @@ a{color:#a4133c}body.lite .litehide{display:none}
 <span class="note">${email.replace(/</g, "&lt;")}</span><br>
 <span class="note" id="licenceState">Licence — kholne ke liye tap karo</span></div>
 <div id="dlist">${drawer}</div>
-<div id="dfoot">Jarvis Web (APK 2.0.0 structure) · Hub v82</div></nav>
+<div id="dfoot">Jarvis Web (APK 2.0.0 structure) · Hub v83</div></nav>
 <main>
 <section id="tab-0" class="on"><div class="card">
 <input id="newTitle" placeholder="Naye chat section ka naam (auto-create nahi hota)">
@@ -336,7 +340,7 @@ async function loadSections(){var d=await api('/api/test/sections');
   return '<button class="ghost" data-sec="'+s.id+'">'+esc(s.title)+'</button>'}).join('')||'<p class="note">Koi section nahi — pehle banao.</p>';
  document.querySelectorAll('[data-sec]').forEach(function(b){b.onclick=function(){openSec(b.dataset.sec)}})}
 async function openSec(id){cur=id;var d=await api('/api/test/sections/'+id);
- $('curTitle').textContent=d.section.title;
+ $('curTitle').textContent=String(d.section.title||'').slice(0,120);$('curTitle').title=d.section.title||'';
  $('chat').innerHTML=(d.messages||[]).map(function(m){return '<div class="msg '+m.role+'">'+esc(m.text)+'</div>'}).join('');pollLive()}
 $('newSec').onclick=async function(){var d=await api('/api/test/sections','POST',{title:$('newTitle').value});
  $('newTitle').value='';await loadSections();if(d.section)openSec(d.section.id)};
