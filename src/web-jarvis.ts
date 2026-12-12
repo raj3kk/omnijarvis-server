@@ -430,6 +430,9 @@ export async function handleJarvisApi(
         .reduce((m, r) => Math.max(m, Number(r.created_at ?? 0)), 0);
       if (!isDue(sched, nowMs, last)) { results.push({ id: a.id, title: a.title, action: "not-due" }); continue; }
       if (sched.trust === "confirm") {
+        const already = runs.some((r) => String(r.meta ?? "") === String(a.id)
+          && r.status === "awaiting-confirm" && nowMs - Number(r.created_at ?? 0) < 3600_000);
+        if (already) { results.push({ id: a.id, title: a.title, action: "awaiting-confirm-existing" }); continue; }
         await addItem(db, "automation_run", `Run: ${String(a.title)}`,
           "Due tha par trust mode confirm hai — owner confirm ke bina nahi chalaya, park hai.", "awaiting-confirm", String(a.id));
         results.push({ id: a.id, title: a.title, action: "awaiting-confirm" });
