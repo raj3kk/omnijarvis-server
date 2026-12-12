@@ -164,7 +164,9 @@ describe("model/voice sach + page", () => {
   });
   it("website preview bina section: siteHtml srcdoc + link, khali brief saaf error", async () => {
     const db = new FakeD1();
-    const r = await j(await call(db, "/api/jarvis/website", "POST", { brief: "chai dukaan" }));
+    const planRes = await j(await call(db, "/api/jarvis/website", "POST", { brief: "chai dukaan" }));
+    expect(planRes.stage).toBe("plan");
+    const r = await j(await call(db, "/api/jarvis/website", "POST", { brief: "chai dukaan", confirm_plan: true, answers: "menu chai 20" }));
     expect(r.ok).toBe(true);
     expect(String(r.siteHtml)).toContain("chai dukaan");
     expect(String(r.preview_url)).toContain("/api/test/site/");

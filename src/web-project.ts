@@ -39,6 +39,32 @@ export function siteItems(title: string): SiteItem[] {
   ];
 }
 
+/** Builder workflow (user 2026-12-12 20:03 IST): seedha site nahi —
+ *  pehle PLAN, samjho, user se poochho kya-kya rakhna hai, jawab ke
+ *  hisaab se code. Ye plan+sawal dono jagah (chat/Projects) ek hai. */
+export function websitePlan(title: string): { plan: string[]; questions: string[] } {
+  const t = title.toLowerCase();
+  const kind = /(chai|tea|cafe|coffee)/.test(t) ? "chai store"
+    : /(kirana|store|dukaan|shop|general)/.test(t) ? "dukaan/store" : "seva/business";
+  return {
+    plan: [
+      `Samjha: ${kind} website — "${title}"`,
+      "Pages: Home, Menu/Seva, About, Cart, Order, Orders (backend list), Sawal-Jawab, Sampark",
+      "Frontend logic: search/filter, cart add/kam/kul hisaab, form jaanch",
+      "Backend logic: order + sandesh save (browser storage), Orders page par list, confirmation number",
+      "Paisa website nahi legi — delivery par owner ko (safety)",
+      "Banane ke baad Jarvis khud check karega, preview dikhayega, publish aapke confirm par",
+    ],
+    questions: [
+      "Dukaan ka asal naam kya rakhein?",
+      "Menu/seva me kya-kya aur kis daam par rakhein?",
+      "Order lena hai ya sirf jaankari dikhani hai?",
+      "Sampark ke liye phone/WhatsApp number kya dein?",
+      "Koi khaas rang ya baat jo zaroor ho?",
+    ],
+  };
+}
+
 /** FULL functional website: nav, search/filter, cart+total, order form
  *  validation+confirmation, contact validation, FAQ, responsive. */
 export function buildFullWebsiteHtml(title: string, brief: string): string {
@@ -57,18 +83,19 @@ input,textarea{width:100%;padding:11px;border:1px solid #c99;border-radius:8px;m
 .err{color:#b00020;min-height:1.2em}.ok{color:#0a6b2d;font-weight:700}
 .faq button{width:100%;text-align:left;background:#fde8d7;color:#2b1608;margin:6px 0}
 footer{background:#7a2e0e;color:#fff;text-align:center;padding:24px}
+.page{display:none}.page.on{display:block}
 @media(max-width:480px){h1{font-size:1.6rem}header{padding:28px 12px}}
 </style></head><body>
-<nav aria-label="Mukhya"><a href="#home">Home</a><a href="#menu">Menu/Seva</a><a href="#cart">Cart</a><a href="#order">Order</a><a href="#faq">Sawal-Jawab</a><a href="#contact">Sampark</a></nav>
-<header id="home"><h1>${esc(title)}</h1><p>${esc(brief)}</p><a href="#menu"><button type="button">Abhi dekho</button></a></header>
+<nav aria-label="Mukhya"><a href="#home">Home</a><a href="#menu">Menu/Seva</a><a href="#about">About</a><a href="#cart">Cart</a><a href="#order">Order</a><a href="#orders">Orders</a><a href="#faq">Sawal-Jawab</a><a href="#contact">Sampark</a></nav>
+<header id="home" class="page on"><h1>${esc(title)}</h1><p>${esc(brief)}</p><a href="#menu"><button type="button">Abhi dekho</button></a></header>
 <main>
-<section id="menu"><h2>Menu / Seva</h2>
+<section id="menu" class="page"><h2>Menu / Seva</h2>
 <label for="search">Dhoondho</label><input id="search" type="search" placeholder="Naam likho… jaise chai">
 <div class="grid" id="items">${cards}</div><p id="noItem" class="err"></p></section>
-<section id="cart"><h2>Cart</h2><div id="cartList"><p>Cart khali hai.</p></div>
+<section id="cart" class="page"><h2>Cart</h2><div id="cartList"><p>Cart khali hai.</p></div>
 <p><strong>Kul: ₹<span id="cartTotal">0</span></strong></p>
 <button type="button" id="clearCart">Cart saaf karo</button></section>
-<section id="order"><h2>Order karo</h2>
+<section id="order" class="page"><h2>Order karo</h2>
 <form id="orderForm" novalidate>
 <label for="oName">Naam</label><input id="oName" required>
 <label for="oMobile">Mobile (10 ank)</label><input id="oMobile" inputmode="numeric" required>
@@ -76,12 +103,14 @@ footer{background:#7a2e0e;color:#fff;text-align:center;padding:24px}
 <p class="err" id="orderErr"></p><p class="ok" id="orderOk"></p>
 <button type="submit">Order pakka karo (paisa delivery par)</button></form>
 <p>Payment online nahi liya jata — paisa delivery/sampark par owner se.</p></section>
-<section id="faq"><h2>Sawal-Jawab</h2><div class="faq">
+<section id="about" class="page"><h2>About</h2><p>${esc(brief)}</p><p>Ye page aapke jawab ke hisaab se bana hai — naam, menu aur sampark badalna ho to Jarvis ko bol dijiye, plan dobara banakar theek kar dega.</p></section>
+<section id="orders" class="page"><h2>Orders (backend list)</h2><div id="ordersList"><p>Abhi koi order nahi aaya.</p></div><button type="button" id="clearOrders">Orders saaf karo</button></section>
+<section id="faq" class="page"><h2>Sawal-Jawab</h2><div class="faq">
 <button type="button" data-faq="0">Delivery kitni der me?</button><p id="faq0" hidden>Aam taur par 30-45 minute, bheed par nirbhar.</p>
 <button type="button" data-faq="1">Paisa kaise dunga?</button><p id="faq1" hidden>Delivery par cash/UPI owner ko — website paisa nahi leti.</p>
 <button type="button" data-faq="2">Order badalna hai to?</button><p id="faq2" hidden>Sampark section se phone/WhatsApp par bata dijiye.</p>
 </div></section>
-<section id="contact"><h2>Sampark</h2>
+<section id="contact" class="page"><h2>Sampark</h2>
 <form id="contactForm" novalidate>
 <label for="cName">Naam</label><input id="cName" required>
 <label for="cEmail">Email</label><input id="cEmail" type="email" required>
@@ -112,13 +141,22 @@ document.getElementById('orderForm').onsubmit=function(e){e.preventDefault();
  if(!/^[6-9][0-9]{9}$/.test(mob)){err.textContent='Sahi 10 ank ka mobile likho.';return}
  if(!addr){err.textContent='Pata likho.';return}
  if(total==='0'){err.textContent='Pehle cart me kuch dalo.';return}
- err.textContent='';document.getElementById('orderOk').textContent='Order mil gaya, '+name+'! Kul ₹'+total+' (delivery par). Confirmation: ORD-'+Math.random().toString(36).slice(2,8).toUpperCase()};
+ err.textContent='';var oid='ORD-'+Math.random().toString(36).slice(2,8).toUpperCase();saveRecord('jarvis_orders',{id:oid,name:name,mobile:mob,total:total,when:new Date().toLocaleString('hi-IN')});renderOrders();document.getElementById('orderOk').textContent='Order mil gaya, '+name+'! Kul ₹'+total+' (delivery par). Confirmation: '+oid};
 document.getElementById('contactForm').onsubmit=function(e){e.preventDefault();
  var name=document.getElementById('cName').value.trim();var email=document.getElementById('cEmail').value.trim();
  var msg=document.getElementById('cMsg').value.trim();var err=document.getElementById('contactErr');
  if(!name||!msg){err.textContent='Naam aur sandesh likho.';return}
  if(!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)){err.textContent='Sahi email likho.';return}
- err.textContent='';document.getElementById('contactOk').textContent='Dhanyavaad '+name+' — sandesh mil gaya.'};
+ err.textContent='';saveRecord('jarvis_messages',{name:name,email:email,msg:msg,when:new Date().toLocaleString('hi-IN')});document.getElementById('contactOk').textContent='Dhanyavaad '+name+' — sandesh mil gaya.'};
+function showPage(){var h=(location.hash||'#home').slice(1);var found=false;
+ document.querySelectorAll('.page').forEach(function(p){var on=p.id===h;p.classList.toggle('on',on);if(on)found=true});
+ if(!found)document.getElementById('home').classList.add('on');window.scrollTo(0,0)}
+window.addEventListener('hashchange',showPage);showPage();
+function saveRecord(key,rec){try{var a=JSON.parse(localStorage.getItem(key)||'[]');a.push(rec);localStorage.setItem(key,JSON.stringify(a))}catch(e){}}
+function renderOrders(){var a=[];try{a=JSON.parse(localStorage.getItem('jarvis_orders')||'[]')}catch(e){}
+ document.getElementById('ordersList').innerHTML=a.length?a.map(function(o){return '<p><strong>'+o.id+'</strong> — '+o.name+', kul ₹'+o.total+', '+o.when+'</p>'}).join(''):'<p>Abhi koi order nahi aaya.</p>'}
+document.getElementById('clearOrders').onclick=function(){try{localStorage.removeItem('jarvis_orders')}catch(e){}renderOrders()};
+renderOrders();
 renderCart();
 </script></body></html>`;
 }

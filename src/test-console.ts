@@ -19,7 +19,8 @@
  * secrets log me nahi, scraping me SSRF guard + robots respect.
  */
 import type { D1Like } from "./db";
-import { buildFullWebsiteHtml, checkWebsiteHtml, fixWebsiteHtml } from "./web-project";
+import { buildFullWebsiteHtml, checkWebsiteHtml, fixWebsiteHtml, websitePlan } from "./web-project";
+import { keylessSearch } from "./search";
 
 export interface TestDeps {
   fetchFn?: typeof fetch;
@@ -137,7 +138,7 @@ export async function logEvent(db: D1Like, sectionId: string, actor: string, eve
 // ---------------------------------------------------------------- intent
 export type Intent =
   | "greeting" | "login_flow" | "otp_context" | "website" | "scrape"
-  | "team_task" | "website_check" | "website_fix" | "resume_explicit" | "payment" | "captcha" | "memory_query" | "news" | "booking" | "cafe" | "unknown";
+  | "team_task" | "website_check" | "website_fix" | "resume_explicit" | "payment" | "captcha" | "memory_query" | "news" | "booking" | "cafe" | "live_info" | "unknown";
 
 export function classifyIntent(raw: string): { intent: Intent; url?: string; site?: string } {
   const t = raw.toLowerCase().trim();
@@ -153,6 +154,7 @@ export function classifyIntent(raw: string): { intent: Intent; url?: string; sit
   if (/(scrape|scraping|data nikalo|page se (?:data|text|links))/.test(t) || (url && /(nikalo|extract|padho|dekho)/.test(t)))
     return { intent: "scrape", site, url };
   if (/(login|sign ?in|log ?in)/.test(t)) return { intent: "login_flow", site, url };
+  if (/(iske baare me|ke baare me batao|ke baare me jaankari|about batao|kya hai ye|ye kya hai)/.test(t)) return { intent: "live_info", site, url };
   if (/(news|khabar|samachar|aaj ki badi)/.test(t)) return { intent: "news", site, url };
   if (/(book karo|booking|ticket|train|flight|bus|hotel)/.test(t)) return { intent: "booking", site, url };
   if (/(cafe|csc|certificate|scholarship|form bhar|passport|licence ban)/.test(t)) return { intent: "cafe", site, url };
@@ -167,6 +169,8 @@ export interface SectionMemory {
   loginState?: string;
   otpPendingFor?: string;
   facts: string[];
+  /** Builder workflow: plan dikhaya, user ke jawab ka intezaar. */
+  websitePlan?: { title: string; brief: string };
 }
 export interface PendingTask { label: string; intent: Intent; parkedAt: number; reason: string }
 
@@ -364,7 +368,12 @@ export async function runChatTurn(
   if (!sec) throw new Error("section_not_found");
   const memory = parseMemory(sec.memory);
   let pending = parsePending(sec.pending);
-  const { intent, url, site } = classifyIntent(rawText);
+  let { intent, url, site } = classifyIntent(rawText);
+  // Website plan ke jawab: user kuch bhi bole (safety intents chhod
+  // kar), wo jawab hai — naya kaam samajh kar plan bhoolna nahi.
+  if (memory.websitePlan && !["payment", "captcha", "otp_context", "website_check", "website_fix", "greeting"].includes(intent)) {
+    intent = "website";
+  }
   if (site) memory.site = site;
   const plan: string[] = [];
   let reply = "";
@@ -380,7 +389,7 @@ export async function runChatTurn(
   await discuss("Planner", `Intent=${intent}. Pending=${pending ? pending.label : "koi nahi"} (hijack guard: ${intent === "resume_explicit" ? "explicit resume" : "pending ko haath nahi lagega"}).`);
   const intentAgent: Record<string, string> = {
     login_flow: "Browser", scrape: "Browser", news: "Research", website: "Builder", website_check: "Checker", website_fix: "Builder",
-    otp_context: "Keeper", memory_query: "Keeper", resume_explicit: "Keeper",
+    otp_context: "Keeper", memory_query: "Keeper", resume_explicit: "Keeper", live_info: "Research",
   };
   if (intentAgent[intent]) await setAgentStatus(db, sectionId, intentAgent[intent], "working", `${intent} chal raha hai`, deps);
 
@@ -438,16 +447,42 @@ export async function runChatTurn(
       }
       break;
     case "website": {
+      // Builder workflow (user 2026-12-12 20:03 IST): seedha site
+      // NAHI. Pehle samjho, plan dikhao, poochho kya-kya rakhna hai;
+      // user ke jawab ke baad code (frontend+backend, multi-page).
+      // "Seedha banao/bina poochhe" bole tabhi plan skip.
+      const skipPlan = /(seedha banao|bina poochhe|plan skip|turant banao)/i.test(rawText);
+      const awaiting = memory.websitePlan;
+      if (awaiting && !skipPlan) {
+        // Ye turn user ke jawab hain — usi hisaab se banao.
+        const title = awaiting.title;
+        plan.push("Planner: jawab mila, plan pakka", "Builder: frontend+backend code, multi-page", "Checker: jaanch", "Preview dikhao, publish owner confirm par");
+        const html = buildWebsiteHtml(title, `${awaiting.brief} | User ke jawab: ${rawText.slice(0, 300)}`);
+        siteId = uid("site"); siteHtml = html; siteTitle = title;
+        await db.prepare("INSERT INTO test_sites (id, section_id, title, html, created_at) VALUES (?, ?, ?, ?, ?)")
+          .bind(siteId, sectionId, title, html, now(deps)).run();
+        const c = checkWebsiteHtml(html);
+        await discuss("Builder", `Website "${title}" jawab ke hisaab se bani, check ${c.score}/${c.total}, preview taiyaar (site ${siteId}). Publish owner confirm par.`);
+        delete memory.websitePlan;
+        reply = `Plan ke hisaab se website ban gayi: "${title}" — pages: Home, Menu/Seva, About, Cart, Order, Orders, Sawal-Jawab, Sampark. Jarvis check: ${c.score}/${c.total} pass. Preview card me dekh lijiye. Publish bina aapke confirm ke nahi karunga.`;
+        break;
+      }
       const title = rawText.replace(/.*?(?:website|site|page)\s*(?:banao|banado)?\s*(?:for|ke liye)?\s*/i, "").trim().slice(0, 60) || "Meri Website";
-      plan.push("Planner: website plan", "Builder: HTML banao", "Preview dikhao, publish owner confirm par");
+      if (!skipPlan) {
+        const wp = websitePlan(title);
+        memory.websitePlan = { title, brief: rawText.slice(0, 200) };
+        plan.push("Planner: samjha + plan dikhaya", "User se poochha kya-kya rakhna hai", "Jawab ke baad Builder code likhega");
+        await discuss("Planner", `Website plan "${title}" dikhaya, jawab ka intezaar — seedha site nahi banaya.`);
+        reply = `Seedha site nahi bana raha, bhai — pehle plan samajh lete hain.\n\nPlan:\n${wp.plan.map((x, i) => `${i + 1}. ${x}`).join("\n")}\n\nBata dijiye:\n${wp.questions.map((q, i) => `${i + 1}. ${q}`).join("\n")}\n\nJawab milte hi usi hisaab se poori website (pages + frontend/backend logic) bana kar preview dunga. Agar plan theek hai aur kuch khaas nahi, to bas "plan theek hai, banao" bol dijiye.`;
+        break;
+      }
+      plan.push("Planner: plan skip (user ne seedha bola)", "Builder: frontend+backend code, multi-page", "Preview dikhao, publish owner confirm par");
       const html = buildWebsiteHtml(title, rawText.slice(0, 200));
-      siteId = uid("site");
-      siteHtml = html;
-      siteTitle = title;
+      siteId = uid("site"); siteHtml = html; siteTitle = title;
       await db.prepare("INSERT INTO test_sites (id, section_id, title, html, created_at) VALUES (?, ?, ?, ?, ?)")
         .bind(siteId, sectionId, title, html, now(deps)).run();
-      await discuss("Builder", `Website "${title}" bani, preview taiyaar (site ${siteId}). Publish nahi kiya — owner confirm karega.`);
-      reply = `Website ka plan aur preview taiyaar hai: "${title}". Preview card me dekh lijiye (Website tab me bhi wahi preview khula hai). Publish main bina aapke confirm ke nahi karunga.`;
+      await discuss("Builder", `Website "${title}" bani (plan skip, user order), preview taiyaar (site ${siteId}).`);
+      reply = `Website ban gayi: "${title}" — pages: Home, Menu/Seva, About, Cart, Order, Orders, Sawal-Jawab, Sampark. Preview card me dekh lijiye. Publish bina aapke confirm ke nahi karunga.`;
       break;
     }
     case "website_check":
@@ -517,6 +552,39 @@ export async function runChatTurn(
       plan.push("Cafe pattern: kaam pehchano", "Documents/OTP/in-person pehle batao", "Form taiyaari, submit human confirm par");
       reply = "Cafe wala kaam pattern se karunga — pehle ye bataiye kaun sa kaam hai (certificate/scholarship/form/passport/licence) aur kis state ka hai. OTP ya in-person step aaya to wo aapka hoga, main pehle hi saaf bata dunga, beech me atka nahi chhodunga.";
       pending = { label: rawText.slice(0, 120), intent, parkedAt: now(deps), reason: "cafe_details_needed" };
+      break;
+    }
+    case "live_info": {
+      // Live-info workflow (user 2026-12-12 20:04 IST): particular
+      // cheez "iske baare me" -> scraping + search (AI Mode phone
+      // par hai, web me hub search chain) -> filter -> apne shabdon
+      // me, source ke saath. Copy-paste nahi, guess nahi.
+      const topic = rawText
+        .replace(/(iske baare me|ke baare me batao|ke baare me jaankari|about batao|kya hai ye|ye kya hai|batao|bataiye)/gi, " ")
+        .replace(/\s+/g, " ").trim().slice(0, 120) || memory.site || "";
+      plan.push("Research: topic samjho", "Scraping + search se jaankari", "Filter/dedupe", "Apne shabdon me source ke saath");
+      if (!topic) {
+        reply = "Kis cheez ke baare me jaankari chahiye? Naam bol dijiye, main scraping aur search dono se pata karke filter karke bata dunga.";
+        break;
+      }
+      const fetchFn = deps.fetchFn ?? fetch;
+      const hits = await keylessSearch(topic, fetchFn as never).catch(() => []);
+      const seen = new Set<string>();
+      const filtered = hits.filter((h) => {
+        const k = h.url.toLowerCase();
+        if (seen.has(k) || !h.snippet.trim()) return false;
+        seen.add(k); return true;
+      }).slice(0, 4);
+      let scraped = "";
+      if (filtered[0]) {
+        const sc = await scrapeUrl(filtered[0].url, deps);
+        if (sc.ok) scraped = (sc.textPreview ?? "").replace(/\s+/g, " ").slice(0, 500);
+      }
+      await discuss("Research", `Live-info "${topic}": ${filtered.length} source filter hue. AI Mode phone par hai; web me hub search+scraping chain chali.`);
+      reply = filtered.length
+        ? `"${topic}" ke baare me pata kiya — scraping aur search dono se, filter karke:\n${filtered.map((h, i) => `${i + 1}. ${h.title}: ${h.snippet.slice(0, 220)} (source: ${h.url})`).join("\n")}${scraped ? `\n\nPage padh kar saar: ${scraped}` : ""}\n\nYe jaankari inhi sources tak hai — aur gehra chahiye to "deep research ${topic}" bol dijiye.`
+        : `"${topic}" par scraping/search se pakki jaankari nahi mili — guess nahi karunga. Naam thoda saaf boliye ya link dijiye, wahi se padh kar bata dunga.`;
+      if (!filtered.length) pending = { label: `Live-info: ${topic}`, intent, parkedAt: now(deps), reason: "no_source" };
       break;
     }
     case "memory_query": {

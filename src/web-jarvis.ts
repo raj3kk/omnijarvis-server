@@ -31,7 +31,7 @@
 import type { D1Like } from "./db";
 import { buildWebsiteHtml, ensureTestTables, redactSecrets, scrapeUrl } from "./test-console";
 export { jarvisPage, APK_GROUPS, APK_SECTIONS } from "./web-jarvis-page";
-import { checkWebsiteHtml, fixWebsiteHtml, isDue, nextRunAt, parseSchedule, safeTerminal } from "./web-project";
+import { checkWebsiteHtml, fixWebsiteHtml, isDue, nextRunAt, parseSchedule, safeTerminal, websitePlan } from "./web-project";
 import { lookupPrepare, makePdf, MCP_TOOLS, openBrowserPage, recallSearch, safeCalc, skillExecutor, skillManaReason, summarizeText } from "./web-gap";
 
 export const WEB_KINDS = [
@@ -513,7 +513,17 @@ export async function handleJarvisApi(
     if (!brief) return json({ ok: false, error: "Kis ke liye website hai, ye likho — jaise: chai dukaan" }, 400);
     await ensureTestTables(db);
     const title = brief.replace(/^(website|site|page)\s*(banao|banado)?\s*(for|ke liye)?\s*/i, "").trim().slice(0, 60) || "Meri Website";
-    const html = buildWebsiteHtml(title, brief);
+    // Builder workflow (user 2026-12-12 20:03 IST): pehle plan +
+    // sawal, confirm/answers ke baad hi code. Seedha site nahi.
+    if (body.confirm_plan !== true) {
+      const wp = websitePlan(title);
+      return json({
+        ok: true, stage: "plan", siteTitle: title, plan: wp.plan, questions: wp.questions,
+        reply: `Plan taiyaar hai "${title}" ke liye. Sawalon ke jawab likh kar dobara button dabaiye, ya plan theek hai to waisa hi dabaiye — tab poori website (pages + frontend/backend logic) banegi.`,
+      });
+    }
+    const answers = clean(body.answers, 500).trim();
+    const html = buildWebsiteHtml(title, answers ? `${brief} | User ke jawab: ${answers}` : brief);
     const siteId = uid("site");
     const sectionId = typeof body.section_id === "string" && body.section_id ? body.section_id : "web-jarvis";
     await db.prepare("INSERT INTO test_sites (id, section_id, title, html, created_at) VALUES (?, ?, ?, ?, ?)")
@@ -522,7 +532,7 @@ export async function handleJarvisApi(
       ok: true, siteId, siteTitle: title, siteHtml: html,
       preview_url: `/api/test/site/${siteId}`,
       model: "Builder (deterministic template) — LLM nahi",
-      reply: `Website ka plan aur preview taiyaar hai: "${title}". Preview neeche khul gaya hai. Publish main bina aapke confirm ke nahi karunga.`,
+      stage: "built", reply: `Plan ke hisaab se website ban gayi: "${title}" — pages: Home, Menu/Seva, About, Cart, Order, Orders, Sawal-Jawab, Sampark. Preview neeche khul gaya hai. Publish main bina aapke confirm ke nahi karunga.`,
     });
   }
   // ---- v76 browser mechanism: tabs/history/click/type/login-context ----
