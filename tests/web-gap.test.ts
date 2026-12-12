@@ -167,7 +167,8 @@ describe("GAP slices", () => {
       expect(page).toContain(needle);
     // User rule 2026-12-12 18:51: jo APK me nahi, wo web Jarvis me nahi.
     expect(page).not.toContain('href="/test"');
-    const script = page.match(/<script>([\s\S]*)<\/script>/)?.[1] ?? "";
-    expect(() => new Function(script)).not.toThrow();
+    for (const m of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+      expect(() => new Function(m[1])).not.toThrow();
+    }
   });
 });

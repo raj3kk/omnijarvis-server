@@ -171,8 +171,18 @@ describe("T147-T151 long-term + T152-T170 parity sections", () => {
     expect(page).toContain('id="burger"');
     expect(page).toContain("nakli call nahi");
     expect(page).toContain("KABHI mat likho");
-    const script = page.match(/<script>([\s\S]*)<\/script>/)?.[1] ?? "";
-    expect(() => new Function(script)).not.toThrow();
+    // Nav-fix v81: navigation alag pehla script, bada script dusra —
+    // dono alag-alag parse hone chahiye, nav pehle aana chahiye.
+    const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    expect(scripts.length).toBe(2);
+    for (const script of scripts) {
+      expect(() => new Function(script)).not.toThrow();
+    }
+    expect(scripts[0]).toContain("function showTab");
+    expect(scripts[0]).toContain("window.scrollTo(0,0)");
+    expect(scripts[0]).not.toContain("loadSections");
+    expect(page).toContain('id="tab-0" class="on"');
+    expect(page).toContain('id="errBanner"');
   });
   it("terminal safe commands, shell mana", async () => {
     expect(safeTerminal("help").output).toContain("calc");
