@@ -18,10 +18,10 @@ import type { ReleaseItem } from "./releases";
 /** Fallback release (pre-migration window only): the hardcoded
  * constants below. Once migration 0023 lands, /download + the home
  * chip read the current row from the releases registry instead. */
-export const APK_VERSION = "2.0.0";
+export const APK_VERSION = "2.0.1";
 export const APK_SIZE = "93.78 MiB";
 export const APK_DOWNLOAD_URL =
-  "https://drive.google.com/uc?export=download&id=1fv9NSxQt4dQgBvvuFrmNc5efcyS010CJ";
+  "https://drive.google.com/uc?export=download&id=1MFGCbsPgIJTWQPBr4itO8O-_dwoMsSLl";
 
 /** HTML-escape for server-rendered user data (emails, masked keys). */
 export function esc(s: string): string {
@@ -139,7 +139,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v84</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v85</div></footer>
 </body></html>`;
 }
 
@@ -316,7 +316,7 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "84"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "85"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
