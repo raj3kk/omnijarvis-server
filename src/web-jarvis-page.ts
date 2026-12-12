@@ -86,7 +86,7 @@ a{color:#a4133c}body.lite .litehide{display:none}
 <span class="note">${email.replace(/</g, "&lt;")}</span><br>
 <span class="note" id="licenceState">Licence — kholne ke liye tap karo</span></div>
 <div id="dlist">${drawer}</div>
-<div id="dfoot">Jarvis Web (APK 2.0.0 structure) · Hub v81</div></nav>
+<div id="dfoot">Jarvis Web (APK 2.0.0 structure) · Hub v82</div></nav>
 <main>
 <section id="tab-0" class="on"><div class="card">
 <input id="newTitle" placeholder="Naye chat section ka naam (auto-create nahi hota)">
@@ -453,13 +453,13 @@ $('groqKeyRemove').onclick=function(){removeKey('groq')};
 var curTab=null,curUrl='';
 async function loadTabs(){var d=await api('/api/jarvis/browser/tabs');
  $('tabBar').innerHTML=(d.tabs||[]).map(function(t){
-  return '<button class="ghost" data-tab="'+t.id+'" data-url="'+esc(t.meta)+'">'+esc(String(t.title).slice(0,28))+'</button><button class="ghost" data-closetab="'+t.id+'">×</button>'}).join('')||'<span class="note">Koi tab nahi.</span>';
+  return '<button class="ghost" data-btab="'+t.id+'" data-url="'+esc(t.meta)+'">'+esc(String(t.title).slice(0,28))+'</button><button class="ghost" data-closetab="'+t.id+'">×</button>'}).join('')||'<span class="note">Koi tab nahi.</span>';
  $('histList').innerHTML=(d.history||[]).slice(0,20).map(function(h){
   return '<div class="item"><b>'+esc(h.title)+'</b><div><a href="#" data-hist="'+esc(h.body)+'">'+esc(h.body)+'</a></div></div>'}).join('')||'<p class="note">History khali.</p>';
- document.querySelectorAll('[data-tab]').forEach(function(b){b.onclick=function(){curTab=b.dataset.tab;$('addr').value=b.dataset.url;openUrl(b.dataset.url)}});
- document.querySelectorAll('[data-closetab]').forEach(function(b){b.onclick=async function(){
+ document.querySelectorAll('#tabBar [data-btab]').forEach(function(b){b.onclick=function(){curTab=b.dataset.btab;$('addr').value=b.dataset.url;openUrl(b.dataset.url)}});
+ document.querySelectorAll('#tabBar [data-closetab]').forEach(function(b){b.onclick=async function(){
   await api('/api/jarvis/items/delete','POST',{id:b.dataset.closetab});loadTabs()}});
- document.querySelectorAll('[data-hist]').forEach(function(a){a.onclick=function(e){e.preventDefault();openUrl(a.dataset.hist)}})}
+ document.querySelectorAll('#histList [data-hist]').forEach(function(a){a.onclick=function(e){e.preventDefault();openUrl(a.dataset.hist)}})}
 function renderPage(d){var pg=d.page||{};curUrl=pg.url||curUrl;
  if(pg.frameable){$('frame').style.display='block';$('frame').src=pg.url}else{$('frame').style.display='none'}
  var links=(pg.links||[]).map(function(l){return '<div><a href="#" data-link="'+esc(l.href)+'">'+esc(l.text)+'</a></div>'}).join('');
