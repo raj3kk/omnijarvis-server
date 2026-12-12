@@ -21,12 +21,14 @@
  * captcha auto-solve kabhi nahi, OTP value store/log nahi.
  */
 import type { D1Like } from "./db";
-import { redactSecrets } from "./test-console";
+import { ensureTestTables, redactSecrets, scrapeUrl } from "./test-console";
+import { lookupPrepare, makePdf, MCP_TOOLS, openBrowserPage, recallSearch, safeCalc, skillExecutor, skillManaReason, summarizeText } from "./web-gap";
 
 export const WEB_KINDS = [
   "goal", "tracking", "feed", "idea", "library", "memory", "people",
   "automation", "automation_run", "trained", "space", "creator",
   "cafe_case", "common_case", "triage",
+  "browser_tab", "browser_history", "research",
 ] as const;
 export type WebKind = (typeof WEB_KINDS)[number];
 
@@ -235,8 +237,11 @@ export async function handleJarvisApi(
       `Gate: ${ty.gate}`,
       "Asal booking/order site par human confirm karega; Jarvis taiyaari + gate tak le jata hai, fake booking kabhi nahi dikhata.",
     ];
+    const prep = lookupPrepare(ty.id, String(body.details ?? ""));
+    steps.push(...prep.checks, `Gate sach: ${prep.gate}`,
+      ...prep.officialLinks.map((l) => `Official: ${l.name} — ${l.url}`));
     const item = await addItem(db, "common_case", ty.name, steps.join("\n"), "prepare");
-    return json({ ok: true, type: ty, steps, item });
+    return json({ ok: true, type: ty, steps, lookup: prep, item });
   }
   if (path === "/api/jarvis/skills" && method === "GET") {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
@@ -279,8 +284,192 @@ export async function handleJarvisApi(
   if (path === "/api/jarvis/ask" && method === "POST") {
     const text = String(body.text ?? "");
     if (!text.trim()) return json({ ok: false, error: "text chahiye" }, 400);
-    const r = await askLlm(text, opts);
+    const ctx = clean(body.context, 1500);
+    const r = await askLlm(ctx ? `Yaad se mila context:\n${ctx}\n\nSawal: ${text}` : text, opts);
     return json({ ok: r.ok, reply: r.reply, model: r.model, reason: r.reason });
+  }
+  // ---- v76 browser mechanism: tabs/history/click/type/login-context ----
+  if (path === "/api/jarvis/browser/open" && method === "POST") {
+    const urlIn = String(body.url ?? "");
+    if (!urlIn.trim()) return json({ ok: false, error: "url chahiye" }, 400);
+    const page = await openBrowserPage(urlIn, { fetchFn: opts.fetchFn });
+    const host = (() => { try { return new URL(page.url).hostname; } catch { return page.url; } })();
+    const context = page.captcha ? "captcha — human solve karega (SL-4)"
+      : page.loginPage ? "login page — password/OTP human, context yaad hai credential nahi"
+      : "page khula";
+    let tabId = String(body.tab_id ?? "");
+    if (tabId) {
+      await db.prepare("UPDATE web_items SET title = ?, body = ?, status = ?, meta = ?, updated_at = ? WHERE id = ?")
+        .bind(clean(page.title || host, 300), clean(`${page.url}\n${context}`, 1000), "active", clean(page.url, 500), Date.now(), tabId).run();
+    } else {
+      const tab = await addItem(db, "browser_tab", page.title || host, `${page.url}\n${context}`, "active", page.url);
+      tabId = tab.id;
+    }
+    await addItem(db, "browser_history", page.title || host, page.url, page.ok ? "opened" : "failed", host);
+    return json({
+      ok: page.ok, page, tab_id: tabId, context,
+      session_note: "Extract view me aapke cookies nahi jate (cookie naam hi, value discard). Iframe/naya tab aapke browser me khulta hai — login/session wahi rehta hai, yahi continuity hai.",
+    });
+  }
+  if (path === "/api/jarvis/browser/form" && method === "POST") {
+    const action = String(body.action ?? "");
+    if (!action) return json({ ok: false, error: "form action chahiye" }, 400);
+    const fields = (body.fields && typeof body.fields === "object" ? body.fields : {}) as Record<string, string>;
+    const page = await openBrowserPage(action, { fetchFn: opts.fetchFn },
+      { method: String(body.method ?? "get"), fields, confirm: body.confirm === true });
+    if (page.ok) await addItem(db, "browser_history", page.title || "form submit", page.url, "form", "");
+    return json({ ok: page.ok, page });
+  }
+  if (path === "/api/jarvis/browser/tabs" && method === "GET") {
+    return json({ ok: true, tabs: await listItems(db, "browser_tab"), history: (await listItems(db, "browser_history")).slice(0, 50) });
+  }
+  // ---- v76 memory recall (token-rank; Qdrant semantic phone/hub-memory) ----
+  if (path === "/api/jarvis/memory/search" && method === "POST") {
+    const query = String(body.query ?? "");
+    if (!query.trim()) return json({ ok: false, error: "query chahiye" }, 400);
+    const pool = [
+      ...(await listItems(db, "memory")), ...(await listItems(db, "trained")),
+      ...(await listItems(db, "people")), ...(await listItems(db, "goal")),
+    ];
+    const hits = recallSearch(pool, query, 5).map((h) => ({
+      id: h.item.id, kind: h.item.kind, title: h.item.title, body: h.item.body,
+      score: h.score, matched: h.matched,
+    }));
+    return json({
+      ok: true, hits,
+      note: "Web recall token-rank search hai (title weight + phrase bonus). Asal semantic (Qdrant embedding) hub/phone memory me hai — web items usse jude nahi, dawa nahi.",
+    });
+  }
+  // ---- v76 skill execute safe subset ----
+  if (path === "/api/jarvis/skills/run" && method === "POST") {
+    const skillId = String(body.skill_id ?? "");
+    const input = String(body.input ?? "");
+    let skill: Record<string, unknown> | undefined;
+    try {
+      const r = await db.prepare("SELECT id, name, description, category, tier FROM skill_catalog ORDER BY created_at ASC LIMIT 500").bind().all();
+      skill = ((r.results ?? []) as Array<Record<string, unknown>>).find((s) => String(s.id) === skillId);
+    } catch { skill = undefined; }
+    if (!skill) return json({ ok: false, error: "skill catalogue me nahi mila" }, 404);
+    const executor = skillExecutor(skill);
+    if (!executor) return json({ ok: false, executed: false, skill, reason: skillManaReason(skill) });
+    let output = "";
+    if (executor === "caption") { const c = makeCaption(input || String(skill.name), "instagram"); output = `${c.caption}\n${c.hashtags.join(" ")}`; }
+    else if (executor === "triage") { const t = classifyTriage(input); output = `${t.category} · ${t.priority}\n${t.action}`; }
+    else if (executor === "cafe") {
+      const svc = CAFE_SERVICES.find((s) => input.toLowerCase().includes(s.id)) ?? CAFE_SERVICES[0];
+      output = `${svc.name}\nDocuments: ${svc.docs}\n${svc.otp ? "OTP human daalega" : "OTP nahi"}${svc.inPerson ? " · in-person jana padega" : ""}\nFees human.`;
+    } else if (executor === "common") {
+      const ty = COMMON_TYPES.find((s) => input.toLowerCase().includes(s.id)) ?? COMMON_TYPES[0];
+      const prep = lookupPrepare(ty.id, input);
+      output = [ty.name, ...prep.checks, prep.gate, ...prep.officialLinks.map((l) => `${l.name}: ${l.url}`)].join("\n");
+    } else if (executor === "browser") {
+      const urlIn = input.match(/https?:\/\/\S+/)?.[0] ?? input;
+      const page = await openBrowserPage(urlIn, { fetchFn: opts.fetchFn });
+      output = page.ok ? `${page.title}\n${(page.text ?? "").slice(0, 800)}` : `Browser fail: ${page.error}`;
+    } else if (executor === "memory") {
+      const pool = [...(await listItems(db, "memory")), ...(await listItems(db, "trained"))];
+      const hits = recallSearch(pool, input, 5);
+      output = hits.length ? hits.map((h) => `• ${String(h.item.title)}: ${String(h.item.body).slice(0, 200)}`).join("\n") : "Memory me is baare me kuch nahi mila.";
+    } else if (executor === "calc") {
+      const c = safeCalc(input);
+      output = c.ok ? `${input} = ${c.value}` : `Hisaab fail: ${c.error}`;
+    } else if (executor === "summarize") output = summarizeText(input);
+    else if (executor === "logs") output = "Logs PDF taiyaar hai — Logs section se Export PDF dabao (asal PDF download hoga).";
+    else if (executor === "website") output = `Website brief note ho gaya: ${clean(input, 300) || String(skill.name)} — Website section me Plan → Preview banao, public publish hosting+owner confirm gate hai.`;
+    else if (executor === "research") output = `Research topic note: ${clean(input, 300)} — Research section se report banao (sources+citations ke saath).`;
+    return json({ ok: true, executed: true, executor, skill, output: clean(output, 3000) });
+  }
+  // ---- v76 logs PDF export (asal PDF bytes) ----
+  if (path === "/api/jarvis/logs.pdf" && method === "GET") {
+    await ensureTestTables(db);
+    const sectionId = url.searchParams.get("section_id") ?? "";
+    const r = sectionId
+      ? await db.prepare("SELECT section_id, actor, event, detail, created_at FROM test_logs WHERE section_id = ? ORDER BY created_at ASC LIMIT 1000").bind(sectionId).all()
+      : await db.prepare("SELECT section_id, actor, event, detail, created_at FROM test_logs ORDER BY created_at ASC LIMIT 1000").bind().all();
+    const rows = (r.results ?? []) as Array<Record<string, unknown>>;
+    const lines = rows.map((l) =>
+      `${new Date(Number(l.created_at)).toISOString()} [${String(l.actor)}] ${String(l.event)}: ${redactSecrets(String(l.detail ?? ""))}`);
+    const pdf = makePdf(`Jarvis Logs — ${new Date().toISOString()} (${rows.length} lines)`, lines.length ? lines : ["(logs khali hain)"]);
+    return new Response(pdf as unknown as BodyInit, {
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": "attachment; filename=jarvis-logs.pdf" },
+    });
+  }
+  // ---- v76 deep research report ----
+  if (path === "/api/jarvis/research" && method === "POST") {
+    const topic = clean(body.topic, 300);
+    if (!topic) return json({ ok: false, error: "topic chahiye" }, 400);
+    const givenUrls = Array.isArray(body.urls) ? body.urls.map(String).slice(0, 5) : [];
+    const fetchFn = opts.fetchFn ?? fetch;
+    const sources: Array<{ url: string; title: string; excerpt: string }> = [];
+    for (const u of givenUrls) {
+      const sc = await scrapeUrl(u, { fetchFn });
+      if (sc.ok) sources.push({ url: u, title: sc.title ?? u, excerpt: (sc.textPreview ?? "").slice(0, 600) });
+    }
+    if (!sources.length) {
+      try {
+        const w = await fetchFn(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(topic)}&format=json&srlimit=3`,
+          { headers: { "User-Agent": "JarvisResearch/1.0 (owner web app)" } });
+        const wd = (await w.json()) as { query?: { search?: Array<{ title: string; snippet: string }> } };
+        for (const hit of wd.query?.search ?? []) {
+          const pageUrl = `https://en.wikipedia.org/wiki/${encodeURIComponent(hit.title.replace(/ /g, "_"))}`;
+          const sc = await scrapeUrl(pageUrl, { fetchFn });
+          sources.push({ url: pageUrl, title: hit.title, excerpt: (sc.ok ? sc.textPreview ?? "" : hit.snippet.replace(/<[^>]+>/g, "")).slice(0, 600) });
+        }
+      } catch { /* source nahi mila — report me saaf */ }
+    }
+    let synthesis = "";
+    if (sources.length && opts.groqKey) {
+      const llm = await askLlm(
+        `Topic: ${topic}\nSources:\n${sources.map((s, i) => `[${i + 1}] ${s.title}: ${s.excerpt}`).join("\n")}\nIn sources ke aadhar par Hinglish report likho: mukhya baatein, alag raay ho to woh, nishkarsh. Source number [1] jaise cite karo. Sources se bahar guess mat karo.`,
+        opts);
+      if (llm.ok) synthesis = llm.reply ?? "";
+    }
+    const report = [
+      `# Deep Research: ${topic}`,
+      synthesis ? `\n## Saar (LLM synthesis, sources par aadharit)\n${synthesis}` : "\n## Saar\nLLM synthesis nahi hua (key nahi ya fail) — neeche sources ke asal excerpt hain, guess nahi.",
+      "\n## Sources",
+      ...(sources.length ? sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}\n${s.excerpt}`) : ["Koi source nahi mila — topic badal kar ya URL dekar dobara try karo."]),
+      "\n## Seema\nReport inhi sources tak hai; paisa/OTP/captcha wala kaam isse nahi hota. AI Mode live search alag slice hai (GAP).",
+    ].join("\n");
+    const item = await addItem(db, "research", topic, report.slice(0, 4000), sources.length ? "done" : "no-source");
+    return json({ ok: true, topic, sources: sources.map((s) => ({ url: s.url, title: s.title })), report, item });
+  }
+  // ---- v76 MCP tool call (hub safe tools, JSON-RPC) ----
+  if (path === "/api/jarvis/mcp" && method === "POST") {
+    const rpcId = body.id ?? null;
+    const rpcMethod = String(body.method ?? "");
+    if (rpcMethod === "tools/list")
+      return json({ jsonrpc: "2.0", id: rpcId, result: { tools: MCP_TOOLS } });
+    if (rpcMethod === "tools/call") {
+      const params = (body.params ?? {}) as Record<string, unknown>;
+      const name = String(params.name ?? "");
+      const args = (params.arguments ?? {}) as Record<string, unknown>;
+      const tool = MCP_TOOLS.find((t) => t.name === name);
+      if (!tool) return json({ jsonrpc: "2.0", id: rpcId, error: { code: -32602, message: `tool nahi hai: ${name}` } });
+      // Wahi handlers reuse — andar ka call, koi nakli raasta nahi.
+      const route: Record<string, [string, Record<string, unknown>]> = {
+        "jarvis.browser_open": ["/api/jarvis/browser/open", { url: args.url }],
+        "jarvis.memory_search": ["/api/jarvis/memory/search", { query: args.query }],
+        "jarvis.skill_run": ["/api/jarvis/skills/run", { skill_id: args.skill_id, input: args.input }],
+        "jarvis.triage": ["/api/jarvis/triage", { text: args.text }],
+        "jarvis.caption": ["/api/jarvis/creator", { topic: args.topic }],
+        "jarvis.cafe_case": ["/api/jarvis/cafe/case", { service: args.service, details: args.details }],
+        "jarvis.lookup_prepare": ["/api/jarvis/common/case", { type: args.type, details: args.details }],
+        "jarvis.research": ["/api/jarvis/research", { topic: args.topic }],
+      };
+      if (name === "jarvis.calc") {
+        const c = safeCalc(String(args.expr ?? ""));
+        return json({ jsonrpc: "2.0", id: rpcId, result: { content: [{ type: "text", text: c.ok ? String(c.value) : `fail: ${c.error}` }], isError: !c.ok } });
+      }
+      const [routePath, routeBody] = route[name];
+      const inner = await handleJarvisApi(db, routePath, "POST", new URL(`https://hub${routePath}`), routeBody, opts);
+      const data = await inner.json() as Record<string, unknown>;
+      return json({
+        jsonrpc: "2.0", id: rpcId,
+        result: { content: [{ type: "text", text: clean(JSON.stringify(data), 3000) }], structuredContent: data, isError: data.ok === false },
+      });
+    }
+    return json({ jsonrpc: "2.0", id: rpcId, error: { code: -32601, message: `method nahi hai: ${rpcMethod} (tools/list ya tools/call)` } });
   }
   return json({ ok: false, error: "not_found" }, 404);
 }
@@ -362,6 +551,23 @@ a{color:#ff8fab}
 <input id="scrapeUrl" placeholder="https://example.com"><button class="act" id="scrapeBtn">Data nikalo (robots respect)</button>
 <pre id="scrapeOut"></pre></div></section>
 
+
+<section id="sec-browser"><h2>Browser (APK jaisa mechanism)</h2><div class="card">
+<div id="tabBar"></div>
+<input id="addr" placeholder="URL likho — jaise example.com ya https://en.wikipedia.org">
+<button class="act" id="goBtn">Kholo</button><button class="ghost" id="newTabBtn">+ Naya tab</button>
+<button class="ghost" id="extBtn">Naye browser tab me kholo (login/session wahi)</button>
+<p class="note" id="browserNote">Tabs/history yahan save rehte hain. Iframe site allow kare to andar khulta hai aur login aapke browser session se rehta hai; extract view me cookies nahi jate. Password/OTP/captcha human — auto-solve kabhi nahi.</p>
+<iframe id="frame" style="width:100%;height:420px;border:1px solid #7a2438;border-radius:10px;background:#fff;display:none"></iframe>
+<div id="pageView"></div></div>
+<div class="card"><h3>History</h3><div id="histList"></div></div></section>
+
+<section id="sec-research"><h2>Deep Research</h2><div class="card">
+<input id="resTopic" placeholder="Topic — jaise Bihar scholarship 2026">
+<textarea id="resUrls" rows="2" placeholder="Source URL (optional, ek line me ek)"></textarea>
+<button class="act" id="resBtn">Report banao</button><pre id="resOut"></pre></div>
+<div data-kind="research"></div></section>
+
 <section id="sec-triage"><h2>Triage</h2><div class="card">
 <p class="note">Asal notification phone par aati hai 📱 — yahan text paste karke classify karo. OTP value store/log nahi hoti.</p>
 <textarea id="triageText" placeholder="Notification/WhatsApp text paste karo"></textarea>
@@ -376,11 +582,12 @@ a{color:#ff8fab}
 
 <section id="sec-skills"><h2>Skills (zero-install catalogue)</h2><div class="card">
 <input id="skillQ" placeholder="Skill dhoondho…"><button class="act" id="skillBtn">Dhoondho</button>
-<p class="note" id="skillCount"></p><div id="skillList"></div></div></section>
+<input id="skillInput" placeholder="Skill ko input do (topic/text/URL/hisaab) — phir skill par Run dabao">
+<p class="note" id="skillCount"></p><pre id="skillOut"></pre><div id="skillList"></div></div></section>
 
 <section id="sec-logs"><h2>Logs</h2><div class="card">
 <input id="logQ" placeholder="Search/filter…"><button class="act" id="logBtn">Logs dekho</button>
-<button class="ghost" id="logExp">Export .txt</button><pre id="logs"></pre></div></section>
+<button class="ghost" id="logExp">Export .txt</button><button class="ghost" id="logPdf">Export PDF</button><pre id="logs"></pre></div></section>
 
 <section id="sec-backup"><h2>Backup / Restore</h2><div class="card">
 <button class="act" id="backupBtn">Web data export (JSON)</button>
@@ -394,7 +601,9 @@ a{color:#ff8fab}
 <select id="obVoice"><option>Bolna ON (browser TTS)</option><option>Bolna OFF</option></select>
 <button class="act" id="obBtn">Save karo</button><p class="note" id="obNote"></p></div></section>
 
-<section id="sec-mcp"><h2>MCP / Tools / Spaces-Connectors sach</h2><div class="card"><pre id="mcpOut"></pre></div>
+<section id="sec-mcp"><h2>MCP / Tools / Spaces-Connectors sach</h2><div class="card"><pre id="mcpOut"></pre>
+<select id="mcpTool"></select><textarea id="mcpArgs" rows="2" placeholder='Arguments JSON — jaise {"expr":"1200*3"}'></textarea>
+<button class="act" id="mcpCall">Tool call karo (JSON-RPC)</button><pre id="mcpResult"></pre></div>
 <div data-kind="space"></div></section>
 </main>
 <div id="hud" title="HUD">J</div>
@@ -421,7 +630,7 @@ var CRUD=[['goal','Goals'],['tracking','Tracking'],['feed','Feed / Daily Brief']
  ['library','Library'],['memory','Memory UI'],['people','People'],['automation','Automation'],
  ['trained','Trained']];
 var NAV=[['home','Home'],['command','Command'],['team','Team'],['cafe','Cafe'],['common','Common'],
- ['website','Website'],['scrape','Scraping'],['triage','Triage'],['creator','Creator'],['skills','Skills'],
+ ['website','Website'],['browser','Browser'],['research','Research'],['scrape','Scraping'],['triage','Triage'],['creator','Creator'],['skills','Skills'],
  ['logs','Logs'],['backup','Backup'],['update','Update/First-run'],['mcp','MCP/Spaces']];
 CRUD.forEach(function(c){NAV.splice(3,0,[c[0],c[1]])});
 var main=document.querySelector('main');
@@ -483,8 +692,10 @@ $('send').onclick=async function(){if(!cur){alert('Pehle section chuno ya banao'
  $('chat').innerHTML+='<div class="msg user">'+esc(text)+'</div>';
  var d=await api('/api/test/chat','POST',{section_id:cur,text:text});
  var reply=d.reply||d.error||'';
- if(d.intent==='unknown'){var a=await api('/api/jarvis/ask','POST',{text:text});
-  reply=a.ok?a.reply:(reply+' '+a.reason)}
+ if(d.intent==='unknown'){var rec=await api('/api/jarvis/memory/search','POST',{query:text});
+  var ctx=(rec.hits||[]).map(function(h){return h.title+': '+h.body}).join(String.fromCharCode(10));
+  var a=await api('/api/jarvis/ask','POST',{text:text,context:ctx});
+  reply=a.ok?a.reply:(ctx?('Yaad se mila: '+ctx):(reply+' '+a.reason))}
  $('chat').innerHTML+='<div class="msg jarvis">'+esc(reply)+'</div>';
  $('plan').textContent='Intent: '+d.intent+' · Plan: '+(d.plan||[]).join(' > ');
  speak(reply);pollLive()};
@@ -520,7 +731,7 @@ $('creatorBtn').onclick=async function(){var d=await api('/api/jarvis/creator','
 async function loadSkills(q){var d=await api('/api/jarvis/skills?q='+encodeURIComponent(q));
  $('skillCount').textContent='Catalogue: '+d.total+' skills · dikh rahe: '+d.count+' (zero-install, Free/Pro tier APK plan se)';
  $('skillList').innerHTML=(d.skills||[]).slice(0,100).map(function(s){
-  return '<div class="item"><b>'+esc(s.name)+'</b> <span class="tag">'+esc(s.tier)+'</span> <span class="tag">'+esc(s.category)+'</span><div>'+esc(s.description)+'</div></div>'}).join('')}
+  return '<div class="item"><b>'+esc(s.name)+'</b> <span class="tag">'+esc(s.tier)+'</span> <span class="tag">'+esc(s.category)+'</span><div>'+esc(s.description)+'</div><button class="ghost" data-skillrun="'+esc(s.id)+'">Run karo</button></div>'}).join('')}
 $('skillBtn').onclick=function(){loadSkills($('skillQ').value)};
 $('logBtn').onclick=async function(){var d=await api('/api/test/logs?from=0&to='+Date.now()+(cur?'&section_id='+cur:''));
  var q=$('logQ').value.toLowerCase();
@@ -553,7 +764,72 @@ hud.onclick=function(){if(hud.classList.contains('open'))return;hud.classList.ad
  +'<button class="act" id="hudClose">Band karo</button>';
  $('hudOp').oninput=function(){hud.style.opacity=$('hudOp').value/100};
  $('hudClose').onclick=function(e){e.stopPropagation();hud.classList.remove('open');hud.textContent='J';hud.style.opacity=1}};
+// ---- Browser mechanism: tabs/history/click/type/login-context ----
+var curTab=null,curUrl='';
+async function loadTabs(){var d=await api('/api/jarvis/browser/tabs');
+ $('tabBar').innerHTML=(d.tabs||[]).map(function(t){
+  return '<button class="ghost" data-tab="'+t.id+'" data-url="'+esc(t.meta)+'">'+esc(String(t.title).slice(0,28))+'</button>'
+   +'<button class="ghost" data-closetab="'+t.id+'">×</button>'}).join('')||'<span class="note">Koi tab nahi — URL kholo.</span>';
+ $('histList').innerHTML=(d.history||[]).slice(0,20).map(function(h){
+  return '<div class="item"><b>'+esc(h.title)+'</b> <span class="tag">'+esc(h.status)+'</span><div>'
+   +'<a href="#" data-hist="'+esc(h.body)+'">'+esc(h.body)+'</a></div></div>'}).join('')||'<p class="note">History khali.</p>';
+ document.querySelectorAll('[data-tab]').forEach(function(b){b.onclick=function(){curTab=b.dataset.tab;$('addr').value=b.dataset.url;openUrl(b.dataset.url)}});
+ document.querySelectorAll('[data-closetab]').forEach(function(b){b.onclick=async function(){
+  await api('/api/jarvis/items/delete','POST',{id:b.dataset.closetab});if(curTab===b.dataset.closetab)curTab=null;loadTabs()}});
+ document.querySelectorAll('[data-hist]').forEach(function(a){a.onclick=function(e){e.preventDefault();$('addr').value=a.dataset.hist;openUrl(a.dataset.hist)}})}
+function renderPage(d){var pg=d.page||{};curUrl=pg.url||curUrl;
+ if(pg.frameable){$('frame').style.display='block';$('frame').src=pg.url}else{$('frame').style.display='none';$('frame').src='about:blank'}
+ var links=(pg.links||[]).map(function(l){
+  return '<div><a href="#" data-link="'+esc(l.href)+'">'+esc(l.text)+'</a> <span class="note">'+esc(l.href)+'</span></div>'}).join('');
+ var forms=(pg.forms||[]).map(function(f,fi){
+  return '<div class="item"><b>Form ('+esc(f.method.toUpperCase())+')</b> '+esc(f.action)
+   +f.fields.map(function(x){return '<label class="note">'+esc(x.label)
+     +(x.blocked?' — 🔒 '+esc(x.blockReason):'')
+     +'<input data-form="'+fi+'" data-field="'+esc(x.name)+'" '+(x.blocked?'disabled placeholder="human gate"':'')+'></label>'}).join('')
+   +'<button class="act" data-submitform="'+fi+'">Submit karo</button>'
+   +(f.method==='post'?'<label class="note"><input type="checkbox" data-confirm="'+fi+'" style="width:auto"> POST confirm (site par asal badlav ho sakta hai)</label>':'')
+   +'</div>'}).join('');
+ $('pageView').innerHTML='<h3>'+esc(pg.title||pg.url)+'</h3>'
+  +(pg.gate?'<p class="note">⚠ '+esc(pg.gate)+'</p>':'')
+  +(pg.error?'<p class="note">'+esc(pg.error)+'</p>':'')
+  +'<p class="note">'+esc(pg.frameNote||'')+' Cookies (naam hi, value kabhi nahi): '+esc((pg.cookieNames||[]).join(', ')||'koi nahi')
+  +' · Context: '+esc(d.context||'')+'</p>'
+  +'<pre>'+esc(pg.text||'')+'</pre><h4>Links (click = isi tab me khulega)</h4>'+(links||'<p class="note">Link nahi mile.</p>')+forms;
+ document.querySelectorAll('[data-link]').forEach(function(a){a.onclick=function(e){e.preventDefault();$('addr').value=a.dataset.link;openUrl(a.dataset.link)}});
+ document.querySelectorAll('[data-submitform]').forEach(function(b){b.onclick=async function(){
+  var fi=b.dataset.submitform,f=(pg.forms||[])[fi];var fields={};
+  document.querySelectorAll('[data-form="'+fi+'"]').forEach(function(inp){if(!inp.disabled)fields[inp.dataset.field]=inp.value});
+  var conf=document.querySelector('[data-confirm="'+fi+'"]');
+  var r=await api('/api/jarvis/browser/form','POST',{action:f.action,method:f.method,fields:fields,confirm:conf?conf.checked:false});
+  if(r.page)renderPage(r);else $('browserNote').textContent=r.error||'form fail';loadTabs()}})}
+async function openUrl(u){$('browserNote').textContent='Khul raha hai…';
+ var d=await api('/api/jarvis/browser/open','POST',{url:u,tab_id:curTab||undefined});
+ if(d.tab_id)curTab=d.tab_id;
+ $('browserNote').textContent=d.session_note||d.error||'';
+ renderPage(d);loadTabs()}
+$('goBtn').onclick=function(){openUrl($('addr').value)};
+$('newTabBtn').onclick=function(){curTab=null;$('addr').value='';$('pageView').innerHTML='';$('frame').style.display='none';$('addr').focus()};
+$('extBtn').onclick=function(){var u=$('addr').value||curUrl;if(u)window.open(/^https?:/.test(u)?u:'https://'+u,'_blank')};
+// ---- Research ----
+$('resBtn').onclick=async function(){$('resOut').textContent='Sources padh raha hoon…';
+ var urls=$('resUrls').value.split('\\n').map(function(x){return x.trim()}).filter(Boolean);
+ var d=await api('/api/jarvis/research','POST',{topic:$('resTopic').value,urls:urls});
+ $('resOut').textContent=d.ok?d.report:d.error;loadKind('research');speak('Research report taiyaar hai')};
+// ---- Skills run ----
+document.addEventListener('click',async function(e){var b=e.target.closest?e.target.closest('[data-skillrun]'):null;if(!b)return;
+ $('skillOut').textContent='Skill chal raha hai…';
+ var d=await api('/api/jarvis/skills/run','POST',{skill_id:b.dataset.skillrun,input:$('skillInput').value});
+ $('skillOut').textContent=d.ok?('Executor: '+d.executor+'\\n'+d.output):('Nahi chala: '+(d.reason||d.error))});
+// ---- Logs PDF + MCP call ----
+$('logPdf').onclick=function(){window.location='/api/jarvis/logs.pdf'+(cur?'?section_id='+cur:'')};
+async function loadMcpTools(){var d=await api('/api/jarvis/mcp','POST',{jsonrpc:'2.0',id:1,method:'tools/list'});
+ var tools=(d.result&&d.result.tools)||[];
+ $('mcpTool').innerHTML=tools.map(function(t){return '<option value="'+t.name+'">'+t.name+' — '+esc(t.description)+'</option>'}).join('')}
+$('mcpCall').onclick=async function(){var args={};try{args=JSON.parse($('mcpArgs').value||'{}')}catch(e){$('mcpResult').textContent='Arguments JSON sahi nahi hai.';return}
+ var d=await api('/api/jarvis/mcp','POST',{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:$('mcpTool').value,arguments:args}});
+ $('mcpResult').textContent=JSON.stringify(d,null,2)};
 loadSections();loadCatalogues();
+loadTabs();loadMcpTools();loadKind('research');
 CRUD.forEach(function(c){loadKind(c[0])});
 ['cafe_case','common_case','triage','creator','space'].forEach(loadKind);
 show('home');
