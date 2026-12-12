@@ -139,7 +139,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v63</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v64</div></footer>
 </body></html>`;
 }
 
@@ -166,7 +166,7 @@ export function landingPage(release: ReleaseItem | null = null): string {
 <div class="card"><h3>Trained Jarvis</h3><p>Show it once, it remembers. Your documents, patterns and routines live in one shared memory for the Talker and the Executor.</p></div>
 <div class="card"><h3>Main Executor (server)</h3><p>When the phone needs help, the server-side Main Executor researches, writes the fix and opens a pull request — you still merge it yourself.</p></div>
 <div class="card"><h3>Schedule &amp; self-check</h3><p>Cron jobs, reminders and a self-check loop that re-verifies its own work. Nothing is called done without evidence.</p></div>
-<div class="card"><h3>Skills library</h3><p>69 skills — shopping, research, email, scheduling, browser tools and more. Free includes 32 skills, installed automatically; Pro and Business include all 69, also automatic — no skill ever needs a manual install. Browse them in the Skills tab in the app.</p></div>
+<div class="card"><h3>Skills library</h3><p>71 skills — shopping, research, email, scheduling, browser tools and more. Free includes 34 skills, installed automatically; Pro and Business include all 71, also automatic — no skill ever needs a manual install. Browse them in the Skills tab in the app.</p></div>
 <div class="card"><h3>Chat sections &amp; export</h3><p>Your chats are organised into sections by topic, with rename, move, merge and split. Export any chat as PDF, Text, Markdown or JSON — on your phone, nothing leaves it.</p></div>
 </div></section>
 
@@ -180,8 +180,8 @@ export function landingPage(release: ReleaseItem | null = null): string {
 <section class="section"><h2>Pricing</h2>
 <p class="muted">Start free. Upgrade only when you need more. Payment is UPI-only — pay, submit the UTR, the admin approves, your plan activates. No card, no auto-charge.</p>
 <div class="grid">
-<div class="card"><h3>Free</h3><p class="price">₹0</p><p class="per">forever</p><ul class="check"><li>100 AI replies / month</li><li>1 device · 32 skills, automatic</li><li>Device-only, no server runs</li><li class="no">No cron jobs</li><li class="no">No document extraction</li></ul><a class="btn ghost" href="/licence">Start free</a></div>
-<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (69 skills, automatic)</li><li>5 cron jobs · 30 server runs / mo</li><li>Document extraction + certificates</li></ul><a class="btn amber" href="/pricing">See Pro</a></div>
+<div class="card"><h3>Free</h3><p class="price">₹0</p><p class="per">forever</p><ul class="check"><li>100 AI replies / month</li><li>1 device · 34 skills, automatic</li><li>Device-only, no server runs</li><li class="no">No cron jobs</li><li class="no">No document extraction</li></ul><a class="btn ghost" href="/licence">Start free</a></div>
+<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (71 skills, automatic)</li><li>5 cron jobs · 30 server runs / mo</li><li>Document extraction + certificates</li></ul><a class="btn amber" href="/pricing">See Pro</a></div>
 <div class="card"><h3>Business</h3><p class="price">₹2,999</p><p class="per">per month · ₹32,989 / year</p><ul class="check"><li>7,500 AI replies / month</li><li>10 devices · 3 team seats</li><li>20 cron jobs · 100 server runs / mo</li><li>Priority support</li></ul><a class="btn ghost" href="/pricing">See Business</a></div>
 </div></section>
 
@@ -204,8 +204,8 @@ export function pricingPage(): string {
     `<h1>Pricing</h1>
 <p class="lead">Start free. Upgrade only when you need more. Annual = 11× monthly — you pay for 11 months, the 12th is on us.</p>
 <div class="grid">
-<div class="card"><h3>Free</h3><p class="price">₹0</p><p class="per">forever</p><ul class="check"><li>100 AI replies / month</li><li>1 device · 32 skills, automatic</li><li>Device-only — no server runs</li><li>On-device memory</li><li class="no">No cron jobs</li><li class="no">No document extraction</li></ul><a class="btn ghost" href="/licence">Start free</a></div>
-<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (69 skills, automatic)</li><li>5 cron jobs</li><li>30 server runs / month (E2B)</li><li>Document extraction + certificates</li></ul><label for="pro-period">Billing period</label><select id="pro-period"><option value="monthly">Monthly — ₹999</option><option value="annual">Annual — ₹10,989 (12th month free)</option></select><button class="btn amber" onclick="buyPlan('pro')">Buy Pro</button></div>
+<div class="card"><h3>Free</h3><p class="price">₹0</p><p class="per">forever</p><ul class="check"><li>100 AI replies / month</li><li>1 device · 34 skills, automatic</li><li>Device-only — no server runs</li><li>On-device memory</li><li class="no">No cron jobs</li><li class="no">No document extraction</li></ul><a class="btn ghost" href="/licence">Start free</a></div>
+<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (71 skills, automatic)</li><li>5 cron jobs</li><li>30 server runs / month (E2B)</li><li>Document extraction + certificates</li></ul><label for="pro-period">Billing period</label><select id="pro-period"><option value="monthly">Monthly — ₹999</option><option value="annual">Annual — ₹10,989 (12th month free)</option></select><button class="btn amber" onclick="buyPlan('pro')">Buy Pro</button></div>
 <div class="card"><h3>Business</h3><p class="price">₹2,999</p><p class="per">per month · ₹32,989 / year</p><ul class="check"><li>7,500 AI replies / month</li><li>10 devices · 3 team seats</li><li>20 cron jobs</li><li>100 server runs / month (E2B)</li><li>Priority support</li></ul><label for="business-period">Billing period</label><select id="business-period"><option value="monthly">Monthly — ₹2,999</option><option value="annual">Annual — ₹32,989 (12th month free)</option></select><button class="btn ghost" onclick="buyPlan('business')">Buy Business</button></div>
 </div>
 
@@ -297,7 +297,7 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "63"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "64"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
@@ -351,7 +351,7 @@ export function docsPage(): string {
 <p>Jarvis has a real browser built in, with up to 5 live tabs. Log in to a site once and it stays logged in — cookies are permanent, so the login survives app kill, Force Stop, reboot and update. Sign-in works with third-party cookies, popups and saved-password autofill, and the Cookies button shows how many cookies a site has saved. When Jarvis works in the browser it takes screenshots, so you can see exactly what it did. Human-assist only for captchas — Jarvis detects them and asks you; it never auto-solves a captcha.</p></section>
 
 <section class="section"><h2>Skills</h2>
-<p>Jarvis has 69 skills — shopping, research, email, scheduling, browser tools and more. Free includes 32 skills and Pro/Business include all 69; every skill in your plan is installed and updated automatically, with no manual install or update tap. Open the Skills tab in the app to see them all, with what each skill does.</p></section>
+<p>Jarvis has 71 skills — shopping, research, email, scheduling, browser tools and more. Free includes 34 skills and Pro/Business include all 71; every skill in your plan is installed and updated automatically, with no manual install or update tap. Open the Skills tab in the app to see them all, with what each skill does.</p></section>
 
 <section class="section"><h2>Chat sections &amp; export</h2>
 <p>Your chats are organised into sections by topic. Rename, move, merge or split a section from the chat view. To keep a chat, export it as PDF, Text, Markdown or JSON — export happens on your phone, nothing is uploaded.</p></section>

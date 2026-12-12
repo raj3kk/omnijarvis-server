@@ -146,7 +146,7 @@ export interface PlanLimits {
   e2b_runs: number;
   cron_jobs: number;
   devices: number;
-  skills: number; // free = 32 (all free-tier catalogue skills, zero-install), pro/business = full library (Number.MAX_SAFE_INTEGER = uncapped)
+  skills: number; // free = 34 (all free-tier catalogue skills, zero-install), pro/business = full library (Number.MAX_SAFE_INTEGER = uncapped)
   docs: boolean;
 }
 
@@ -154,7 +154,7 @@ export interface PlanLimits {
  * replies/docs; e2b_runs/cron_jobs/devices/skills are the D2 table.
  * Router uses replies + docs; billing/e2b/cron/pairing use the rest. */
 export const PLAN_LIMITS: Record<string, PlanLimits> = {
-  free: { replies: 100, e2b_runs: 0, cron_jobs: 0, devices: 1, skills: 32, docs: false },
+  free: { replies: 100, e2b_runs: 0, cron_jobs: 0, devices: 1, skills: 34, docs: false },
   pro: { replies: 2500, e2b_runs: 30, cron_jobs: 5, devices: 3, skills: Number.MAX_SAFE_INTEGER, docs: true },
   business: { replies: 7500, e2b_runs: 100, cron_jobs: 20, devices: 10, skills: Number.MAX_SAFE_INTEGER, docs: true },
 };

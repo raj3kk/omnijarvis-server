@@ -1,0 +1,1 @@
+{"properties":{"query":{"description":"The user's words: route/city, date, class, passengers","type":"string"}},"required":[],"type":"object"}

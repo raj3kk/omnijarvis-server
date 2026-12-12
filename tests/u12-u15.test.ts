@@ -249,22 +249,22 @@ describe("U12 POST /api/browser/resolve with solve_id", () => {
 });
 
 describe("U13 skills submit cap", () => {
-  it("free tenant: submits ok up to 32 active, 33rd -> 403 skills_submit_cap", async () => {
+  it("free tenant: submits ok up to 34 active, 35th -> 403 skills_submit_cap", async () => {
     const db = new FakeD1();
     await seedTenant(db, "t-free", "free");
     const first = await callHub(db, "POST", "/api/skills/submit", { tenant_id: "t-free", manifest: validManifest({ name: "s1" }) }, INTERNAL);
     expect(first.status).toBe(200);
-    // Seed the remaining 31 active slots directly (quarantined rows).
-    for (let i = 0; i < 31; i++) {
+    // Seed the remaining 33 active slots directly (quarantined rows).
+    for (let i = 0; i < 33; i++) {
       await db
         .prepare("INSERT INTO global_skills (id, manifest, status, submitted_by, created_at) VALUES (?, ?, ?, ?, ?)")
         .bind(`sk-seed-${i}`, JSON.stringify(validManifest({ name: `seed-${i}` })), "quarantined", "t-free", FIXED_NOW)
         .run();
     }
-    const over = await callHub(db, "POST", "/api/skills/submit", { tenant_id: "t-free", manifest: validManifest({ name: "s33" }) }, INTERNAL);
+    const over = await callHub(db, "POST", "/api/skills/submit", { tenant_id: "t-free", manifest: validManifest({ name: "s35" }) }, INTERNAL);
     expect(over.status).toBe(403);
-    expect(over.body).toMatchObject({ error: "skills_submit_cap", plan_tier: "free", active: 32 });
-    expect(String(over.body.detail)).toContain("32 skills");
+    expect(over.body).toMatchObject({ error: "skills_submit_cap", plan_tier: "free", active: 34 });
+    expect(String(over.body.detail)).toContain("34 skills");
   });
 
   it("pro tenant: two submits both ok (uncapped)", async () => {
@@ -279,8 +279,8 @@ describe("U13 skills submit cap", () => {
   it("rejected skills do not count toward the cap", async () => {
     const db = new FakeD1();
     await seedTenant(db, "t-free2", "free");
-    // 31 active + 1 rejected: one slot remains, so a submit still fits.
-    for (let i = 0; i < 31; i++) {
+    // 33 active + 1 rejected: one slot remains, so a submit still fits.
+    for (let i = 0; i < 33; i++) {
       await db
         .prepare("INSERT INTO global_skills (id, manifest, status, submitted_by, created_at) VALUES (?, ?, ?, ?, ?)")
         .bind(`sk-act-${i}`, JSON.stringify(validManifest({ name: `act-${i}` })), "quarantined", "t-free2", FIXED_NOW)
