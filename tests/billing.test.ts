@@ -464,7 +464,7 @@ describe("renew / upgrade / downgrade (T-U6–T-U9)", () => {
     const { subscription_id } = await happyPath(db, "t-1", "pro", "monthly");
     expect((await call(db, "POST", "/api/billing/renew", { tenant_id: "t-1" })).body.error).toBe("subscription_active");
     // Expire the sub, then renew works.
-    await db.prepare("UPDATE subscriptions SET expires_at = ? WHERE id = ?").bind(new Date(Date.now() - 1000).toISOString(), subscription_id).run();
+    await db.prepare("UPDATE subscriptions SET expires_at = ? WHERE id = ?").bind(new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(), subscription_id).run();
     await runBillingSweeps(db, Date.now());
     const renew = await call(db, "POST", "/api/billing/renew", { tenant_id: "t-1" });
     expect(renew.status).toBe(200);
@@ -541,7 +541,7 @@ describe("sweeps — expiry + reminders (T-U6, T-U9, T-U11)", () => {
     expect(r1.reminders).toBe(1);
     expect(r1.expired_active).toBe(0);
     // Now past expiry → expired + plan free; subscription row still exists.
-    await db.prepare("UPDATE subscriptions SET expires_at = ? WHERE id = ?").bind(new Date(Date.now() - 1000).toISOString(), subscription_id).run();
+    await db.prepare("UPDATE subscriptions SET expires_at = ? WHERE id = ?").bind(new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(), subscription_id).run();
     const r2 = await runBillingSweeps(db, Date.now());
     expect(r2.expired_active).toBe(1);
     const tenant = await db.prepare("SELECT plan_tier FROM tenants WHERE id = ?").bind("t-1").first<{ plan_tier: string }>();
@@ -556,7 +556,7 @@ describe("sweeps — expiry + reminders (T-U6, T-U9, T-U11)", () => {
     await setVpa(db);
     const { subscription_id } = await happyPath(db, "t-1", "business", "monthly");
     await call(db, "POST", "/api/billing/downgrade", { tenant_id: "t-1", to_tier: "pro" });
-    await db.prepare("UPDATE subscriptions SET expires_at = ? WHERE id = ?").bind(new Date(Date.now() - 1000).toISOString(), subscription_id).run();
+    await db.prepare("UPDATE subscriptions SET expires_at = ? WHERE id = ?").bind(new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(), subscription_id).run();
     const r = await runBillingSweeps(db, Date.now());
     expect(r.downgrades_applied).toBe(1);
     const pending = await db.prepare("SELECT plan_tier, amount_paise FROM subscriptions WHERE tenant_id = ? AND status = ?").bind("t-1", "pending_payment").first<{ plan_tier: string; amount_paise: number }>();

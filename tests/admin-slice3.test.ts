@@ -364,21 +364,21 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).toContain("1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy");
     expect(page.text).toContain("Browser camera");
     expect(page.text).toContain("What changed in v1.31.0");
-    expect(page.text).toContain("Hub v69");
-    expect(page.text).toContain("The current hub version is v69.");
+    expect(page.text).toContain("Hub v70");
+    expect(page.text).toContain("The current hub version is v70.");
     expect(page.text).not.toContain("16.22 MiB");
   });
 
-  it("empty registry -> /download falls back to the 1.36.17 constants", async () => {
+  it("empty registry -> /download falls back to the 2.0.0 constants", async () => {
     const db = new FakeD1();
     await seedTenant(db);
     const page = await callHubText(db, "GET", "/download");
     expect(page.status).toBe(200);
-    expect(page.text).toContain("1.36.17");
-    expect(page.text).toContain("17.17 MiB");
-    expect(page.text).toContain("1hNhxw7Rt-SPdH4dzijvLg5Q1KQ69a0Xa");
+    expect(page.text).toContain("2.0.0");
+    expect(page.text).toContain("93.78 MiB");
+    expect(page.text).toContain("1fv9NSxQt4dQgBvvuFrmNc5efcyS010CJ");
     expect(page.text).toContain("Google sign-in now stays inside");
-    expect(page.text).toContain("The current hub version is v69.");
+    expect(page.text).toContain("The current hub version is v70.");
   });
 
   it("set-current flips /download: after publishing 1.32.0 the page shows it", async () => {
@@ -395,7 +395,7 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).not.toContain("1.31.0");
   });
 
-  it("home chip follows the registry too (1.31.0 seeded, 1.36.17 fallback)", async () => {
+  it("home chip follows the registry too (1.31.0 seeded, 2.0.0 fallback)", async () => {
     const seeded = new FakeD1();
     await seedTenant(seeded);
     await seedReleases(seeded);
@@ -405,7 +405,7 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     const empty = new FakeD1();
     await seedTenant(empty);
     const noRows = await callHubText(empty, "GET", "/");
-    expect(noRows.text).toContain("App v1.36.17 · 17.17 MiB");
+    expect(noRows.text).toContain("App v2.0.0 · 93.78 MiB");
   });
 });
 

@@ -207,6 +207,10 @@ ${licBlock}
 <button id="out" class="secondary">Log out</button>
 <div id="keyBox"></div>
 <div id="msg" class="msg"></div>
+<h2>Plan aur trial</h2>
+<div id="planBox"><p class="muted">Plan ki jaankari aa rahi hai…</p></div>
+<button id="trial" style="display:none">7-din Pro trial shuru karo — card nahi chahiye</button>
+<p><a href="/pricing">Plans dekho</a> · <a href="/support">Support ticket</a> · <a href="/download">App download</a></p>
 ${confirmModalHtml()}
 <h2>How to use it</h2>
 <p>Paste the key in the OmniJarvis app when it asks for a licence, then pair your device. The key binds to the first device that verifies it — releasing frees it for another device.</p>
@@ -221,6 +225,21 @@ else show("You already have a licence — it is shown above (masked).",true);}
 else show("Error: "+(r.body.error||r.status),false);};
 $("rel").onclick=async()=>{if(!(await askConfirm("Release device?","Release the bound device? The licence stays yours and can bind again.")))return;const r=await post("/api/licence-web/release");show(r.status===200?"Device released.":("Error: "+(r.body.error||r.status)),r.status===200);if(r.status===200)setTimeout(()=>location.reload(),800);};
 $("out").onclick=async()=>{await post("/api/licence-web/logout");location.href="/licence/login";};
+async function loadPlan(){const r=await fetch("/api/billing/web/state");const d=await r.json().catch(()=>({}));
+if(r.status!==200||!d.ok){$("planBox").innerHTML="<p>Plan ki jaankari abhi nahi mili — page dobara kholo.</p>";return;}
+const st=d.plan;let line="";
+if(st.state==="trial")line="7-din Pro trial chalu hai — "+(st.expires_at||"")+" tak. Khatam hone par Free plan apne aap lagega, paisa nahi katega.";
+else if(st.state==="active")line="Paid "+st.plan_tier+" plan chalu hai — "+(st.expires_at||"")+" tak.";
+else if(st.state==="grace")line="Plan khatam ho gaya hai, grace me ho — "+(st.grace_until||"")+" tak renew kar lo warna Free plan lagega.";
+else line="Abhi Free plan par ho (100 AI replies/mahina, 45 skills).";
+$("planBox").innerHTML="<p>"+line+"</p><p class='muted'>"+st.payment_detail+"</p>";
+if(st.trial_eligible)$("trial").style.display="inline-block";}
+$("trial").onclick=async()=>{const r=await post("/api/billing/web/trial");
+if(r.status===200&&r.body.ok){show("Trial chalu ho gaya — 7 din Pro muft, card nahi laga.",true);$("trial").style.display="none";loadPlan();}
+else if(r.body.error==="trial_already_used")show("Is email par trial pehle ho chuka hai — ek email, ek trial.",false);
+else show("Trial shuru nahi hua: "+(r.body.error||r.status),false);};
+loadPlan();
+${licence ? "" : `$("gen").click();`}
 </script>`,
   );
 }
