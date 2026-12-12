@@ -364,8 +364,8 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).toContain("1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy");
     expect(page.text).toContain("Browser camera");
     expect(page.text).toContain("What changed in v1.31.0");
-    expect(page.text).toContain("Hub v70");
-    expect(page.text).toContain("The current hub version is v70.");
+    expect(page.text).toContain("Hub v71");
+    expect(page.text).toContain("The current hub version is v71.");
     expect(page.text).not.toContain("16.22 MiB");
   });
 
@@ -378,7 +378,7 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).toContain("93.78 MiB");
     expect(page.text).toContain("1fv9NSxQt4dQgBvvuFrmNc5efcyS010CJ");
     expect(page.text).toContain("Google sign-in now stays inside");
-    expect(page.text).toContain("The current hub version is v70.");
+    expect(page.text).toContain("The current hub version is v71.");
   });
 
   it("set-current flips /download: after publishing 1.32.0 the page shows it", async () => {

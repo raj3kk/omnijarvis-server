@@ -77,6 +77,11 @@ const PK: Record<string, string[]> = {
   hub_frames: ["id"],
   // Hub v70 (0059 support tickets): TEXT id sup-<hex>.
   support_tickets: ["id"],
+  // Hub v71 (0060 browser-test console): TEXT ids.
+  test_sections: ["id"],
+  test_messages: ["id"],
+  test_logs: ["id"],
+  test_sites: ["id"],
 };
 
 export class FakeD1 implements D1Like {
