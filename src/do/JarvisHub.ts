@@ -100,6 +100,12 @@ export class JarvisHub extends DurableObject<Env> {
   private authenticatedDeviceId: string | null = null;
   private publicKey: string | null = null;
   private sockets = new Set<WebSocket>();
+  // Hub v63 (vc155) WS reconnect root-cause: per-socket auth.
+  // Pehle ek hi authenticatedDeviceId tha — purane socket ka
+  // close naye authenticated socket ki session delete kar deta
+  // tha, aur alarm authenticated flag dekh kar naye unauth
+  // socket ko kabhi band nahi karta tha.
+  private authenticatedSockets = new Set<WebSocket>();
   // M-4 hub signing key, instance-level cache (never re-import per step).
   // null after a failed load attempt (missing/invalid secret) — signing
   // then fails closed (step not sent) until the DO is recreated.
@@ -584,6 +590,7 @@ export class JarvisHub extends DurableObject<Env> {
     }
     if (msg.type === "HELLO") {
       this.authenticatedDeviceId = msg.device_id;
+      this.authenticatedSockets.add(ws);
       const now = Date.now();
       this.sql().exec(
         "INSERT INTO sessions (device_id, connected_at, last_seen) VALUES (?, ?, ?) " +
@@ -685,7 +692,11 @@ export class JarvisHub extends DurableObject<Env> {
 
   async webSocketClose(ws: WebSocket, _code: number, _reason: string, _wasClean: boolean): Promise<void> {
     this.sockets.delete(ws);
-    if (this.authenticatedDeviceId) {
+    this.authenticatedSockets.delete(ws);
+    // Stale socket ka close jeete hue socket ki session nahi
+    // marega — session sirf tab delete jab koi authenticated
+    // socket baaki na ho.
+    if (this.authenticatedDeviceId && this.authenticatedSockets.size === 0) {
       try {
         await touchDeviceSeen(this.env.DB, this.authenticatedDeviceId);
       } catch {
@@ -698,6 +709,7 @@ export class JarvisHub extends DurableObject<Env> {
 
   async webSocketError(ws: WebSocket, _error: unknown): Promise<void> {
     this.sockets.delete(ws);
+    this.authenticatedSockets.delete(ws);
     try {
       ws.close(1011, "error");
     } catch {
@@ -706,16 +718,17 @@ export class JarvisHub extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    // Close unauthenticated sockets (no valid HELLO within 30s).
-    if (!this.authenticatedDeviceId) {
-      for (const ws of this.sockets) {
-        try {
-          ws.close(4401, "hello_timeout");
-        } catch {
-          // already closed
-        }
+    // Close ONLY unauthenticated sockets (no valid HELLO in
+    // 30s). Authenticated socket kabhi alarm se nahi marega,
+    // chahe dusra unauth socket saath me ho.
+    for (const ws of [...this.sockets]) {
+      if (this.authenticatedSockets.has(ws)) continue;
+      try {
+        ws.close(4401, "hello_timeout");
+      } catch {
+        // already closed
       }
-      this.sockets.clear();
+      this.sockets.delete(ws);
     }
   }
 }

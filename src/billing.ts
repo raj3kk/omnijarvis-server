@@ -900,6 +900,40 @@ export async function getLaunchGates(db: D1Like): Promise<LaunchGate[]> {
   ];
 }
 
+export interface BillingReadyState {
+  vpa_configured: boolean;
+  activation: "gated";
+  launch: "GATED";
+  plans: Array<{ tier: PlanTier; monthly_paise: number; annual_paise: number }>;
+  gates: Array<{ gate: string; status: string }>;
+  note: string;
+}
+
+/**
+ * Hub v63 (vc155): admin/billing ready-state surface. VPA ki
+ * VALUE kabhi bahar nahi jaati — sirf configured hai ya nahi.
+ * Activation hamesha gated hai jab tak launch gate khule;
+ * VPA unset ho to imaandaar not_configured, fake ready nahi.
+ */
+export async function getBillingReadyState(db: D1Like): Promise<BillingReadyState> {
+  const vpa = await getAdminSetting(db, "upi_vpa");
+  const gates = await getLaunchGates(db);
+  return {
+    vpa_configured: !!vpa,
+    activation: "gated",
+    launch: "GATED",
+    plans: [
+      { tier: "free", monthly_paise: 0, annual_paise: 0 },
+      { tier: "pro", monthly_paise: PRICES_PAISE.pro.monthly, annual_paise: PRICES_PAISE.pro.annual },
+      { tier: "business", monthly_paise: PRICES_PAISE.business.monthly, annual_paise: PRICES_PAISE.business.annual },
+    ],
+    gates: gates.map((g) => ({ gate: g.gate, status: g.status })),
+    note: vpa
+      ? "VPA set hai, par activation abhi gated hai — launch gate khulne par hi payment chalu hoga."
+      : "VPA abhi set nahi hai — admin panel se set hone tak UPI payment chalu nahi hoga. Activation gated hai.",
+  };
+}
+
 export const LEGAL_UPDATED = "2026-11-22";
 
 export const TERMS_BODY = [

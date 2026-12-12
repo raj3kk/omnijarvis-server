@@ -640,6 +640,70 @@ export async function driveReadFile(deps: GoogleApiDeps, fileId: string): Promis
   return { id: fileId, name, mimeType, size, text: rawText };
 }
 
+// --- Drive list/search (hub v63, vc155) ---
+// User ke apne OAuth token se hi chalta hai (hub par encrypted);
+// token na ho to google_not_connected imaandaar error — fake
+// "connected" kabhi nahi. Query sirf name contains; Drive query
+// syntax injection escape hota hai (backslash + single quote).
+
+export interface DriveFileSummary {
+  id: string;
+  name: string;
+  mimeType: string;
+  modifiedTime: string;
+  size?: number;
+}
+
+export const DRIVE_LIST_MAX_RESULTS = 50;
+
+export function escapeDriveQueryTerm(raw: string): string {
+  return raw.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+}
+
+export function buildDriveListQuery(q?: string): string {
+  const term = (q ?? "").trim().slice(0, 200);
+  if (!term) return "trashed = false";
+  return `trashed = false and name contains '${escapeDriveQueryTerm(term)}'`;
+}
+
+export async function driveListFiles(
+  deps: GoogleApiDeps,
+  input: { q?: string; maxResults?: number },
+): Promise<DriveFileSummary[]> {
+  const max = Math.min(Math.max(input.maxResults ?? 20, 1), DRIVE_LIST_MAX_RESULTS);
+  const params = new URLSearchParams({
+    q: buildDriveListQuery(input.q),
+    pageSize: String(max),
+    orderBy: "modifiedTime desc",
+    fields: "files(id,name,mimeType,modifiedTime,size)",
+    spaces: "drive",
+  });
+  const res = await googleFetch(deps, `${GOOGLE_DRIVE_BASE}?${params.toString()}`);
+  if (res.status !== 200) throw googleApiError(res.status, res.json);
+  const files = ((res.json as { files?: Array<Record<string, unknown>> } | null)?.files ?? []);
+  return files
+    .filter((f) => typeof f.id === "string" && typeof f.name === "string")
+    .map((f) => ({
+      id: f.id as string,
+      name: f.name as string,
+      mimeType: typeof f.mimeType === "string" ? f.mimeType : "application/octet-stream",
+      modifiedTime: typeof f.modifiedTime === "string" ? f.modifiedTime : "",
+      ...(typeof f.size === "string" && Number.isFinite(Number(f.size))
+        ? { size: Number(f.size) } : {}),
+    }));
+}
+
+/** Audit: sirf kind + result count, query text kabhi nahi. */
+export async function recordGoogleSearchRun(
+  db: { prepare(sql: string): { bind(...a: unknown[]): { run(): Promise<unknown> } } },
+  tenantId: string, kind: "gmail" | "drive", resultCount: number,
+): Promise<void> {
+  await db.prepare(
+    "INSERT INTO google_search_runs (id, tenant_id, kind, result_count, created_at) VALUES (?, ?, ?, ?, ?)",
+  ).bind(`gsr-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+    tenantId, kind, Math.max(0, Math.floor(resultCount)), Date.now()).run();
+}
+
 // --- Drive write + Calendar (R4.8, U27) ---
 //
 // SCOPE TRAP (read before calling): Drive write needs the drive.file
