@@ -183,6 +183,12 @@ describe("T147-T151 long-term + T152-T170 parity sections", () => {
     expect(scripts[0]).not.toContain("loadSections");
     expect(page).toContain('id="tab-0" class="on"');
     expect(page).toContain('id="errBanner"');
+    // Asal jad (v82): browser loadTabs ka [data-tab] selector drawer
+    // section buttons ka onclick badal deta tha — koi section nahi
+    // khulta tha. Browser tab ab data-btab, selector scoped.
+    expect(page).not.toContain("querySelectorAll('[data-tab]')");
+    expect(page).toContain("data-btab");
+    expect(page).toContain("#tabBar [data-btab]");
   });
   it("terminal safe commands, shell mana", async () => {
     expect(safeTerminal("help").output).toContain("calc");
