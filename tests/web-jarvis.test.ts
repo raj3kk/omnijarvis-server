@@ -31,7 +31,7 @@ describe("web jarvis CRUD har kind", () => {
       expect(((await j(await call(db, `/api/jarvis/items?kind=${kind}`))).items as unknown[]).length).toBe(0);
     }
     expect((await call(db, "/api/jarvis/items?kind=galat")).status).toBe(400);
-    expect(WEB_KINDS.length).toBe(15);
+    expect(WEB_KINDS.length).toBe(18);
   });
   it("automation run-now history + phone trigger sach", async () => {
     const db = new FakeD1();
