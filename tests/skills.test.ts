@@ -1019,7 +1019,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 		return db;
 	}
 
-	it("C-R1 GET /api/skills/catalog — Free lists 41, Pro lists 78, installed flags start false", async () => {
+	it("C-R1 GET /api/skills/catalog — Free lists 45, Pro lists 82, installed flags start false", async () => {
 		const db = await setupCatalogDb();
 		const env = fakeEnv(db);
 		const freeRes = await handleRequest(
@@ -1032,7 +1032,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 		expect(freeRes.status).toBe(200);
 		const freeBody = (await freeRes.json()) as Record<string, unknown>;
 		expect(freeBody.plan_tier).toBe("free");
-		expect(freeBody.count).toBe(41);
+		expect(freeBody.count).toBe(45);
 		const freeSkills = freeBody.skills as Array<Record<string, unknown>>;
 		expect(freeSkills.map((s) => s.id)).toEqual([
 			"cat-email-management",
@@ -1082,6 +1082,10 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 			"cat-page-state-recovery",
 			"cat-logs-pdf-export",
 			"cat-project-builder-quality",
+			"cat-exam-result",
+			"cat-job-search",
+			"cat-nearby-places",
+			"cat-cafe-passport-licence",
 		]);
 		expect(freeSkills.every((s) => s.installed === false)).toBe(true);
 		expect(typeof (freeSkills[0].manifest as Record<string, unknown>).name).toBe("string");
@@ -1093,7 +1097,7 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 			env,
 		);
 		const proBody = (await proRes.json()) as Record<string, unknown>;
-		expect(proBody.count).toBe(78);
+		expect(proBody.count).toBe(82);
 	});
 
 	it("C-R1 auth — no secret -> 401; unknown tenant -> 404; missing tenant_id -> 400", async () => {
@@ -1200,8 +1204,8 @@ describe("C-R1–C-R4 skills catalog routes (GAP-FILL, migrations 0018 + 0019 + 
 		);
 		expect(bulk.status).toBe(200);
 		const bulkBody = (await bulk.json()) as Record<string, unknown>;
-		expect(bulkBody.count).toBe(41);
-		expect(bulkBody.newly_installed_ids).toHaveLength(39);
+		expect(bulkBody.count).toBe(45);
+		expect(bulkBody.newly_installed_ids).toHaveLength(43);
 		const unknown = await handleRequest(
 			new Request("https://hub/api/skills/catalog/install", {
 				method: "POST",
