@@ -19,6 +19,7 @@
  * secrets log me nahi, scraping me SSRF guard + robots respect.
  */
 import type { D1Like } from "./db";
+import { buildFullWebsiteHtml, checkWebsiteHtml, fixWebsiteHtml } from "./web-project";
 
 export interface TestDeps {
   fetchFn?: typeof fetch;
@@ -136,7 +137,7 @@ export async function logEvent(db: D1Like, sectionId: string, actor: string, eve
 // ---------------------------------------------------------------- intent
 export type Intent =
   | "greeting" | "login_flow" | "otp_context" | "website" | "scrape"
-  | "team_task" | "resume_explicit" | "payment" | "captcha" | "memory_query" | "news" | "booking" | "cafe" | "unknown";
+  | "team_task" | "website_check" | "website_fix" | "resume_explicit" | "payment" | "captcha" | "memory_query" | "news" | "booking" | "cafe" | "unknown";
 
 export function classifyIntent(raw: string): { intent: Intent; url?: string; site?: string } {
   const t = raw.toLowerCase().trim();
@@ -146,6 +147,8 @@ export function classifyIntent(raw: string): { intent: Intent; url?: string; sit
   if (/(paisa|payment|pay karo|upi pin|paise bhejo|transfer karo)/.test(t)) return { intent: "payment", site, url };
   if (/(otp)/.test(t)) return { intent: "otp_context", site, url };
   if (/(wahi kaam|adhura kaam (?:continue|resume|aage)|resume karo|continue karo wahi)/.test(t)) return { intent: "resume_explicit", site, url };
+  if (/(website|site|page).*(theek|fix|repair|sudharo)/.test(t) || /(theek|fix) karo.*(website|site)/.test(t)) return { intent: "website_fix", site, url };
+  if (/(website|site|page).*(check|jaanch|test karo|verify)/.test(t) || /(check|jaanch) karo.*(website|site)/.test(t)) return { intent: "website_check", site, url };
   if (/(website|web ?site|landing page|site banao|page banao)/.test(t)) return { intent: "website", site, url };
   if (/(scrape|scraping|data nikalo|page se (?:data|text|links))/.test(t) || (url && /(nikalo|extract|padho|dekho)/.test(t)))
     return { intent: "scrape", site, url };
@@ -331,8 +334,7 @@ export async function runTeam(
 
 // ---------------------------------------------------------------- website
 export function buildWebsiteHtml(title: string, brief: string): string {
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return `<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>body{font-family:system-ui,sans-serif;margin:0;background:#0f1220;color:#eef}header{padding:48px 20px;text-align:center}h1{font-size:2rem}main{max-width:720px;margin:auto;padding:20px}.card{background:#1a1f3a;border-radius:14px;padding:20px;margin:14px 0}button{background:#6c5cff;color:#fff;border:0;padding:12px 22px;border-radius:10px;font-size:1rem}</style></head><body><header><h1>${esc(title)}</h1><p>${esc(brief)}</p><button>Shuru karo</button></header><main><div class="card"><h2>Kya milega</h2><p>${esc(brief)}</p></div><div class="card"><h2>Sampark</h2><p>Details yahan aayengi — owner confirm karega tabhi publish hoga.</p></div></main></body></html>`;
+  return buildFullWebsiteHtml(title, brief);
 }
 
 // ---------------------------------------------------------------- chat engine
@@ -377,7 +379,7 @@ export async function runChatTurn(
   await setAgentStatus(db, sectionId, "Planner", "working", `intent=${intent}, plan bana raha`, deps);
   await discuss("Planner", `Intent=${intent}. Pending=${pending ? pending.label : "koi nahi"} (hijack guard: ${intent === "resume_explicit" ? "explicit resume" : "pending ko haath nahi lagega"}).`);
   const intentAgent: Record<string, string> = {
-    login_flow: "Browser", scrape: "Browser", news: "Research", website: "Builder",
+    login_flow: "Browser", scrape: "Browser", news: "Research", website: "Builder", website_check: "Checker", website_fix: "Builder",
     otp_context: "Keeper", memory_query: "Keeper", resume_explicit: "Keeper",
   };
   if (intentAgent[intent]) await setAgentStatus(db, sectionId, intentAgent[intent], "working", `${intent} chal raha hai`, deps);
@@ -446,6 +448,34 @@ export async function runChatTurn(
         .bind(siteId, sectionId, title, html, now(deps)).run();
       await discuss("Builder", `Website "${title}" bani, preview taiyaar (site ${siteId}). Publish nahi kiya — owner confirm karega.`);
       reply = `Website ka plan aur preview taiyaar hai: "${title}". Preview card me dekh lijiye (Website tab me bhi wahi preview khula hai). Publish main bina aapke confirm ke nahi karunga.`;
+      break;
+    }
+    case "website_check":
+    case "website_fix": {
+      const row = await db.prepare("SELECT id, title, html FROM test_sites WHERE section_id = ? ORDER BY created_at DESC LIMIT 1")
+        .bind(sectionId).first<{ id: string; title: string; html: string }>();
+      if (!row) {
+        reply = "Is section me abhi koi website bani nahi hai — pehle bolo: website banao <kis ke liye>.";
+        plan.push("Checker: site nahi mili, guess nahi");
+        break;
+      }
+      siteId = row.id;
+      if (intent === "website_check") {
+        const c = checkWebsiteHtml(row.html);
+        plan.push("Checker: nav/cart/form/faq/mobile jaanch");
+        await discuss("Checker", `Website "${row.title}" check: ${c.score}/${c.total}. Issues: ${c.issues.join("; ") || "koi nahi"}.`);
+        reply = c.score === c.total
+          ? `Website check ho gaya: ${c.score}/${c.total} pass — nav, search, cart, order/contact form, FAQ, mobile sab sahi hai. Preview neeche hai.`
+          : `Website check: ${c.score}/${c.total} pass. Kami mili: ${c.issues.join("; ")}. Bolo "website theek karo" to main theek karke dobara check kar dunga.`;
+      } else {
+        const f = fixWebsiteHtml(row.html, row.title, row.title);
+        plan.push("Builder: kami theek karo", "Checker: dobara jaanch");
+        if (f.fixed) await db.prepare("UPDATE test_sites SET html = ? WHERE id = ?").bind(f.html, row.id).run();
+        await discuss("Builder", f.note);
+        reply = f.fixed
+          ? `Website theek kar di: pehle ${f.before.score}/${f.before.total}, ab ${f.after.score}/${f.after.total} pass. Preview update ho gaya — neeche dekho. Publish ab bhi aapke confirm par hi hoga.`
+          : `Website pehle se sahi hai (${f.after.score}/${f.after.total} pass) — badlav ki zaroorat nahi. Preview neeche hai.`;
+      }
       break;
     }
     case "scrape": {

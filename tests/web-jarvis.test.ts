@@ -31,7 +31,7 @@ describe("web jarvis CRUD har kind", () => {
       expect(((await j(await call(db, `/api/jarvis/items?kind=${kind}`))).items as unknown[]).length).toBe(0);
     }
     expect((await call(db, "/api/jarvis/items?kind=galat")).status).toBe(400);
-    expect(WEB_KINDS.length).toBe(18);
+    expect(WEB_KINDS.length).toBe(23); // v79: +project/whiteboard/file/work_task/vault_note
   });
   it("automation run-now history + phone trigger sach", async () => {
     const db = new FakeD1();
@@ -174,12 +174,15 @@ describe("model/voice sach + page", () => {
   });
   it("page me har section + TTS/STT/HUD/lite/phone-only label", () => {
     const html = jarvisPage("owner@example.com");
-    for (const w of ["Jarvis Home", "Command", "Subagent Team", "Jarvis Cafe", "Common Services",
-      "Website Builder", "Scraping", "Triage", "Creator", "Skills", "Logs", "Backup",
-      "speechSynthesis", "SpeechRecognition", "Swara nahi", "phone-only", "HUD", "Lite mode",
-      "First-run", "MCP", "auto-start kabhi nahi", "aiBanner", "AI chain",
-      "cmdPreview", "srcdoc", "Workflow engine (deterministic)", "API key set karo",
-      "Section chune bina bhi chalega", "API Key — APK jaisa BYOK setup", "Gemini key remove karo", "Account:"]) expect(html).toContain(w);
+    // PIVOT 19:02: APK drawer same structure (30 section, 6 group)
+    for (const w of ["Jarvis Home", "Command", "Subagent Team", "Cafe", "Goals & Watch",
+      "Triage & Trust", "Share & Surface", "Voice & Research", "Lite & People", "Creator & MCP",
+      "Spaces & Connectors", "Gmail, Drive & Activity", "Memory & Logs", "Meri Yaad",
+      "Phone Control", "AI Brain", "Permissions", "Licence", "Whiteboard", "Terminal",
+      "Baat", "Kaam", "Browser & Live", "Seekhna & Yaad", "Phone", "System", "burger",
+      "speechSynthesis", "SpeechRecognition", "Swara nahi", "HUD", "Lite mode",
+      "auto-start kabhi nahi", "aiBanner", "AI chain", "cmdPreview", "srcdoc",
+      "Gemini key set karo", "Account:"]) expect(html).toContain(w);
   });
   it("page JS syntax sahi hai (browser me chalega)", () => {
     const html = jarvisPage("owner@example.com");

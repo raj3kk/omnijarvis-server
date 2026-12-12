@@ -163,7 +163,7 @@ describe("GAP slices", () => {
   });
   it("page me Browser/Research section + tab UI + PDF button, JS syntax sahi", () => {
     const page = jarvisPage("owner@example.com");
-    for (const needle of ["sec-browser", "tabBar", "sec-research", "logPdf", "mcpCall", "data-skillrun", "auto-solve kabhi nahi"])
+    for (const needle of ["tab-5", "tabBar", "tab-23", "logPdf", "mcpCall", "data-skillrun", "auto-solve kabhi nahi"])
       expect(page).toContain(needle);
     // User rule 2026-12-12 18:51: jo APK me nahi, wo web Jarvis me nahi.
     expect(page).not.toContain('href="/test"');

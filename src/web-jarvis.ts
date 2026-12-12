@@ -30,6 +30,8 @@
  */
 import type { D1Like } from "./db";
 import { buildWebsiteHtml, ensureTestTables, redactSecrets, scrapeUrl } from "./test-console";
+export { jarvisPage, APK_GROUPS, APK_SECTIONS } from "./web-jarvis-page";
+import { checkWebsiteHtml, fixWebsiteHtml, isDue, nextRunAt, parseSchedule, safeTerminal } from "./web-project";
 import { lookupPrepare, makePdf, MCP_TOOLS, openBrowserPage, recallSearch, safeCalc, skillExecutor, skillManaReason, summarizeText } from "./web-gap";
 
 export const WEB_KINDS = [
@@ -37,6 +39,7 @@ export const WEB_KINDS = [
   "automation", "automation_run", "trained", "space", "creator",
   "cafe_case", "common_case", "triage",
   "browser_tab", "browser_history", "research",
+  "project", "whiteboard", "file", "work_task", "vault_note",
 ] as const;
 export type WebKind = (typeof WEB_KINDS)[number];
 
@@ -382,10 +385,95 @@ export async function handleJarvisApi(
     const autos = await listItems(db, "automation");
     const auto = autos.find((a) => a.id === id);
     if (!auto) return json({ ok: false, error: "automation nahi mila" }, 404);
+    const sched = parseSchedule(String(auto.meta ?? ""), String(auto.body ?? ""));
+    // Run-now owner ka khud ka action hai = confirm wahi hai. Trust
+    // confirm schedule/tick par lagta hai (bina owner ke nahi chalega).
+    if (sched.trust === "confirm" && body.source === "schedule" && body.confirm !== true) {
+      const run = await addItem(db, "automation_run", `Run: ${String(auto.title)}`,
+        `Trust mode: confirm — schedule se bina owner confirm ke nahi chalaya.`, "awaiting-confirm", id);
+      return json({ ok: false, needs_confirm: true, trust: sched.trust, run, error: "Trust mode confirm hai — pehle confirm karo" });
+    }
     const run = await addItem(db, "automation_run", `Run: ${String(auto.title)}`,
-      `Trigger: ${String(auto.meta || "manual")}\nKaam: ${String(auto.body || "")}\nNatija: web run record ho gaya. Asal phone trigger (place/WiFi/battery/notification) phone par chalega — web me uska mock nahi.`, "done");
+      `Trigger: ${String(auto.meta || "manual")} · Trust: ${sched.trust}${body.confirm === true ? " (owner confirm mila)" : ""}\nKaam: ${String(auto.body || "")}\nNatija: web run record ho gaya. Asal phone trigger (place/WiFi/battery/notification) phone par chalega — web me uska mock nahi.`, "done", id);
     await db.prepare("UPDATE web_items SET status = ?, updated_at = ? WHERE id = ?").bind("last-run-done", Date.now(), id).run();
-    return json({ ok: true, run });
+    return json({ ok: true, run, trust: sched.trust });
+  }
+  // ---- WebFix C v79: automation schedule/tick/history (APK wala) ----
+  if (path === "/api/jarvis/automation/schedule" && method === "GET") {
+    const autos = await listItems(db, "automation");
+    const runs = await listItems(db, "automation_run");
+    const nowMs = Date.now();
+    const list = autos.map((a) => {
+      const sched = parseSchedule(String(a.meta ?? ""), String(a.body ?? ""));
+      const last = runs.filter((r) => String(r.meta ?? "") === String(a.id) && r.status === "done")
+        .reduce((m, r) => Math.max(m, Number(r.created_at ?? 0)), 0);
+      const next = nextRunAt(sched, nowMs, last);
+      return { id: a.id, title: a.title, status: a.status, schedule: sched,
+        next_run_at: next ? new Date(next).toISOString() : null,
+        last_run_at: last ? new Date(last).toISOString() : null,
+        due: a.status !== "paused" && a.status !== "done" && isDue(sched, nowMs, last) };
+    });
+    return json({ ok: true, automations: list, history: runs.slice(0, 50),
+      note: "Schedule IST aadhar. Place/WiFi/battery/notification trigger phone par 📱 — web tick skip karta hai, mock nahi." });
+  }
+  if (path === "/api/jarvis/automation/tick" && method === "POST") {
+    const autos = await listItems(db, "automation");
+    const runs = await listItems(db, "automation_run");
+    const nowMs = typeof body.now_ms === "number" ? body.now_ms : Date.now();
+    const results: Array<Record<string, unknown>> = [];
+    for (const a of autos) {
+      const sched = parseSchedule(String(a.meta ?? ""), String(a.body ?? ""));
+      if (a.status === "paused" || a.status === "done") { results.push({ id: a.id, title: a.title, action: "paused-skip" }); continue; }
+      if (sched.kind === "phone") { results.push({ id: a.id, title: a.title, action: "phone-only-skip", reason: sched.parseError }); continue; }
+      if (sched.kind === "unknown") { results.push({ id: a.id, title: a.title, action: "parse-error", reason: sched.parseError }); continue; }
+      const last = runs.filter((r) => String(r.meta ?? "") === String(a.id) && r.status === "done")
+        .reduce((m, r) => Math.max(m, Number(r.created_at ?? 0)), 0);
+      if (!isDue(sched, nowMs, last)) { results.push({ id: a.id, title: a.title, action: "not-due" }); continue; }
+      if (sched.trust === "confirm") {
+        await addItem(db, "automation_run", `Run: ${String(a.title)}`,
+          "Due tha par trust mode confirm hai — owner confirm ke bina nahi chalaya, park hai.", "awaiting-confirm", String(a.id));
+        results.push({ id: a.id, title: a.title, action: "awaiting-confirm" });
+        continue;
+      }
+      const run = await addItem(db, "automation_run", `Run: ${String(a.title)}`,
+        `Schedule tick se chala (${sched.kind}, trust=${sched.trust}). Kaam: ${String(a.body ?? "")}${sched.trust === "notify" ? "\nNotify: owner ko bataya jaye — ye record hi suchna hai." : ""}`, "done", String(a.id));
+      await db.prepare("UPDATE web_items SET status = ?, updated_at = ? WHERE id = ?").bind("last-run-done", Date.now(), String(a.id)).run();
+      results.push({ id: a.id, title: a.title, action: "ran", run_id: run.id });
+    }
+    return json({ ok: true, ticked_at: new Date(nowMs).toISOString(), results });
+  }
+  // ---- WebFix C v79: website check/fix + projects + terminal ----
+  if ((path === "/api/jarvis/website/check" || path === "/api/jarvis/website/fix") && method === "POST") {
+    await ensureTestTables(db);
+    const siteIdIn = String(body.site_id ?? "");
+    const row = siteIdIn
+      ? await db.prepare("SELECT id, title, html FROM test_sites WHERE id = ?").bind(siteIdIn).first<{ id: string; title: string; html: string }>()
+      : await db.prepare("SELECT id, title, html FROM test_sites ORDER BY created_at DESC LIMIT 1").bind().first<{ id: string; title: string; html: string }>();
+    if (!row) return json({ ok: false, error: "koi website bani nahi hai — pehle Website section se banao" }, 404);
+    if (path.endsWith("/check")) {
+      const c = checkWebsiteHtml(row.html);
+      return json({ ok: true, siteId: row.id, title: row.title, score: c.score, total: c.total, checks: c.checks, issues: c.issues });
+    }
+    const f = fixWebsiteHtml(row.html, row.title, row.title);
+    if (f.fixed) await db.prepare("UPDATE test_sites SET html = ? WHERE id = ?").bind(f.html, row.id).run();
+    return json({ ok: true, siteId: row.id, title: row.title, fixed: f.fixed, note: f.note,
+      before: { score: f.before.score, total: f.before.total, issues: f.before.issues },
+      after: { score: f.after.score, total: f.after.total, issues: f.after.issues },
+      siteHtml: f.html, preview_url: `/api/test/site/${row.id}` });
+  }
+  if (path === "/api/jarvis/projects" && method === "GET") {
+    await ensureTestTables(db);
+    const r = await db.prepare("SELECT id, section_id, title, html, created_at FROM test_sites ORDER BY created_at DESC LIMIT 100").bind().all();
+    const sites = ((r.results ?? []) as Array<Record<string, unknown>>).map((x) => {
+      const c = checkWebsiteHtml(String(x.html ?? ""));
+      return { id: x.id, section_id: x.section_id, title: x.title, created_at: x.created_at,
+        preview_url: `/api/test/site/${String(x.id)}`, score: c.score, total: c.total, issues: c.issues };
+    });
+    return json({ ok: true, projects: sites, items: await listItems(db, "project") });
+  }
+  if (path === "/api/jarvis/terminal" && method === "POST") {
+    const r = safeTerminal(String(body.cmd ?? ""));
+    return json({ ok: r.ok, output: r.output });
   }
   if (path === "/api/jarvis/backup" && method === "GET") {
     const items: unknown[] = [];
@@ -620,427 +708,3 @@ export async function handleJarvisApi(
   return json({ ok: false, error: "not_found" }, 404);
 }
 
-export function jarvisPage(email: string): string {
-  return `<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jarvis Web — Pura App</title><style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#160a0e;color:#f5e9ec}
-header{padding:14px 18px;background:#3d0a18;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-header h1{font-size:20px;margin:0}.note{color:#d8a7b4;font-size:13px}
-nav{display:flex;gap:6px;flex-wrap:wrap;padding:10px 18px;background:#24060f;position:sticky;top:0;z-index:5}
-nav button{background:#4a1020;color:#f5e9ec;border:1px solid #7a2438;border-radius:20px;padding:6px 12px;cursor:pointer}
-nav button.on{background:#a4133c}
-main{padding:16px 18px;max-width:1100px;margin:auto}
-section{display:none}section.on{display:block}
-.card{background:#2a0d16;border:1px solid #5c1a2c;border-radius:12px;padding:14px;margin:12px 0}
-input,textarea,select{background:#1c0810;color:#f5e9ec;border:1px solid #7a2438;border-radius:8px;padding:9px;width:100%;margin:4px 0}
-button.act{background:#a4133c;color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;margin:4px 4px 4px 0}
-button.ghost{background:transparent;color:#f5e9ec;border:1px solid #7a2438;border-radius:8px;padding:8px 12px;cursor:pointer;margin:4px}
-.msg{padding:9px 12px;border-radius:12px;margin:6px 0;max-width:85%;white-space:pre-wrap}
-.msg.user{background:#5c1a2c;margin-left:auto}.msg.jarvis{background:#33121e;border:1px solid #7a2438}
-.item{border:1px solid #5c1a2c;border-radius:10px;padding:10px;margin:8px 0;white-space:pre-wrap}
-.item b{color:#ffb3c6}.tag{font-size:11px;background:#5c1a2c;border-radius:10px;padding:2px 8px}
-pre{white-space:pre-wrap;background:#1c0810;padding:10px;border-radius:8px;max-height:320px;overflow:auto}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.stat{background:#33121e;border-radius:10px;padding:12px;text-align:center}.stat b{font-size:24px;display:block}
-#hud{position:fixed;right:18px;bottom:18px;width:56px;height:56px;border-radius:50%;background:#a4133c;color:#fff;
- display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:50;font-weight:700;box-shadow:0 4px 18px #000}
-#hud.open{width:300px;height:auto;border-radius:16px;padding:14px;display:block;cursor:default}
-body.lite nav,body.lite .litehide{display:none}
-a{color:#ff8fab}
-#sec-apikey label{display:block;margin:10px 0 2px}
-</style></head><body>
-<header><h1>Jarvis Web — Pura App</h1><span class="note">Account: <b>${email.replace(/</g, "&lt;")}</b> (owner tenant — APK wala Jarvis bhi isi account ka hai) · APK ka pura workflow web me · phone-only cheezein label ke saath</span>
-<label class="note"><input type="checkbox" id="speakToggle" checked style="width:auto"> Bolna (browser TTS)</label>
-<button class="ghost" id="stopSpeak">Awaaz roko</button>
-<button class="ghost" id="liteToggle">Lite mode</button>
-<div id="aiBanner" style="flex-basis:100%;background:#1c0810;border:1px solid #7a2438;border-radius:10px;padding:9px 12px;font-size:14px">AI: status load ho raha hai…</div></header>
-<nav id="nav"></nav>
-<main>
-<section id="sec-home"><h2>Jarvis Home</h2><div class="grid" id="stats"></div>
-<div class="card"><h3>Model / Awaaz — sach</h3><pre id="statusOut">load ho raha…</pre></div>
-<div class="card litehide"><h3>Quick links</h3>
-<a href="/admin">Admin</a> · <a href="/licence/dashboard">Licence/Billing</a> ·
-<a href="/pricing">Pricing</a> · <a href="/download">APK Download</a> · <a href="/support">Support</a></div>
-<div class="card"><h3>Phone-only (web me mock nahi)</h3><p class="note" id="phoneOnly"></p></div></section>
-
-<section id="sec-command"><h2>Command</h2>
-<div class="card"><input id="newTitle" placeholder="Naye section ka naam (auto-create nahi hota)">
-<button class="act" id="newSec">Section banao</button><div id="sections"></div>
-<h3 id="curTitle">Section chuno</h3><div id="chat"></div>
-<textarea id="text" rows="2" placeholder="Jarvis ko bolo… jaise: website banao chai dukaan ke liye / aaj ki badi news / Flow99 login karo"></textarea>
-<button class="act" id="send">Bhejo</button>
-<button class="ghost" id="micBtn">🎙 Mic se bolo (browser)</button>
-<span class="note" id="micNote">Mic manual hai, auto-start kabhi nahi. Browser TTS Swara nahi hai.</span>
-<p class="note" id="plan"></p></div>
-<div class="card" id="cmdPreviewCard" style="display:none"><h3>Website Preview</h3>
-<iframe id="cmdPreview" title="website preview" style="width:100%;height:380px;border:1px solid #7a2438;border-radius:10px;background:#fff"></iframe>
-<p class="note" id="cmdSiteLink"></p></div>
-<div class="card litehide"><h3>Backend Live View</h3><p class="note" id="liveModel">AI chain load ho raha…</p><pre id="liveOut">—</pre></div></section>
-
-<section id="sec-team"><h2>Subagent Team</h2><div class="card">
-<p class="note">Planner · Browser · Research · Builder · Keeper (memory se jawab) · Supervisor (atka kaam aage) · Checker. Background discuss Logs me, chat me sirf final.</p>
-<input id="teamTask" placeholder="Team ko kaam do…"><button class="act" id="teamBtn">Team chalao</button>
-<pre id="teamOut"></pre></div></section>
-
-<section id="sec-cafe"><h2>Jarvis Cafe (all-India pattern)</h2><div class="card">
-<select id="cafeSvc"></select><textarea id="cafeDetails" placeholder="Details (naam, state, kya chahiye) — OTP/password yahan kabhi mat likho"></textarea>
-<button class="act" id="cafeBtn">Case banao + checklist</button><pre id="cafeOut"></pre></div>
-<div data-kind="cafe_case"></div></section>
-
-<section id="sec-common"><h2>Common Services</h2><div class="card">
-<select id="commonType"></select><textarea id="commonDetails" placeholder="Details: kahan se kahan, tareekh, kitne log…"></textarea>
-<button class="act" id="commonBtn">Taiyaari karo (payment-gate tak)</button><pre id="commonOut"></pre></div>
-<div data-kind="common_case"></div></section>
-
-<section id="sec-website"><h2>Website Builder</h2><div class="card">
-<p class="note">Section chune bina bhi chalega — brief likho, preview yahi turant khulega. Publish owner confirm par hi.</p>
-<input id="siteBrief" placeholder="Kis ke liye website? jaise chai dukaan">
-<button class="act" id="siteBtn">Plan → Preview banao</button>
-<p class="note" id="siteLink">Abhi koi website nahi bani.</p>
-<iframe id="preview" title="website preview" srcdoc="&lt;body style='font-family:system-ui;padding:24px;color:#333'&gt;&lt;h2&gt;Preview yahan dikhega&lt;/h2&gt;&lt;p&gt;Upar brief likh kar button dabao — website ka preview turant yahan khulega.&lt;/p&gt;&lt;/body&gt;" style="width:100%;height:380px;border:1px solid #7a2438;border-radius:10px;background:#fff"></iframe></div></section>
-
-<section id="sec-apikey"><h2>API Key — APK jaisa BYOK setup</h2><div class="card">
-<p class="note">Account: <b id="keyAccount">${email.replace(/</g, "&lt;")}</b> (owner tenant). Jaise APK me API key daalne se Jarvis chalta hai, waise yahan bhi: apni Gemini key daalo, Jarvis usi se chalega. Key live-validate hokar encrypted save hoti hai, page par kabhi dikhti nahi, chat me key kabhi mat bhejo.</p>
-<p class="note" id="keyStatus">Key status load ho raha hai…</p>
-<label>Gemini API key (pehle chalegi: gemini-3.5-flash-lite → gemini-3.1-flash-lite)
-<input id="geminiKeyIn" type="password" autocomplete="off" placeholder="Gemini key yahan daalo (dikhegi nahi)"></label>
-<button class="act" id="geminiKeyBtn">Gemini key set / replace karo</button>
-<button class="ghost" id="geminiKeyRemove">Gemini key remove karo</button>
-<label>Groq API key (backup: openai/gpt-oss-120b)
-<input id="groqKeyIn" type="password" autocomplete="off" placeholder="Groq key yahan daalo (dikhegi nahi)"></label>
-<button class="act" id="groqKeyBtn">Groq key set / replace karo</button>
-<button class="ghost" id="groqKeyRemove">Groq key remove karo</button>
-<p class="note" id="keyNote"></p>
-<p class="note">BYOK key na ho to founder hub key backup ke roop me chalti hai aur jawab par source label saaf dikhta hai — apni key daalte hi wahi pehle chalegi.</p>
-</div></section>
-
-<section id="sec-scrape"><h2>Scraping</h2><div class="card">
-<input id="scrapeUrl" placeholder="https://example.com"><button class="act" id="scrapeBtn">Data nikalo (robots respect)</button>
-<pre id="scrapeOut"></pre></div></section>
-
-
-<section id="sec-browser"><h2>Browser (APK jaisa mechanism)</h2><div class="card">
-<div id="tabBar"></div>
-<input id="addr" placeholder="URL likho — jaise example.com ya https://en.wikipedia.org">
-<button class="act" id="goBtn">Kholo</button><button class="ghost" id="newTabBtn">+ Naya tab</button>
-<button class="ghost" id="extBtn">Naye browser tab me kholo (login/session wahi)</button>
-<p class="note" id="browserNote">Tabs/history yahan save rehte hain. Iframe site allow kare to andar khulta hai aur login aapke browser session se rehta hai; extract view me cookies nahi jate. Password/OTP/captcha human — auto-solve kabhi nahi.</p>
-<iframe id="frame" style="width:100%;height:420px;border:1px solid #7a2438;border-radius:10px;background:#fff;display:none"></iframe>
-<div id="pageView"></div></div>
-<div class="card"><h3>History</h3><div id="histList"></div></div></section>
-
-<section id="sec-research"><h2>Deep Research</h2><div class="card">
-<input id="resTopic" placeholder="Topic — jaise Bihar scholarship 2026">
-<textarea id="resUrls" rows="2" placeholder="Source URL (optional, ek line me ek)"></textarea>
-<button class="act" id="resBtn">Report banao</button><pre id="resOut"></pre></div>
-<div data-kind="research"></div></section>
-
-<section id="sec-triage"><h2>Triage</h2><div class="card">
-<p class="note">Asal notification phone par aati hai 📱 — yahan text paste karke classify karo. OTP value store/log nahi hoti.</p>
-<textarea id="triageText" placeholder="Notification/WhatsApp text paste karo"></textarea>
-<button class="act" id="triageBtn">Triage karo</button><pre id="triageOut"></pre></div>
-<div data-kind="triage"></div></section>
-
-<section id="sec-creator"><h2>Creator</h2><div class="card">
-<input id="creatorTopic" placeholder="Video/post ka topic">
-<select id="creatorPlatform"><option value="instagram">Instagram Reel</option><option value="youtube">YouTube Shorts</option></select>
-<button class="act" id="creatorBtn">Caption banao</button><pre id="creatorOut"></pre></div>
-<div data-kind="creator"></div></section>
-
-<section id="sec-skills"><h2>Skills (zero-install catalogue)</h2><div class="card">
-<input id="skillQ" placeholder="Skill dhoondho…"><button class="act" id="skillBtn">Dhoondho</button>
-<input id="skillInput" placeholder="Skill ko input do (topic/text/URL/hisaab) — phir skill par Run dabao">
-<p class="note" id="skillCount"></p><pre id="skillOut"></pre><div id="skillList"></div></div></section>
-
-<section id="sec-logs"><h2>Logs</h2><div class="card">
-<input id="logQ" placeholder="Search/filter…"><button class="act" id="logBtn">Logs dekho</button>
-<button class="ghost" id="logExp">Export .txt</button><button class="ghost" id="logPdf">Export PDF</button><pre id="logs"></pre></div></section>
-
-<section id="sec-backup"><h2>Backup / Restore</h2><div class="card">
-<button class="act" id="backupBtn">Web data export (JSON)</button>
-<textarea id="backupText" rows="6" placeholder="Export yahan aayega / import ke liye JSON paste karo"></textarea>
-<button class="ghost" id="importBtn">Import karo</button><p class="note" id="backupNote"></p></div></section>
-
-<section id="sec-update"><h2>Self-Update / First-Run</h2><div class="card">
-<button class="act" id="updateBtn">APK update check karo</button><pre id="updateOut"></pre></div>
-<div class="card"><h3>First-run onboarding</h3>
-<input id="obName" placeholder="Aapka naam"><input id="obGoal" placeholder="Pehla goal">
-<select id="obVoice"><option>Bolna ON (browser TTS)</option><option>Bolna OFF</option></select>
-<button class="act" id="obBtn">Save karo</button><p class="note" id="obNote"></p></div></section>
-
-<section id="sec-mcp"><h2>MCP / Tools / Spaces-Connectors sach</h2><div class="card"><pre id="mcpOut"></pre>
-<select id="mcpTool"></select><textarea id="mcpArgs" rows="2" placeholder='Arguments JSON — jaise {"expr":"1200*3"}'></textarea>
-<button class="act" id="mcpCall">Tool call karo (JSON-RPC)</button><pre id="mcpResult"></pre></div>
-<div data-kind="space"></div></section>
-</main>
-<div id="hud" title="HUD">J</div>
-<script>
-var $=function(id){return document.getElementById(id)};
-function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
-async function api(p,m,b){var r=await fetch(p,{method:m||'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return r.json()}
-// ---- bolna: browser TTS (Swara nahi), sirf jawab bolta hai ----
-function speak(text){if(!$('speakToggle').checked||!window.speechSynthesis)return;
- speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(String(text).slice(0,600));u.lang='hi-IN';
- var v=speechSynthesis.getVoices().filter(function(x){return x.lang&&x.lang.indexOf('hi')===0})[0];if(v)u.voice=v;
- speechSynthesis.speak(u)}
-$('stopSpeak').onclick=function(){if(window.speechSynthesis)speechSynthesis.cancel()};
-// ---- sunna: browser STT, manual button hi ----
-$('micBtn').onclick=function(){var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR){$('micNote').textContent='Is browser me SpeechRecognition nahi hai — Chrome/Edge me chalega. Phone par asal mic hai.';return}
- var rec=new SR();rec.lang='hi-IN';rec.interimResults=false;
- rec.onresult=function(e){$('text').value=e.results[0][0].transcript};
- rec.onerror=function(e){$('micNote').textContent='Mic error: '+e.error};
- rec.start();$('micNote').textContent='Sun raha hoon… bolo'};
-$('liteToggle').onclick=function(){document.body.classList.toggle('lite')};
-// ---- sections nav + generic CRUD sections ----
-var CRUD=[['goal','Goals'],['tracking','Tracking'],['feed','Feed / Daily Brief'],['idea','Ideas'],
- ['library','Library'],['memory','Memory UI'],['people','People'],['automation','Automation'],
- ['trained','Trained']];
-var NAV=[['home','Home'],['command','Command'],['team','Team'],['cafe','Cafe'],['common','Common'],
- ['website','Website'],['apikey','API Key'],['browser','Browser'],['research','Research'],['scrape','Scraping'],['triage','Triage'],['creator','Creator'],['skills','Skills'],
- ['logs','Logs'],['backup','Backup'],['update','Update/First-run'],['mcp','MCP/Spaces']];
-CRUD.forEach(function(c){NAV.splice(3,0,[c[0],c[1]])});
-var main=document.querySelector('main');
-CRUD.forEach(function(c){var s=document.createElement('section');s.id='sec-'+c[0];
- s.innerHTML='<h2>'+c[1]+'</h2><div class="card"><input id="t-'+c[0]+'" placeholder="Title">'
- +'<textarea id="b-'+c[0]+'" placeholder="Details'+(c[0]==='memory'?' — kya yaad hai aur kyun (why)':'')
- +(c[0]==='automation'?' — kaam kya hai':'')+(c[0]==='trained'?' — pattern/doc (personal details nahi)':'')+'"></textarea>'
- +(c[0]==='automation'?'<input id="m-automation" placeholder="Trigger: manual / time / webhook (place-WiFi-battery phone par)">':'')
- +'<button class="act" data-add="'+c[0]+'">Add karo</button></div><div data-kind="'+c[0]+'"></div>';
- main.appendChild(s)});
-function show(id){document.querySelectorAll('main section').forEach(function(s){s.classList.toggle('on',s.id==='sec-'+id)});
- document.querySelectorAll('#nav button').forEach(function(b){b.classList.toggle('on',b.dataset.id===id)});
- if(id==='home')loadStatus();if(id==='skills')loadSkills('');if(id==='mcp')loadMcp()}
-NAV.forEach(function(n){var b=document.createElement('button');b.textContent=n[1];b.dataset.id=n[0];
- b.onclick=function(){show(n[0])};$('nav').appendChild(b)});
-async function loadKind(kind){var d=await api('/api/jarvis/items?kind='+kind);
- document.querySelectorAll('[data-kind="'+kind+'"]').forEach(function(box){
-  box.innerHTML=(d.items||[]).map(function(it){return '<div class="item"><b>'+esc(it.title)+'</b> <span class="tag">'+esc(it.status)+'</span>'
-   +(it.meta?' <span class="tag">'+esc(it.meta)+'</span>':'')+'<div>'+esc(it.body)+'</div>'
-   +(kind==='automation'?'<button class="ghost" data-run="'+it.id+'">Run now</button>':'')
-   +'<button class="ghost" data-done="'+it.id+'" data-kind2="'+kind+'">Done</button>'
-   +'<button class="ghost" data-del="'+it.id+'" data-kind2="'+kind+'">Delete</button></div>'}).join('')||'<p class="note">Khali hai.</p>'});
- bindItemButtons()}
-function bindItemButtons(){
- document.querySelectorAll('[data-del]').forEach(function(b){b.onclick=async function(){
-  await api('/api/jarvis/items/delete','POST',{id:b.dataset.del});loadKind(b.dataset.kind2)}});
- document.querySelectorAll('[data-done]').forEach(function(b){b.onclick=async function(){
-  var d=await api('/api/jarvis/items?kind='+b.dataset.kind2);var it=(d.items||[]).filter(function(x){return x.id===b.dataset.done})[0];
-  if(it)await api('/api/jarvis/items/update','POST',{id:it.id,title:it.title,body:it.body,status:'done'});
-  loadKind(b.dataset.kind2)}});
- document.querySelectorAll('[data-run]').forEach(function(b){b.onclick=async function(){
-  var d=await api('/api/jarvis/automation/run','POST',{id:b.dataset.run});
-  alert(d.ok?'Automation run record ho gaya':'Run fail');loadKind('automation')}})}
-document.querySelectorAll('[data-add]').forEach(function(b){b.onclick=async function(){var k=b.dataset.add;
- var meta=k==='automation'?$('m-automation').value:'';
- var d=await api('/api/jarvis/items','POST',{kind:k,title:$('t-'+k).value,body:$('b-'+k).value,meta:meta});
- if(d.ok){$('t-'+k).value='';$('b-'+k).value='';loadKind(k)}else alert(d.error)}});
-// ---- home/status ----
-var aiChainLabel='';
-async function loadStatus(){var d=await api('/api/jarvis/status');var m=d.model||{};
- aiChainLabel=m.chain_label||'';
- var keyLine=function(name,set,src){return name+' key: '+(set?'SET hai ('+src+')':'SET NAHI hai')};
- $('aiBanner').innerHTML='<b>AI chain:</b> '+esc(m.chain_label||'—')+'<br><b>Pehle chalega:</b> '+esc(m.active_first||'—')
-  +'<br>'+esc(keyLine('Gemini',m.gemini_key_set,m.gemini_key_source))+' · '+esc(keyLine('Groq',m.groq_key_set,m.groq_key_source))
-  +'<br>Account: '+esc((d.account||{}).email||'')+' (owner tenant)'
-  +((m.gemini_key_set&&m.groq_key_set)?'':'<br><button class="ghost" onclick="show(&quot;apikey&quot;)">API key set karo (APK jaisa BYOK)</button> — chat me key kabhi mat bhejo.');
- $('liveModel').textContent='AI chain: '+(m.chain_label||'—')+' · pehle: '+(m.active_first||'—');
- $('statusOut').textContent=JSON.stringify({model:d.model,voice:d.voice},null,2);
- $('phoneOnly').textContent=(d.phone_only||[]).join(' · ')+' — ye sab phone par asal hai, web me inka jhootha mock nahi.';
- var c=d.counts||{};$('stats').innerHTML=Object.keys(c).map(function(k){
-  return '<div class="stat"><b>'+c[k]+'</b>'+k+'</div>'}).join('')
-  +'<div class="stat"><b>'+d.skills+'</b>skills catalogue</div>'}
-// ---- command chat (test-console engine reuse) ----
-var cur=null;
-async function loadSections(){var d=await api('/api/test/sections');
- $('sections').innerHTML=(d.sections||[]).map(function(s){
-  return '<button class="ghost" data-sec="'+s.id+'">'+esc(s.title)+'</button>'}).join('')||'<p class="note">Koi section nahi — pehle banao (auto-create nahi hota).</p>';
- document.querySelectorAll('[data-sec]').forEach(function(b){b.onclick=function(){openSec(b.dataset.sec)}})}
-async function openSec(id){cur=id;var d=await api('/api/test/sections/'+id);
- $('curTitle').textContent=d.section.title;
- $('chat').innerHTML=(d.messages||[]).map(function(m){
-  return '<div class="msg '+m.role+'">'+esc(m.text)+'</div>'}).join('');pollLive()}
-$('newSec').onclick=async function(){var d=await api('/api/test/sections','POST',{title:$('newTitle').value});
- $('newTitle').value='';await loadSections();if(d.section)openSec(d.section.id)};
-function showPreview(d,scroll){if(!d||!d.siteId)return false;
- [['preview','siteLink'],['cmdPreview','cmdSiteLink']].forEach(function(pair){
-  var f=$(pair[0]);if(d.siteHtml){f.removeAttribute('src');f.srcdoc=d.siteHtml}
-  else{f.removeAttribute('srcdoc');f.src='/api/test/site/'+d.siteId}
-  $(pair[1]).innerHTML='Preview taiyaar: <a href="/api/test/site/'+d.siteId+'" target="_blank" rel="noopener">naye tab me kholo (owner-only)</a> · Builder (deterministic) — LLM nahi'});
- $('cmdPreviewCard').style.display='block';
- if(scroll)$('cmdPreviewCard').scrollIntoView({behavior:'smooth',block:'start'});
- return true}
-$('send').onclick=async function(){if(!cur){alert('Pehle section chuno ya banao');return}
- var text=$('text').value;$('text').value='';
- $('chat').innerHTML+='<div class="msg user">'+esc(text)+'</div>';
- var d=await api('/api/test/chat','POST',{section_id:cur,text:text});
- var reply=d.reply||d.error||'';
- var modelTag='Workflow engine (deterministic) — LLM nahi';
- if(d.intent==='unknown'){var a=await api('/api/jarvis/ask','POST',{text:text});
-  if(a.ok){reply=a.reply;modelTag='AI: '+a.model+' · key: '+a.key_source}
-  else{reply=reply+' '+(a.reason||'');
-   modelTag='AI jawab nahi bana — koshish: '+(a.tried||[]).map(function(t){return t.model+': '+t.status}).join('; ')}}
- $('chat').innerHTML+='<div class="msg jarvis">'+esc(reply)
-  +'<div class="note" style="margin-top:6px;border-top:1px solid #7a2438;padding-top:4px">'+esc(modelTag)+'</div></div>';
- $('plan').textContent='Intent: '+d.intent+' · Plan: '+(d.plan||[]).join(' > ')+' · '+modelTag;
- speak(reply);pollLive();showPreview(d,true)};
-async function pollLive(){if(!cur)return;var d=await api('/api/test/live?section_id='+cur);
- if(d.ok)$('liveOut').textContent=JSON.stringify({ai_chain:aiChainLabel,current:d.current,agents:d.agents,pending:d.pending},null,2)}
-setInterval(function(){if($('sec-command').classList.contains('on'))pollLive()},2000);
-$('teamBtn').onclick=async function(){if(!cur){alert('Pehle Command me section chuno');show('command');return}
- var d=await api('/api/test/team','POST',{section_id:cur,task:$('teamTask').value});
- $('teamOut').textContent=(d.summary||d.error)+'\\n\\n'+JSON.stringify(d.results,null,2);speak(d.summary||'')};
-$('siteBtn').onclick=async function(){var brief=$('siteBrief').value.trim();
- if(!brief){$('siteLink').textContent='Pehle likho kis ke liye website hai — jaise: chai dukaan';return}
- $('siteLink').textContent='Preview ban raha hai…';
- var d=await api('/api/jarvis/website','POST',{brief:brief,section_id:cur||undefined});
- if(d.ok&&showPreview(d,false)){$('preview').scrollIntoView({behavior:'smooth',block:'start'});speak(d.reply||'')}
- else{$('siteLink').textContent='Preview nahi bana: '+(d.error||'unknown error')}};
-$('scrapeBtn').onclick=async function(){var d=await api('/api/test/scrape','POST',{url:$('scrapeUrl').value,section_id:cur||'console'});
- $('scrapeOut').textContent=JSON.stringify(d.scrape,null,2)};
-// ---- API Key BYOK setup (APK jaisa: secure entry, encrypted, remove) ----
-async function loadKeyStatus(){try{var d=await api('/api/admin/keys');
- $('keyAccount').textContent=d.account_email||$('keyAccount').textContent;
- $('keyStatus').textContent='Gemini BYOK key: '+(d.has_gemini_key?'SET hai (encrypted, dikhti nahi)':'set nahi hai')
-  +' · Groq BYOK key: '+(d.has_groq_key?'SET hai (encrypted, dikhti nahi)':'set nahi hai')
-  +' · Founder backup: Gemini '+(d.founder_gemini_key_set?'set':'nahi')+', Groq '+(d.founder_groq_key_set?'set':'nahi');
- }catch(e){$('keyStatus').textContent='Key status load nahi hua — owner session se login karke kholo.'}}
-async function setKey(kind,inputId){var v=$(inputId).value.trim();
- if(!v){$('keyNote').textContent='Pehle key daalo — khali set nahi hoga.';return}
- $('keyNote').textContent='Key live-validate ho rahi hai…';
- var body={};body[kind+'_key']=v;
- var d=await api('/api/admin/keys/'+kind,'POST',body);
- $(inputId).value='';
- if(d.ok){$('keyNote').textContent=(kind==='gemini'?'Gemini':'Groq')+' key set ho gayi — encrypted save hai, ab Jarvis isi key se chalega. Jawab par model + key source dikhega.';loadKeyStatus();loadStatus()}
- else{$('keyNote').textContent='Key set nahi hui: '+(d.error==='invalid_key'?'key galat hai (live-validate fail) — sahi key daalo':(d.error||'unknown error'))}}
-async function removeKey(kind){var d=await api('/api/admin/keys/'+kind+'/remove','POST',{});
- if(d.ok){$('keyNote').textContent=(kind==='gemini'?'Gemini':'Groq')+' BYOK key remove ho gayi.';loadKeyStatus();loadStatus()}
- else{$('keyNote').textContent='Remove nahi hua: '+(d.error||'unknown error')}}
-$('geminiKeyBtn').onclick=function(){setKey('gemini','geminiKeyIn')};
-$('groqKeyBtn').onclick=function(){setKey('groq','groqKeyIn')};
-$('geminiKeyRemove').onclick=function(){removeKey('gemini')};
-$('groqKeyRemove').onclick=function(){removeKey('groq')};
-// ---- cafe/common/triage/creator ----
-async function loadCatalogues(){var c=await api('/api/jarvis/cafe');
- $('cafeSvc').innerHTML=(c.services||[]).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+'</option>'}).join('');
- var t=await api('/api/jarvis/common');
- $('commonType').innerHTML=(t.types||[]).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+'</option>'}).join('')}
-$('cafeBtn').onclick=async function(){var d=await api('/api/jarvis/cafe/case','POST',
- {service:$('cafeSvc').value,details:$('cafeDetails').value});
- $('cafeOut').textContent=d.ok?(d.checklist||[]).join('\\n'):d.error;loadKind('cafe_case')};
-$('commonBtn').onclick=async function(){var d=await api('/api/jarvis/common/case','POST',
- {type:$('commonType').value,details:$('commonDetails').value});
- $('commonOut').textContent=d.ok?(d.steps||[]).join('\\n'):d.error;loadKind('common_case')};
-$('triageBtn').onclick=async function(){var d=await api('/api/jarvis/triage','POST',{text:$('triageText').value});
- $('triageOut').textContent=d.ok?JSON.stringify(d.triage,null,2):d.error;loadKind('triage')};
-$('creatorBtn').onclick=async function(){var d=await api('/api/jarvis/creator','POST',
- {topic:$('creatorTopic').value,platform:$('creatorPlatform').value});
- $('creatorOut').textContent=d.ok?(d.caption+'\\n'+d.hashtags.join(' ')+'\\n'+d.note):d.error;loadKind('creator')};
-// ---- skills/logs/backup/update/mcp ----
-async function loadSkills(q){var d=await api('/api/jarvis/skills?q='+encodeURIComponent(q));
- $('skillCount').textContent='Catalogue: '+d.total+' skills · dikh rahe: '+d.count+' (zero-install, Free/Pro tier APK plan se)';
- $('skillList').innerHTML=(d.skills||[]).slice(0,100).map(function(s){
-  return '<div class="item"><b>'+esc(s.name)+'</b> <span class="tag">'+esc(s.tier)+'</span> <span class="tag">'+esc(s.category)+'</span><div>'+esc(s.description)+'</div><button class="ghost" data-skillrun="'+esc(s.id)+'">Run karo</button></div>'}).join('')}
-$('skillBtn').onclick=function(){loadSkills($('skillQ').value)};
-$('logBtn').onclick=async function(){var d=await api('/api/test/logs?from=0&to='+Date.now()+(cur?'&section_id='+cur:''));
- var q=$('logQ').value.toLowerCase();
- $('logs').textContent=(d.logs||[]).map(function(l){
-  return new Date(l.created_at).toLocaleTimeString()+' ['+l.actor+'] '+l.event+': '+l.detail})
-  .filter(function(x){return !q||x.toLowerCase().indexOf(q)>=0}).join('\\n')||'(khali)'};
-$('logExp').onclick=function(){window.location='/api/test/logs?format=text&from=0&to='+Date.now()};
-$('backupBtn').onclick=async function(){var d=await api('/api/jarvis/backup');
- $('backupText').value=JSON.stringify(d,null,2);$('backupNote').textContent=d.count+' items export hue.'};
-$('importBtn').onclick=async function(){try{var d=JSON.parse($('backupText').value);
- var r=await api('/api/jarvis/backup/import','POST',{items:d.items||[]});
- $('backupNote').textContent=r.imported+' items import hue.'}catch(e){$('backupNote').textContent='JSON sahi nahi hai.'}};
-$('updateBtn').onclick=async function(){var d=await api('/api/app/update?version_code=165');
- $('updateOut').textContent=JSON.stringify(d,null,2)};
-$('obBtn').onclick=function(){localStorage.setItem('jarvis-ob',JSON.stringify(
- {name:$('obName').value,goal:$('obGoal').value,voice:$('obVoice').value}));
- $('obNote').textContent='Save ho gaya. Licence/permissions phone APK par hote hain.'};
-function loadMcp(){$('mcpOut').textContent=
- 'Hub tools (asal): chat sections, team, scraping, website builder, news, cafe/common intake, skills catalogue, logs, backup.\\n'
- +'MCP server phone/APK side hai — web me uska mock nahi, yahan hub tools asal chalte hain.\\n'
- +'Connectors: Gmail/Drive asal OAuth phone se juda hai; web par status sach dikhta hai, data ka jhootha dawa nahi.\\n'
- +'Spaces neeche banao — har space apna kaam/context rakhta hai.';loadKind('space')}
-// ---- HUD web panel (overlay phone-only) ----
-var hud=$('hud');
-hud.onclick=function(){if(hud.classList.contains('open'))return;hud.classList.add('open');
- hud.innerHTML='<b>Jarvis HUD (web panel)</b><p class="note">Asal overlay dusre apps ke upar phone par hai 📱. '
- +'Yahan: circle tap → square panel, transparency slider. Permission Allow / Allow all time / Deny APK HUD me asal hai — web me uske nakli button nahi (parity rule 2026-12-12).</p>'
- +'<input type="range" min="40" max="100" value="100" id="hudOp">'
- +'<button class="act" id="hudClose">Band karo</button>';
- $('hudOp').oninput=function(){hud.style.opacity=$('hudOp').value/100};
- $('hudClose').onclick=function(e){e.stopPropagation();hud.classList.remove('open');hud.textContent='J';hud.style.opacity=1}};
-// ---- Browser mechanism: tabs/history/click/type/login-context ----
-var curTab=null,curUrl='';
-async function loadTabs(){var d=await api('/api/jarvis/browser/tabs');
- $('tabBar').innerHTML=(d.tabs||[]).map(function(t){
-  return '<button class="ghost" data-tab="'+t.id+'" data-url="'+esc(t.meta)+'">'+esc(String(t.title).slice(0,28))+'</button>'
-   +'<button class="ghost" data-closetab="'+t.id+'">×</button>'}).join('')||'<span class="note">Koi tab nahi — URL kholo.</span>';
- $('histList').innerHTML=(d.history||[]).slice(0,20).map(function(h){
-  return '<div class="item"><b>'+esc(h.title)+'</b> <span class="tag">'+esc(h.status)+'</span><div>'
-   +'<a href="#" data-hist="'+esc(h.body)+'">'+esc(h.body)+'</a></div></div>'}).join('')||'<p class="note">History khali.</p>';
- document.querySelectorAll('[data-tab]').forEach(function(b){b.onclick=function(){curTab=b.dataset.tab;$('addr').value=b.dataset.url;openUrl(b.dataset.url)}});
- document.querySelectorAll('[data-closetab]').forEach(function(b){b.onclick=async function(){
-  await api('/api/jarvis/items/delete','POST',{id:b.dataset.closetab});if(curTab===b.dataset.closetab)curTab=null;loadTabs()}});
- document.querySelectorAll('[data-hist]').forEach(function(a){a.onclick=function(e){e.preventDefault();$('addr').value=a.dataset.hist;openUrl(a.dataset.hist)}})}
-function renderPage(d){var pg=d.page||{};curUrl=pg.url||curUrl;
- if(pg.frameable){$('frame').style.display='block';$('frame').src=pg.url}else{$('frame').style.display='none';$('frame').src='about:blank'}
- var links=(pg.links||[]).map(function(l){
-  return '<div><a href="#" data-link="'+esc(l.href)+'">'+esc(l.text)+'</a> <span class="note">'+esc(l.href)+'</span></div>'}).join('');
- var forms=(pg.forms||[]).map(function(f,fi){
-  return '<div class="item"><b>Form ('+esc(f.method.toUpperCase())+')</b> '+esc(f.action)
-   +f.fields.map(function(x){return '<label class="note">'+esc(x.label)
-     +(x.blocked?' — 🔒 '+esc(x.blockReason):'')
-     +'<input data-form="'+fi+'" data-field="'+esc(x.name)+'" '+(x.blocked?'disabled placeholder="human gate"':'')+'></label>'}).join('')
-   +'<button class="act" data-submitform="'+fi+'">Submit karo</button>'
-   +(f.method==='post'?'<label class="note"><input type="checkbox" data-confirm="'+fi+'" style="width:auto"> POST confirm (site par asal badlav ho sakta hai)</label>':'')
-   +'</div>'}).join('');
- $('pageView').innerHTML='<h3>'+esc(pg.title||pg.url)+'</h3>'
-  +(pg.gate?'<p class="note">⚠ '+esc(pg.gate)+'</p>':'')
-  +(pg.error?'<p class="note">'+esc(pg.error)+'</p>':'')
-  +'<p class="note">'+esc(pg.frameNote||'')+' Cookies (naam hi, value kabhi nahi): '+esc((pg.cookieNames||[]).join(', ')||'koi nahi')
-  +' · Context: '+esc(d.context||'')+'</p>'
-  +'<pre>'+esc(pg.text||'')+'</pre><h4>Links (click = isi tab me khulega)</h4>'+(links||'<p class="note">Link nahi mile.</p>')+forms;
- document.querySelectorAll('[data-link]').forEach(function(a){a.onclick=function(e){e.preventDefault();$('addr').value=a.dataset.link;openUrl(a.dataset.link)}});
- document.querySelectorAll('[data-submitform]').forEach(function(b){b.onclick=async function(){
-  var fi=b.dataset.submitform,f=(pg.forms||[])[fi];var fields={};
-  document.querySelectorAll('[data-form="'+fi+'"]').forEach(function(inp){if(!inp.disabled)fields[inp.dataset.field]=inp.value});
-  var conf=document.querySelector('[data-confirm="'+fi+'"]');
-  var r=await api('/api/jarvis/browser/form','POST',{action:f.action,method:f.method,fields:fields,confirm:conf?conf.checked:false});
-  if(r.page)renderPage(r);else $('browserNote').textContent=r.error||'form fail';loadTabs()}})}
-async function openUrl(u){$('browserNote').textContent='Khul raha hai…';
- var d=await api('/api/jarvis/browser/open','POST',{url:u,tab_id:curTab||undefined});
- if(d.tab_id)curTab=d.tab_id;
- $('browserNote').textContent=d.session_note||d.error||'';
- renderPage(d);loadTabs()}
-$('goBtn').onclick=function(){openUrl($('addr').value)};
-$('newTabBtn').onclick=function(){curTab=null;$('addr').value='';$('pageView').innerHTML='';$('frame').style.display='none';$('addr').focus()};
-$('extBtn').onclick=function(){var u=$('addr').value||curUrl;if(u)window.open(/^https?:/.test(u)?u:'https://'+u,'_blank')};
-// ---- Research ----
-$('resBtn').onclick=async function(){$('resOut').textContent='Sources padh raha hoon…';
- var urls=$('resUrls').value.split('\\n').map(function(x){return x.trim()}).filter(Boolean);
- var d=await api('/api/jarvis/research','POST',{topic:$('resTopic').value,urls:urls});
- $('resOut').textContent=d.ok?d.report:d.error;loadKind('research');speak('Research report taiyaar hai')};
-// ---- Skills run ----
-document.addEventListener('click',async function(e){var b=e.target.closest?e.target.closest('[data-skillrun]'):null;if(!b)return;
- $('skillOut').textContent='Skill chal raha hai…';
- var d=await api('/api/jarvis/skills/run','POST',{skill_id:b.dataset.skillrun,input:$('skillInput').value});
- $('skillOut').textContent=d.ok?('Executor: '+d.executor+'\\n'+d.output):('Nahi chala: '+(d.reason||d.error))});
-// ---- Logs PDF + MCP call ----
-$('logPdf').onclick=function(){window.location='/api/jarvis/logs.pdf'+(cur?'?section_id='+cur:'')};
-async function loadMcpTools(){var d=await api('/api/jarvis/mcp','POST',{jsonrpc:'2.0',id:1,method:'tools/list'});
- var tools=(d.result&&d.result.tools)||[];
- $('mcpTool').innerHTML=tools.map(function(t){return '<option value="'+t.name+'">'+t.name+' — '+esc(t.description)+'</option>'}).join('')}
-$('mcpCall').onclick=async function(){var args={};try{args=JSON.parse($('mcpArgs').value||'{}')}catch(e){$('mcpResult').textContent='Arguments JSON sahi nahi hai.';return}
- var d=await api('/api/jarvis/mcp','POST',{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:$('mcpTool').value,arguments:args}});
- $('mcpResult').textContent=JSON.stringify(d,null,2)};
-loadSections();loadCatalogues();loadStatus();loadKeyStatus();
-loadTabs();loadMcpTools();loadKind('research');
-CRUD.forEach(function(c){loadKind(c[0])});
-['cafe_case','common_case','triage','creator','space'].forEach(loadKind);
-show('home');
-</script></body></html>`;
-}
