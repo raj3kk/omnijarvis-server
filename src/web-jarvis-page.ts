@@ -51,7 +51,8 @@ export function jarvisPage(email: string): string {
 #dhead .avatar{font-size:44px}#dhead b{font-size:20px;display:block}
 #dlist{flex:1;overflow-y:auto;padding:6px}
 .dgroup{font-size:11px;font-weight:700;color:#a4133c;padding:14px 14px 4px;text-transform:uppercase}
-.ditem{display:block;width:100%;text-align:left;background:none;border:0;padding:11px 14px;border-radius:24px;cursor:pointer;font-size:15px}
+.ditem{display:block;width:100%;text-align:left;background:none;border:0;padding:11px 14px;border-radius:24px;cursor:pointer;font-size:15px;min-height:48px}
+#errBanner{position:fixed;top:60px;left:8px;right:8px;z-index:60;display:none;background:#a4133c;color:#fff;padding:10px 14px;border-radius:10px;font-size:14px}
 .ditem.on{background:#f6c9d4;font-weight:700}
 #dfoot{padding:14px;color:#8a6a55;font-size:12px;border-top:1px solid #e8c9a8}
 #scrim{position:fixed;inset:0;background:#0008;z-index:30;display:none}#scrim.on{display:block}
@@ -78,15 +79,16 @@ a{color:#a4133c}body.lite .litehide{display:none}
 <span id="topTitle">Command</span><span style="flex:1"></span>
 <label style="font-size:13px"><input type="checkbox" id="speakToggle" checked style="width:auto"> Bolna</label>
 <button class="ghost" id="stopSpeak">Awaaz roko</button></header>
-<div id="scrim"></div>
+<div id="scrim"></div><div id="errBanner" role="alert"></div>
+<noscript><p style="padding:16px">Jarvis web ke liye JavaScript chahiye — browser settings me JavaScript ON karo, phir page refresh karo.</p></noscript>
 <nav id="drawer" aria-label="Jarvis sections">
 <div id="dhead" title="Licence kholo"><span class="avatar">👤</span><b>Jarvis</b>
 <span class="note">${email.replace(/</g, "&lt;")}</span><br>
 <span class="note" id="licenceState">Licence — kholne ke liye tap karo</span></div>
 <div id="dlist">${drawer}</div>
-<div id="dfoot">Jarvis Web (APK 2.0.0 structure) · Hub v80</div></nav>
+<div id="dfoot">Jarvis Web (APK 2.0.0 structure) · Hub v81</div></nav>
 <main>
-<section id="tab-0"><div class="card">
+<section id="tab-0" class="on"><div class="card">
 <input id="newTitle" placeholder="Naye chat section ka naam (auto-create nahi hota)">
 <button class="act" id="newSec">Section banao</button><div id="sections"></div>
 <h3 id="curTitle">Section chuno</h3><div id="chat"></div>
@@ -255,19 +257,36 @@ ${crud("vault_note", "Vault note (secret nahi)")}</section>
 </main>
 <div id="hud" title="HUD">J</div>
 <script>
-var $=function(id){return document.getElementById(id)};
-function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
-async function api(p,m,b){var r=await fetch(p,{method:m||'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return r.json()}
+/* Navigation FIRST, alag chhota script (user report 2026-12-12
+   19:44 IST: koi section nahi khulta). Bade script me kahin bhi
+   gadbad ho, drawer/section navigation phir bhi chale. Section
+   badalte hi scroll top — warna viewport khali jagah par reh
+   jata hai aur lagta hai section khula hi nahi. */
 var LABELS=${JSON.stringify(APK_SECTIONS)};
 function showTab(i){document.querySelectorAll('main section').forEach(function(s){s.classList.toggle('on',s.id==='tab-'+i)});
  document.querySelectorAll('.ditem').forEach(function(b){b.classList.toggle('on',Number(b.dataset.tab)===i)});
- $('topTitle').textContent=LABELS[i]||'Jarvis';closeDrawer();
- if(i===17||i===2)loadStatus();if(i===10)loadSkills('');if(i===25)loadMcp()}
-function openDrawer(){$('drawer').classList.add('open');$('scrim').classList.add('on')}
-function closeDrawer(){$('drawer').classList.remove('open');$('scrim').classList.remove('on')}
-$('burger').onclick=openDrawer;$('scrim').onclick=closeDrawer;
-$('dhead').onclick=function(){showTab(6)};
-document.querySelectorAll('.ditem').forEach(function(b){b.onclick=function(){showTab(Number(b.dataset.tab))}});
+ document.getElementById('topTitle').textContent=LABELS[i]||'Jarvis';closeDrawer();
+ window.scrollTo(0,0);
+ try{history.replaceState(null,'','#tab-'+i)}catch(e){}
+ try{if((i===17||i===2)&&typeof loadStatus==='function')loadStatus();
+  if(i===10&&typeof loadSkills==='function')loadSkills('');
+  if(i===25&&typeof loadMcp==='function')loadMcp()}catch(e){}}
+function openDrawer(){document.getElementById('drawer').classList.add('open');document.getElementById('scrim').classList.add('on')}
+function closeDrawer(){document.getElementById('drawer').classList.remove('open');document.getElementById('scrim').classList.remove('on')}
+window.addEventListener('error',function(e){var b=document.getElementById('errBanner');
+ if(b){b.style.display='block';b.textContent='Kuch gadbad hui: '+(e.message||'script error')+' — page refresh karke dekho.'}});
+document.getElementById('burger').onclick=openDrawer;
+document.getElementById('scrim').onclick=closeDrawer;
+document.getElementById('dhead').onclick=function(){showTab(6)};
+document.getElementById('dlist').addEventListener('click',function(e){
+ var b=e.target&&e.target.closest?e.target.closest('.ditem'):null;
+ if(b)showTab(Number(b.dataset.tab))});
+(function(){var m=String(location.hash||'').match(/tab-(\\d+)/);if(m)showTab(Number(m[1]))})();
+</script>
+<script>
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+async function api(p,m,b){var r=await fetch(p,{method:m||'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return r.json()}
 function speak(t){if(!$('speakToggle').checked||!window.speechSynthesis)return;
  speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(String(t).slice(0,600));u.lang='hi-IN';
  var v=speechSynthesis.getVoices().filter(function(x){return x.lang&&x.lang.indexOf('hi')===0})[0];if(v)u.voice=v;speechSynthesis.speak(u)}
@@ -482,6 +501,6 @@ hud.onclick=function(){if(hud.classList.contains('open'))return;hud.classList.ad
  $('hudClose').onclick=function(e){e.stopPropagation();hud.classList.remove('open');hud.textContent='J';hud.style.opacity=1}};
 loadSections();loadCatalogues();loadStatus();loadKeyStatus();loadTabs();
 ['goal','tracking','feed','idea','library','memory','people','automation','trained','space','project','file','work_task','vault_note','cafe_case','common_case','triage','creator','research','whiteboard','automation_run'].forEach(loadKind);
-showTab(0);
+if(!location.hash)showTab(0);
 </script></body></html>`;
 }
