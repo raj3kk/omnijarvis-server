@@ -179,7 +179,7 @@ describe("HUB-5: catalog uninstall (S5)", () => {
       source: "admin",
     });
     const bulk = await installAllCatalogSkills(db, { tenantId: "t-free", planTier: "free", nowMs: FIXED_NOW });
-    expect(bulk.count).toBe(35);
+    expect(bulk.count).toBe(36);
     expect(bulk.skipped_ids).toEqual(["cat-extra-free"]);
     const capped = await installCatalogSkill(db, {
       tenantId: "t-free",
@@ -196,7 +196,7 @@ describe("HUB-5: catalog uninstall (S5)", () => {
     });
     const undone = await uninstallCatalogSkill(db, { tenantId: "t-free", skillId: "cat-email-management" });
     expect(undone).toEqual({ ok: true, removed: true, deduped: false });
-    expect(await countInstalledCatalogSkills(db, "t-free")).toBe(34);
+    expect(await countInstalledCatalogSkills(db, "t-free")).toBe(35);
     const retry = await installCatalogSkill(db, {
       tenantId: "t-free",
       planTier: "free",
@@ -204,7 +204,7 @@ describe("HUB-5: catalog uninstall (S5)", () => {
       nowMs: FIXED_NOW,
     });
     expect(retry.ok).toBe(true);
-    expect(await countInstalledCatalogSkills(db, "t-free")).toBe(35);
+    expect(await countInstalledCatalogSkills(db, "t-free")).toBe(36);
   });
 
   it("uninstall is idempotent when not installed; unknown skill -> skill_not_found", async () => {

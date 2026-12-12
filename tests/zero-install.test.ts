@@ -99,7 +99,7 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
     const list = await callHub(db, "GET", `/api/skills/catalog?tenant_id=${tenantId}`, {}, listHeaders);
     expect(list.status).toBe(200);
     expect(list.body.plan_tier).toBe("free");
-    expect(list.body.count).toBe(35);
+    expect(list.body.count).toBe(36);
 
     // Device-signed install-all: all 34 in one request.
     const bulkHeaders = await signedHeaders(key, "dev-new", `catalog-install-all:${tenantId}`);
@@ -111,7 +111,7 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
       bulkHeaders,
     );
     expect(bulk.status).toBe(200);
-    expect(bulk.body.count).toBe(35);
+    expect(bulk.body.count).toBe(36);
     expect(bulk.body.newly_installed_ids).toHaveLength(35);
     expect(bulk.body.skipped_ids).toEqual([]);
 
@@ -124,7 +124,7 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
       await signedHeaders(key, "dev-new", `catalog-install-all:${tenantId}`),
     );
     expect(again.status).toBe(200);
-    expect(again.body.count).toBe(35);
+    expect(again.body.count).toBe(36);
     expect(again.body.newly_installed_ids).toEqual([]);
     expect(again.body.installed_ids).toEqual(bulk.body.installed_ids);
 
@@ -139,7 +139,7 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
     );
     expect(pro.status).toBe(200);
     expect(pro.body.plan_tier).toBe("pro");
-    expect(pro.body.count).toBe(72);
+    expect(pro.body.count).toBe(73);
     expect(pro.body.newly_installed_ids).toHaveLength(37);
   });
 

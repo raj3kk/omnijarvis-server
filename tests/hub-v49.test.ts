@@ -554,7 +554,7 @@ describe("migration 0038 (hub_frames) + VERSION 49", () => {
     const db = new FakeD1();
     const health = await callHub(db, "GET", "/health");
     expect(health.status).toBe(200);
-    expect(health.body.version).toBe("65");
+    expect(health.body.version).toBe("66");
     const dl = await callHub(db, "GET", "/download");
     expect(dl.status).toBe(200);
     expect(dl.text).toContain("Hub v65");

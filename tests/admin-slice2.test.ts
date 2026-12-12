@@ -155,7 +155,7 @@ describe("Slice 2 session gating — 404 not_found without auth, 404 for non-adm
       headers: { "x-admin-token": "test-admin" },
     });
     expect(res.status).toBe(200);
-    expect(res.body.count).toBe(72);
+    expect(res.body.count).toBe(73);
   });
 });
 
@@ -173,7 +173,7 @@ describe("Slice 2 admin list — all rows, disabled included, installs counted",
     const cookie = await ownerCookie(db);
     const res = await callHub(db, "GET", "/api/admin/skills/list", null, { cookie });
     expect(res.status).toBe(200);
-    expect(res.body.count).toBe(72);
+    expect(res.body.count).toBe(73);
     const skills = res.body.skills as Array<Record<string, unknown>>;
     expect(skills[0].id).toBe("cat-email-management");
     expect(skills.every((s) => s.enabled === true)).toBe(true);
@@ -198,7 +198,7 @@ describe("Slice 2 admin list — all rows, disabled included, installs counted",
     );
     expect(off.status).toBe(200);
     const res = await callHub(db, "GET", "/api/admin/skills/list", null, { cookie });
-    expect(res.body.count).toBe(72);
+    expect(res.body.count).toBe(73);
     const skills = res.body.skills as Array<Record<string, unknown>>;
     expect(skills.find((s) => s.id === "cat-scheduling")?.enabled).toBe(false);
   });
@@ -503,7 +503,7 @@ describe("Slice 2 disable/enable — phone catalog + install follow the flag", (
       }),
       fakeEnv(db),
     );
-    expect(((await list2.json()) as Record<string, unknown>).count).toBe(72);
+    expect(((await list2.json()) as Record<string, unknown>).count).toBe(73);
     expect(await auditRows(db)).toHaveLength(2);
   });
 

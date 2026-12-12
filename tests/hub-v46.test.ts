@@ -71,7 +71,7 @@ describe("Hub v46 (1.36.17 current: migration 0035)", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.version).toBe("65");
+    expect(body.version).toBe("66");
   });
 
   it("seeded 1.36.17 current row -> /download shows 1.36.17 + Hub v46", async () => {
