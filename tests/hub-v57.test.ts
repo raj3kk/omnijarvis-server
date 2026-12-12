@@ -46,7 +46,7 @@ describe("hub v57 app self-update (vc142)", () => {
     await seedReleases(db as never);
     const r = await update(db, 70);
     expect(r.status).toBe(200);
-    expect(r.body.hub_version).toBe("73");
+    expect(r.body.hub_version).toBe("74");
     expect(r.body.update_available).toBe(true);
     expect(r.body.force_update).toBe(false);
     expect(r.body.latest.version_code).toBe(74);

@@ -52,6 +52,80 @@ export async function ensureTestTables(db: D1Like): Promise<void> {
   await db.prepare(
     "CREATE TABLE IF NOT EXISTS test_sites (id TEXT PRIMARY KEY, section_id TEXT, title TEXT, html TEXT, created_at INTEGER)",
   ).bind().run();
+  // Hub v74 Backend Live View: current run + per-agent status, taaki
+  // test ke time backend me kya chal raha hai pura dikhe (polling).
+  await db.prepare(
+    "CREATE TABLE IF NOT EXISTS test_runs (id TEXT PRIMARY KEY, section_id TEXT, task TEXT, intent TEXT, state TEXT, detail TEXT, started_at INTEGER, updated_at INTEGER)",
+  ).bind().run();
+  await db.prepare(
+    "CREATE TABLE IF NOT EXISTS test_agent_status (id TEXT PRIMARY KEY, section_id TEXT, agent TEXT, status TEXT, detail TEXT, updated_at INTEGER)",
+  ).bind().run();
+}
+
+export const LIVE_AGENTS = ["Planner", "Browser", "Research", "Builder", "Keeper", "Supervisor", "Checker"] as const;
+export type AgentStatus = "idle" | "working" | "retrying" | "done" | "failed" | "parked";
+
+export async function setAgentStatus(
+  db: D1Like, sectionId: string, agent: string, status: AgentStatus, detail: string, deps: TestDeps = {},
+): Promise<void> {
+  await db.prepare(
+    "INSERT INTO test_agent_status (id, section_id, agent, status, detail, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, detail = excluded.detail, updated_at = excluded.updated_at",
+  ).bind(`${sectionId}|${agent}`, sectionId, agent, status, redactSecrets(detail).slice(0, 500), now(deps)).run();
+}
+
+async function resetAgents(db: D1Like, sectionId: string, deps: TestDeps): Promise<void> {
+  for (const a of LIVE_AGENTS) await setAgentStatus(db, sectionId, a, "idle", "intezaar", deps);
+}
+
+export async function startRun(
+  db: D1Like, sectionId: string, task: string, intent: string, deps: TestDeps = {},
+): Promise<string> {
+  const id = uid("run");
+  const t = now(deps);
+  await resetAgents(db, sectionId, deps);
+  await db.prepare(
+    "INSERT INTO test_runs (id, section_id, task, intent, state, detail, started_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  ).bind(id, sectionId, redactSecrets(task).slice(0, 300), intent, "running", "shuru hua", t, t).run();
+  await logEvent(db, sectionId, "Jarvis", "run_started", `${intent}: ${task.slice(0, 160)}`, deps);
+  return id;
+}
+
+export async function finishRun(
+  db: D1Like, runId: string, state: "done" | "parked" | "failed", detail: string, deps: TestDeps = {},
+): Promise<void> {
+  await db.prepare("UPDATE test_runs SET state = ?, detail = ?, updated_at = ? WHERE id = ?")
+    .bind(state, redactSecrets(detail).slice(0, 500), now(deps), runId).run();
+}
+
+/** Backend Live View snapshot — current task+state, 7 agent status,
+ *  since-cursor ke baad ke logs, run history, pending/memory. */
+export async function getLiveView(db: D1Like, sectionId: string, since = 0) {
+  await ensureTestTables(db);
+  const runs = sectionId
+    ? await db.prepare("SELECT id, section_id, task, intent, state, detail, started_at, updated_at FROM test_runs WHERE section_id = ? ORDER BY started_at DESC LIMIT 10").bind(sectionId).all()
+    : await db.prepare("SELECT id, section_id, task, intent, state, detail, started_at, updated_at FROM test_runs ORDER BY started_at DESC LIMIT 10").bind().all();
+  const history = (runs.results ?? []) as Array<Record<string, unknown>>;
+  const current = history[0] ?? null;
+  const sid = sectionId || String(current?.section_id ?? "");
+  const agentRows = sid
+    ? ((await db.prepare("SELECT agent, status, detail, updated_at FROM test_agent_status WHERE section_id = ?").bind(sid).all()).results ?? []) as Array<Record<string, unknown>>
+    : [];
+  const agents = LIVE_AGENTS.map((a) => {
+    const r = agentRows.find((x) => x.agent === a);
+    return { agent: a, status: r ? String(r.status) : "idle", detail: r ? String(r.detail) : "intezaar", updated_at: r ? Number(r.updated_at) : 0 };
+  });
+  const logRows = sid
+    ? ((await db.prepare("SELECT actor, event, detail, created_at FROM test_logs WHERE section_id = ? AND created_at > ? ORDER BY created_at ASC LIMIT 200").bind(sid, since).all()).results ?? []) as Array<Record<string, unknown>>
+    : [];
+  let memory: SectionMemory = { facts: [] };
+  let pending: PendingTask | null = null;
+  if (sid) {
+    const sec = await db.prepare("SELECT memory, pending FROM test_sections WHERE id = ?").bind(sid)
+      .first<{ memory: string; pending: string }>();
+    if (sec) { memory = parseMemory(sec.memory); pending = parsePending(sec.pending); }
+  }
+  const cursor = logRows.length ? Number(logRows[logRows.length - 1].created_at) : since;
+  return { ok: true, section_id: sid, current, history, agents, logs: logRows, cursor, memory, pending };
 }
 
 export async function logEvent(db: D1Like, sectionId: string, actor: string, event: string, detail: string, deps: TestDeps = {}): Promise<void> {
@@ -185,24 +259,35 @@ export async function runTeam(
 ): Promise<{ results: WorkerResult[]; summary: string }> {
   const timeoutMs = deps.workerTimeoutMs ?? 8000;
   const discuss = (actor: string, detail: string) => logEvent(db, sectionId, actor, "discuss", detail, deps);
+  await setAgentStatus(db, sectionId, "Planner", "working", `plan bana raha: ${task.slice(0, 120)}`, deps);
   await discuss("Planner", `Task mila: "${task.slice(0, 160)}". Plan: Research + Browser + Keeper parallel, phir Checker. Context site=${memory.site ?? "koi nahi"}.`);
+  await setAgentStatus(db, sectionId, "Planner", "done", "plan taiyaar: Research+Browser+Keeper parallel, phir Checker", deps);
   const url = task.match(/https?:\/\/[^\s)]+/)?.[0];
 
   const runWorker = async (name: string, fn: () => Promise<string>): Promise<WorkerResult> => {
     const t0 = Date.now();
+    await setAgentStatus(db, sectionId, name, "working", "kaam chal raha hai", deps);
     try {
       const output = await withTimeout(fn(), timeoutMs, name);
+      await setAgentStatus(db, sectionId, name, "done", output.slice(0, 200), deps);
       await discuss(name, `Done: ${output.slice(0, 200)}`);
       return { worker: name, ok: true, output, ms: Date.now() - t0 };
     } catch (e) {
       const msg = e instanceof Error ? e.message : "fail";
+      await setAgentStatus(db, sectionId, name, "retrying", `fail: ${msg} — Supervisor retry`, deps);
+      await setAgentStatus(db, sectionId, "Supervisor", "working", `${name} atka (${msg}) — retry kar raha`, deps);
       await discuss("Supervisor", `${name} atka/fail (${msg}) — ek retry, phir bhi na ho to kaam park karke saaf bataunga, chup nahi rahunga.`);
       try {
         const output = await withTimeout(fn(), timeoutMs, name);
+        await setAgentStatus(db, sectionId, name, "done", `retry me ho gaya: ${output.slice(0, 160)}`, deps);
+        await setAgentStatus(db, sectionId, "Supervisor", "done", `${name} retry me ho gaya`, deps);
         await discuss("Supervisor", `${name} retry me ho gaya.`);
         return { worker: name, ok: true, output, ms: Date.now() - t0, recovered: true };
       } catch (e2) {
-        return { worker: name, ok: false, output: e2 instanceof Error ? e2.message : "fail", ms: Date.now() - t0 };
+        const msg2 = e2 instanceof Error ? e2.message : "fail";
+        await setAgentStatus(db, sectionId, name, "failed", msg2, deps);
+        await setAgentStatus(db, sectionId, "Supervisor", "parked", `${name} retry bhi fail — kaam park, wajah: ${msg2}`, deps);
+        return { worker: name, ok: false, output: msg2, ms: Date.now() - t0 };
       }
     }
   };
@@ -235,7 +320,9 @@ export async function runTeam(
   ];
   const results = await Promise.all(workers);
   const okCount = results.filter((r) => r.ok).length;
+  await setAgentStatus(db, sectionId, "Checker", "working", "result verify kar raha", deps);
   await discuss("Checker", `${okCount}/${results.length} worker safal. ${results.filter((r) => !r.ok).map((r) => `${r.worker}: ${r.output}`).join("; ") || "Sab verify ho gaya."}`);
+  await setAgentStatus(db, sectionId, "Checker", okCount === results.length ? "done" : "parked", `${okCount}/${results.length} worker safal`, deps);
   const summary = okCount === results.length
     ? results.map((r) => `${r.worker}: ${r.output}`).join("\n")
     : `Kuch hissa nahi ho paya (${results.filter((r) => !r.ok).map((r) => r.worker).join(", ")}) — wajah logs me hai, kaam park kar diya hai, gayab nahi hua. Jo ho gaya: ${results.filter((r) => r.ok).map((r) => r.worker).join(", ") || "kuch nahi"}.`;
@@ -279,7 +366,15 @@ export async function runChatTurn(
   let scrape: ScrapeResult | undefined;
   let team: WorkerResult[] | undefined;
   const discuss = (actor: string, detail: string) => logEvent(db, sectionId, actor, "discuss", detail, deps);
+  const runStartedAt = now(deps);
+  const runId = await startRun(db, sectionId, rawText, intent, deps);
+  await setAgentStatus(db, sectionId, "Planner", "working", `intent=${intent}, plan bana raha`, deps);
   await discuss("Planner", `Intent=${intent}. Pending=${pending ? pending.label : "koi nahi"} (hijack guard: ${intent === "resume_explicit" ? "explicit resume" : "pending ko haath nahi lagega"}).`);
+  const intentAgent: Record<string, string> = {
+    login_flow: "Browser", scrape: "Browser", news: "Research", website: "Builder",
+    otp_context: "Keeper", memory_query: "Keeper", resume_explicit: "Keeper",
+  };
+  if (intentAgent[intent]) await setAgentStatus(db, sectionId, intentAgent[intent], "working", `${intent} chal raha hai`, deps);
 
   switch (intent) {
     case "greeting":
@@ -405,6 +500,15 @@ export async function runChatTurn(
   await db.prepare("UPDATE test_sections SET memory = ?, pending = ?, updated_at = ? WHERE id = ?")
     .bind(JSON.stringify(memory), pending ? JSON.stringify(pending) : null, t, sectionId).run();
   await logEvent(db, sectionId, "Jarvis", "reply", `intent=${intent} plan=${plan.join(" > ")}`, deps);
+  await setAgentStatus(db, sectionId, "Planner", "done", `plan: ${plan.join(" > ")}`, deps);
+  if (intentAgent[intent] && intent !== "team_task") {
+    const failed = (scrape && !scrape.ok) || (pending && pending.intent === intent && intent !== "otp_context" && intent !== "booking" && intent !== "cafe");
+    await setAgentStatus(db, sectionId, intentAgent[intent], failed ? "parked" : "done",
+      failed ? `park: ${pending?.reason ?? scrape?.error ?? "fail"}` : `${intent} pura`, deps);
+  }
+  const newPark = pending !== null && pending.parkedAt >= runStartedAt;
+  await finishRun(db, runId, newPark ? "parked" : "done",
+    newPark && pending ? `park: ${pending.label} (${pending.reason})` : `pura: ${intent}${pending ? ` (purana park bana hai: ${pending.label})` : ""}`, deps);
   return { reply, intent, plan, memory, pending, siteId, scrape, team };
 }
 
@@ -453,11 +557,22 @@ export async function handleTestApi(
       throw e;
     }
   }
+  if (path === "/api/test/live" && method === "GET") {
+    const sectionId = url.searchParams.get("section_id") ?? "";
+    const since = Number(url.searchParams.get("since") ?? 0) || 0;
+    return j(await getLiveView(db, sectionId, since));
+  }
   if (path === "/api/test/scrape" && method === "POST") {
     const target = typeof body.url === "string" ? body.url.trim() : "";
     if (!target) return j({ error: "bad_request", detail: "url chahiye" }, 400);
     const sectionId = typeof body.section_id === "string" ? body.section_id : "console";
+    const runId = await startRun(db, sectionId, `Scrape: ${target}`, "scrape", deps);
+    await setAgentStatus(db, sectionId, "Browser", "working", `page padh raha: ${target}`, deps);
     const result = await scrapeUrl(target, deps);
+    await setAgentStatus(db, sectionId, "Browser", result.ok ? "done" : "failed",
+      result.ok ? `HTTP ${result.status} "${result.title}"` : (result.error ?? "fail"), deps);
+    await finishRun(db, runId, result.ok ? "done" : "failed",
+      result.ok ? `scrape pura: ${result.title}` : `scrape fail: ${result.error}`, deps);
     await logEvent(db, sectionId, "Browser", "scrape", `${target} -> ${result.ok ? `HTTP ${result.status} "${result.title}"` : result.error}`, deps);
     return j({ ok: result.ok, scrape: result });
   }
@@ -468,7 +583,11 @@ export async function handleTestApi(
     const sec = await db.prepare("SELECT memory FROM test_sections WHERE id = ?").bind(sectionId).first<{ memory: string }>();
     if (!sec) return j({ error: "section_not_found" }, 404);
     const failMode = typeof body.fail_mode === "string" ? body.fail_mode : undefined;
+    const runId = await startRun(db, sectionId, task, "team_task", deps);
     const t = await runTeam(db, sectionId, task, parseMemory(sec.memory), { ...deps, failMode });
+    const anyFail = t.results.some((r) => !r.ok);
+    await finishRun(db, runId, anyFail ? "parked" : "done",
+      anyFail ? `park: ${t.results.filter((r) => !r.ok).map((r) => `${r.worker}: ${r.output}`).join("; ")}` : "team pura, Checker verify", deps);
     return j({ ok: true, ...t });
   }
   const siteMatch = path.match(/^\/api\/test\/site\/([^/]+)$/);
@@ -505,22 +624,25 @@ export function flow99FixturePage(): string {
 
 export function testConsolePage(email: string): string {
   return `<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jarvis Browser-Test Console</title>
-<style>*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:#0f1220;color:#eef}header{padding:14px 16px;background:#171c33;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}main{display:grid;grid-template-columns:220px 1fr;gap:12px;padding:12px;max-width:1100px;margin:auto}@media(max-width:640px){main{grid-template-columns:1fr}}.card{background:#1a1f3a;border-radius:12px;padding:14px}button{background:#6c5cff;color:#fff;border:0;padding:9px 14px;border-radius:9px;cursor:pointer}input,select{width:100%;padding:10px;border-radius:9px;border:1px solid #39406e;background:#11162c;color:#eef;margin:6px 0}.sec{display:block;width:100%;text-align:left;margin:5px 0;background:#232a4d}.sec.on{background:#6c5cff}#chat{min-height:220px;max-height:46vh;overflow:auto}.msg{margin:8px 0;padding:9px 12px;border-radius:10px;white-space:pre-wrap}.user{background:#2a3263;text-align:right}.jarvis{background:#20264a}pre{white-space:pre-wrap;font-size:.82rem;max-height:30vh;overflow:auto}iframe{width:100%;height:320px;border:0;border-radius:10px;background:#fff}.note{color:#aab;font-size:.85rem}</style></head>
+<style>*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:#0f1220;color:#eef}header{padding:14px 16px;background:#171c33;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}main{display:grid;grid-template-columns:220px 1fr;gap:12px;padding:12px;max-width:1100px;margin:auto}@media(max-width:640px){main{grid-template-columns:1fr}}.card{background:#1a1f3a;border-radius:12px;padding:14px}button{background:#6c5cff;color:#fff;border:0;padding:9px 14px;border-radius:9px;cursor:pointer}input,select{width:100%;padding:10px;border-radius:9px;border:1px solid #39406e;background:#11162c;color:#eef;margin:6px 0}.sec{display:block;width:100%;text-align:left;margin:5px 0;background:#232a4d}.sec.on{background:#6c5cff}#chat{min-height:220px;max-height:46vh;overflow:auto}.msg{margin:8px 0;padding:9px 12px;border-radius:10px;white-space:pre-wrap}.user{background:#2a3263;text-align:right}.jarvis{background:#20264a}pre{white-space:pre-wrap;font-size:.82rem;max-height:30vh;overflow:auto}iframe{width:100%;height:320px;border:0;border-radius:10px;background:#fff}.note{color:#aab;font-size:.85rem}.agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.agent{background:#232a4d;border-radius:10px;padding:9px;font-size:.82rem}.agent b{display:block}.st{display:inline-block;padding:1px 8px;border-radius:99px;font-size:.72rem;background:#39406e}.st.working{background:#b8860b;color:#fff}.st.done{background:#1e7d46;color:#fff}.st.failed{background:#b02a2a;color:#fff}.st.parked,.st.retrying{background:#8a5a00;color:#fff}#liveLogs{max-height:26vh;background:#11162c;border-radius:10px;padding:10px}</style></head>
 <body><header><strong>Jarvis Browser-Test Console</strong><span class="note">Owner: ${email.replace(/</g, "&lt;")} · workflow test surface — phone-only cheezein (Accessibility/mic/HUD) yahan nahi chalti</span></header>
 <main>
 <section class="card"><h3>Chat sections</h3><div id="sections"></div><input id="newTitle" placeholder="Naye section ka naam"><button id="newSec">+ Section banao</button><p class="note">Section auto-create nahi hota. Har section ki memory alag.</p>
 <h3>Logs</h3><label class="note">From <input type="datetime-local" id="logFrom"></label><label class="note">To <input type="datetime-local" id="logTo"></label><button id="logBtn">Logs dekho</button> <button id="logExp">Export (.txt)</button><pre id="logs"></pre></section>
 <section>
+<div class="card"><h3>Backend Live View — Jarvis abhi kya kar raha hai</h3><p class="note" id="liveRun">Current task: —</p><div class="agents" id="liveAgents"></div><h4>Live backend logs (har 1s poll)</h4><pre id="liveLogs">(section chuno, phir kaam bolo — backend ke steps yahan live dikhenge)</pre><p class="note" id="livePending"></p></div>
 <div class="card"><h3 id="curTitle">Section chuno</h3><div id="chat"></div><input id="text" placeholder="Kaam bolo — jaise: Flow99 login karo / website banao chai dukaan / https://example.com scrape karo"><button id="send">Bhejo</button> <span class="note" id="plan"></span></div>
 <div class="card"><h3>Website preview</h3><iframe id="preview" title="preview"></iframe><p class="note" id="siteLink"></p></div>
 <div class="card"><h3>Scraping tool</h3><input id="scrapeUrl" placeholder="https://example.com"><button id="scrapeBtn">Scrape karo</button><pre id="scrapeOut"></pre></div>
 <div class="card"><h3>Team / fail test</h3><input id="teamTask" placeholder="Team task — jaise: research karke compare karo"><select id="failMode"><option value="">Normal</option><option value="timeout">Fail: timeout</option><option value="quota">Fail: quota</option><option value="network">Fail: network</option><option value="worker_fail">Fail: worker crash</option></select><button id="teamBtn">Team chalao</button><pre id="teamOut"></pre></div>
 </section></main>
 <script>
-let cur=null;const $=id=>document.getElementById(id);
+let cur=null,liveCursor=0,liveLines=[];const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/</g,'&lt;');
+async function pollLive(){try{const d=await api('/api/test/live?since='+liveCursor+(cur?'&section_id='+cur:''));if(!d.ok)return;liveCursor=d.cursor;const c=d.current;$('liveRun').textContent=c?('Current task: '+c.task+' · intent='+c.intent+' · state='+c.state+' · '+c.detail):'Current task: koi run nahi hua';$('liveAgents').innerHTML=d.agents.map(a=>'<div class="agent"><b>'+esc(a.agent)+'</b><span class="st '+esc(a.status)+'">'+esc(a.status)+'</span><div class="note">'+esc(a.detail)+'</div></div>').join('');for(const l of d.logs)liveLines.push(new Date(l.created_at).toLocaleTimeString()+' ['+l.actor+'] '+l.event+': '+l.detail);if(liveLines.length>300)liveLines=liveLines.slice(-300);if(liveLines.length){$('liveLogs').textContent=liveLines.join('\\n');$('liveLogs').scrollTop=1e9}$('livePending').textContent='Pending: '+(d.pending?d.pending.label+' ('+d.pending.reason+')':'koi nahi')+' · Memory: '+JSON.stringify(d.memory)}catch(e){}}
+setInterval(pollLive,1000);
 async function api(p,m,b){const r=await fetch(p,{method:m||'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return r.json()}
 async function loadSections(){const d=await api('/api/test/sections');$('sections').innerHTML=d.sections.map(s=>'<button class="sec'+(s.id===cur?' on':'')+'" data-id="'+s.id+'">'+s.title.replace(/</g,'&lt;')+'</button>').join('')||'<p class="note">Koi section nahi — pehle banao.</p>';document.querySelectorAll('.sec').forEach(b=>b.onclick=()=>openSec(b.dataset.id))}
-async function openSec(id){cur=id;const d=await api('/api/test/sections/'+id);$('curTitle').textContent=d.section.title;$('chat').innerHTML=d.messages.map(m=>'<div class="msg '+m.role+'">'+m.text.replace(/</g,'&lt;')+'</div>').join('');loadSections()}
+async function openSec(id){cur=id;liveCursor=0;liveLines=[];pollLive();const d=await api('/api/test/sections/'+id);$('curTitle').textContent=d.section.title;$('chat').innerHTML=d.messages.map(m=>'<div class="msg '+m.role+'">'+m.text.replace(/</g,'&lt;')+'</div>').join('');loadSections()}
 $('newSec').onclick=async()=>{const d=await api('/api/test/sections','POST',{title:$('newTitle').value});$('newTitle').value='';await loadSections();openSec(d.section.id)};
 $('send').onclick=async()=>{if(!cur){alert('Pehle section chuno ya banao');return}const text=$('text').value;$('text').value='';$('chat').innerHTML+='<div class="msg user">'+text.replace(/</g,'&lt;')+'</div>';const d=await api('/api/test/chat','POST',{section_id:cur,text});$('chat').innerHTML+='<div class="msg jarvis">'+(d.reply||d.error).replace(/</g,'&lt;')+'</div>';$('plan').textContent='Intent: '+d.intent+' · Plan: '+(d.plan||[]).join(' > ');if(d.siteId){$('preview').src='/api/test/site/'+d.siteId;$('siteLink').textContent='Share/preview link (owner-only): /api/test/site/'+d.siteId}if(d.scrape)$('scrapeOut').textContent=JSON.stringify(d.scrape,null,2);loadLogs()};
 $('scrapeBtn').onclick=async()=>{const d=await api('/api/test/scrape','POST',{url:$('scrapeUrl').value,section_id:cur||'console'});$('scrapeOut').textContent=JSON.stringify(d.scrape,null,2)};

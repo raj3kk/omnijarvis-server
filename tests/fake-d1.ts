@@ -82,6 +82,9 @@ const PK: Record<string, string[]> = {
   test_messages: ["id"],
   test_logs: ["id"],
   test_sites: ["id"],
+  // Hub v74 (0061 backend live view): TEXT ids.
+  test_runs: ["id"],
+  test_agent_status: ["id"],
 };
 
 export class FakeD1 implements D1Like {
