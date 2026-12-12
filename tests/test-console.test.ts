@@ -99,12 +99,37 @@ describe("browser-test console", () => {
   it("website builder: plan -> preview HTML -> share link route", async () => {
     const db = new FakeD1();
     const s = await newSection(db);
-    const out = await runChatTurn(db as never, s, "website banao chai dukaan ke liye", deps());
+    const planTurn = await runChatTurn(db as never, s, "website banao chai dukaan ke liye", deps());
+    expect(planTurn.intent).toBe("website");
+    expect(planTurn.siteId).toBeFalsy();
+    expect(planTurn.reply).toContain("Plan:");
+    expect(planTurn.reply).toContain("Bata dijiye:");
+    const out = await runChatTurn(db as never, s, "plan theek hai banao, naam wahi, menu chai 20 samosa 30, order lena hai, phone 9999999999", deps());
     expect(out.intent).toBe("website");
     expect(out.siteId).toBeTruthy();
     const page = await handleTestApi(db as never, `/api/test/site/${out.siteId}`, "GET", new URL("https://hub/x"), {}, deps());
     expect(page.status).toBe(200);
     expect(await page.text()).toContain("chai dukaan");
+  });
+
+  it("live-info: iske baare me -> scraping+search filter, source ke saath", async () => {
+    const db = new FakeD1();
+    const s = await newSection(db);
+    const ddg = JSON.stringify({
+      AbstractText: "Chai Bharat ki mashhoor garam peya hai.",
+      AbstractURL: "https://example.test/chai",
+      Heading: "Chai",
+      RelatedTopics: [{ Text: "Chai - Bharatiya chai", FirstURL: "https://example.test/chai" }],
+    });
+    const d = deps({ fetchFn: fakeFetch({
+      "api.duckduckgo.com": { body: ddg },
+      "example.test/chai": { body: "<html><head><title>Chai</title></head><body><h1>Chai</h1><p>Masala chai adrak elaichi ke saath banti hai, kulhad me milti hai.</p></body></html>" },
+    }) });
+    const out = await runChatTurn(db as never, s, "chai ke baare me batao", d);
+    expect(out.intent).toBe("live_info");
+    expect(out.reply).toContain("filter karke");
+    expect(out.reply).toContain("source: https://example.test/chai");
+    expect(classifyIntent("iske baare me batao").intent).toBe("live_info");
   });
 
   it("scraping asal extraction + robots respect + SSRF guard", async () => {

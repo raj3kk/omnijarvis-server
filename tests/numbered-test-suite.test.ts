@@ -98,7 +98,9 @@ describe("numbered suite A-D chat/sections/resume/website", () => {
     const db = new FakeD1(); const s = await newSection(db);
     const ids: string[] = [];
     for (const name of ["chai dukaan", "kapde ki dukaan", "mithaas bhandar"]) {
-      const out = await turn(db, s, `website banao ${name} ke liye`);
+      const planTurn = await turn(db, s, `website banao ${name} ke liye`);
+      expect(planTurn.siteId).toBeFalsy();
+      const out = await turn(db, s, "plan theek hai banao, naam wahi, menu chai 20 samosa 30, order lena hai, phone 9999999999");
       expect(out.siteId).toBeTruthy(); ids.push(out.siteId!);
     }
     for (const id of ids) {
@@ -106,7 +108,8 @@ describe("numbered suite A-D chat/sections/resume/website", () => {
       expect(page.status).toBe(200);
     }
     expect((await handleTestApi(db as never, "/api/test/site/nope", "GET", new URL("https://hub/x"), {}, deps())).status).toBe(404);
-    const xss = await turn(db, s, "website banao <script>alert(1)</script> ke liye");
+    await turn(db, s, "website banao <script>alert(1)</script> ke liye");
+    const xss = await turn(db, s, "plan theek hai banao, naam wahi, menu chai 20 samosa 30, order lena hai, phone 9999999999");
     const html = await (await handleTestApi(db as never, `/api/test/site/${xss.siteId}`, "GET", new URL("https://hub/x"), {}, deps())).text();
     expect(html).not.toContain("<script>alert(1)</script>");
     expect(html).toContain("&lt;script&gt;");

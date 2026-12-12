@@ -57,7 +57,10 @@ describe("T121-T132 full website project", () => {
     const sec = (await secRes.json() as any).section;
     expect(classifyIntent("website check karo").intent).toBe("website_check");
     expect(classifyIntent("website theek karo").intent).toBe("website_fix");
-    const made = await runChatTurn(db as never, sec.id, "website banao chai dukaan ke liye");
+    const planTurn = await runChatTurn(db as never, sec.id, "website banao chai dukaan ke liye");
+    expect(planTurn.siteId).toBeFalsy();
+    expect(planTurn.reply).toContain("Bata dijiye:");
+    const made = await runChatTurn(db as never, sec.id, "plan theek hai banao, naam wahi, menu chai 20 samosa 30, order lena hai, phone 9999999999");
     expect(made.siteId).toBeTruthy();
     const checked = await runChatTurn(db as never, sec.id, "website check karo");
     expect(checked.reply).toContain("pass");
@@ -66,8 +69,12 @@ describe("T121-T132 full website project", () => {
   });
   it("API: website banao → check → projects score", async () => {
     const db = new FakeD1();
-    const made = await j(await call(db, "/api/jarvis/website", "POST", { brief: "chai dukaan" }));
+    const planRes = await j(await call(db, "/api/jarvis/website", "POST", { brief: "chai dukaan" }));
+    expect(planRes.stage).toBe("plan");
+    expect(planRes.questions.length).toBeGreaterThan(3);
+    const made = await j(await call(db, "/api/jarvis/website", "POST", { brief: "chai dukaan", confirm_plan: true, answers: "menu chai 20, order lena hai" }));
     expect(made.ok).toBe(true);
+    expect(made.stage).toBe("built");
     const chk = await j(await call(db, "/api/jarvis/website/check", "POST", { site_id: made.siteId }));
     expect(chk.score).toBe(chk.total);
     const proj = await j(await call(db, "/api/jarvis/projects"));
@@ -140,6 +147,7 @@ describe("T147-T151 long-term + T152-T170 parity sections", () => {
       new URL("https://hub/api/test/sections"), { title: "LT" });
     const sec = (await secRes.json() as any).section;
     await runChatTurn(db as never, sec.id, "website banao chai dukaan");
+    await runChatTurn(db as never, sec.id, "plan theek hai banao, naam wahi, menu chai 20 samosa 30, order lena hai, phone 9999999999");
     const park = await runChatTurn(db as never, sec.id, "UPI se paisa bhejo payment karo");
     expect(park.pending?.reason).toBe("payment_human_only");
     const greet = await runChatTurn(db as never, sec.id, "hello");

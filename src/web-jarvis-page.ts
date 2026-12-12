@@ -90,7 +90,7 @@ a{color:#a4133c}body.lite .litehide{display:none}
 <span class="note">${email.replace(/</g, "&lt;")}</span><br>
 <span class="note" id="licenceState">Licence — kholne ke liye tap karo</span></div>
 <div id="dlist">${drawer}</div>
-<div id="dfoot">Jarvis Web (APK 2.0.0 structure) · Hub v83</div></nav>
+<div id="dfoot">Jarvis Web (APK 2.0.0 structure) · Hub v84</div></nav>
 <main>
 <section id="tab-0" class="on"><div class="card">
 <input id="newTitle" placeholder="Naye chat section ka naam (auto-create nahi hota)">
@@ -123,8 +123,8 @@ ${crud("work_task", "Work task")}<h3>Automation run history</h3><div data-kind="
 ${crud("automation", "Automation", `<input id="m-automation" placeholder="Schedule + trust — jaise daily 08:00 trust:auto">`)}</section>
 
 <section id="tab-4"><div class="card"><h3>Website project — banao, check, theek</h3>
-<input id="siteBrief" placeholder="Kis ke liye website? jaise chai dukaan">
-<button class="act" id="siteBtn">Plan → Preview banao</button>
+<input id="siteBrief" placeholder="Kis ke liye website? jaise chai dukaan"><textarea id="siteAnswers" placeholder="Plan ke sawalon ke jawab yahan likho (naam, menu+daam, order lena hai ya nahi, phone/WhatsApp, khaas baat)"></textarea>
+<button class="act" id="siteBtn">1. Plan banao (pehle samjho)</button>
 <button class="ghost" id="siteCheckBtn">Jarvis se check karwao</button>
 <button class="ghost" id="siteFixBtn">Jarvis se theek karwao</button>
 <pre id="siteReport"></pre><p class="note" id="siteLink"></p>
@@ -367,10 +367,17 @@ setInterval(function(){if($('tab-0').classList.contains('on'))pollLive()},3000);
 $('teamBtn').onclick=async function(){if(!cur){alert('Pehle Command me section chuno');showTab(0);return}
  var d=await api('/api/test/team','POST',{section_id:cur,task:$('teamTask').value});
  $('teamOut').textContent=(d.summary||d.error)+'\\n\\n'+JSON.stringify(d.results,null,2);speak(d.summary||'')};
+var sitePlanReady=false;
 $('siteBtn').onclick=async function(){var brief=$('siteBrief').value.trim();
  if(!brief){$('siteLink').textContent='Pehle likho kis ke liye website hai.';return}
- var d=await api('/api/jarvis/website','POST',{brief:brief,section_id:cur||undefined});
- if(d.ok){showPreview(d);speak(d.reply||'')}else $('siteLink').textContent='Nahi bana: '+(d.error||'')};
+ if(!sitePlanReady){var d=await api('/api/jarvis/website','POST',{brief:brief,section_id:cur||undefined});
+  if(d.ok&&d.stage==='plan'){sitePlanReady=true;$('siteBtn').textContent='2. Jawab ke hisaab se website banao';
+   $('siteReport').textContent='Plan:\\n'+d.plan.map(function(x,i){return (i+1)+'. '+x}).join('\\n')+'\\n\\nBata dijiye:\\n'+d.questions.map(function(q,i){return (i+1)+'. '+q}).join('\\n');
+   $('siteLink').textContent=d.reply;speak('Plan taiyaar hai. Sawalon ke jawab likh dijiye, phir website banaunga.')}
+  else $('siteLink').textContent='Plan nahi bana: '+(d.error||'');return}
+ var d2=await api('/api/jarvis/website','POST',{brief:brief,answers:$('siteAnswers').value,confirm_plan:true,section_id:cur||undefined});
+ if(d2.ok){showPreview(d2);speak(d2.reply||'');sitePlanReady=false;$('siteBtn').textContent='1. Plan banao (pehle samjho)'}
+ else $('siteLink').textContent='Nahi bana: '+(d2.error||'')};
 $('siteCheckBtn').onclick=async function(){var d=await api('/api/jarvis/website/check','POST',{site_id:lastSiteId||undefined});
  $('siteReport').textContent=d.ok?('Jarvis check: '+d.score+'/'+d.total+' pass\\n'+d.checks.map(function(c){return (c.ok?'✓ ':'✗ ')+c.name+' — '+c.detail}).join('\\n')):d.error;
  if(d.siteId)lastSiteId=d.siteId};
