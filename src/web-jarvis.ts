@@ -15,13 +15,21 @@
  * asal notifications/call/battery phone-only hain — page par label
  * hai, mock ko asal nahi dikhaya. Bolna browser TTS hai (Swara
  * nahi), sunna browser SpeechRecognition (manual button, auto-start
- * kabhi nahi). Model: workflow deterministic; aam sawal par hub me
- * FOUNDER_GROQ_KEY set ho to Groq openai/gpt-oss-120b asal jawab,
- * na ho to saaf mana — fake jawab kabhi nahi. Paisa/OTP human,
- * captcha auto-solve kabhi nahi, OTP value store/log nahi.
+ * kabhi nahi). Model (hub v78, user complaint 2026-12-12 18:44 IST
+ * "preview show nahi hota; API key pehle set karo; kaun sa AI use ho
+ * raha hai saaf dikhe"): workflow deterministic; aam sawal par APK
+ * jaisi chain — Gemini gemini-3.5-flash-lite → gemini-3.1-flash-lite
+ * → Groq openai/gpt-oss-120b backup. Key existing BYOK (owner tenant,
+ * encrypted) ya founder hub key se; chat me bheji key kabhi use/save
+ * nahi, key value kabhi print nahi. Har jawab par model naam dikhta
+ * hai. Preview srcdoc se turant khulta hai, Website tab bina section
+ * chune bhi chalta hai. Parity rule (2026-12-12 18:51 IST): jo APK
+ * me nahi wo web me nahi — web-only accha item APK me add hoga,
+ * faisla work/CHECKLIST_WEBFIX_A.md parity table me. Paisa/OTP
+ * human, captcha auto-solve kabhi nahi, OTP value store/log nahi.
  */
 import type { D1Like } from "./db";
-import { ensureTestTables, redactSecrets, scrapeUrl } from "./test-console";
+import { buildWebsiteHtml, ensureTestTables, redactSecrets, scrapeUrl } from "./test-console";
 import { lookupPrepare, makePdf, MCP_TOOLS, openBrowserPage, recallSearch, safeCalc, skillExecutor, skillManaReason, summarizeText } from "./web-gap";
 
 export const WEB_KINDS = [
@@ -43,7 +51,47 @@ export async function ensureWebTables(db: D1Like): Promise<void> {
   ).bind().run();
 }
 
-export interface JarvisOpts { groqKey?: string; fetchFn?: typeof fetch }
+export interface JarvisOpts {
+  geminiKey?: string; geminiKeySource?: string;
+  groqKey?: string; groqKeySource?: string;
+  accountEmail?: string;
+  fetchFn?: typeof fetch;
+}
+
+export const WEB_AI_CHAIN = [
+  { provider: "Gemini", model: "gemini-3.5-flash-lite" },
+  { provider: "Gemini", model: "gemini-3.1-flash-lite" },
+  { provider: "Groq (backup)", model: "openai/gpt-oss-120b" },
+] as const;
+
+/** Kaun sa AI, key set hai ya nahi, kahan se — value kabhi nahi. */
+export function modelStatus(opts: JarvisOpts) {
+  const geminiSet = !!opts.geminiKey;
+  const groqSet = !!opts.groqKey;
+  return {
+    chain: WEB_AI_CHAIN.map((c) => ({
+      ...c,
+      key_set: c.provider === "Gemini" ? geminiSet : groqSet,
+      key_source: c.provider === "Gemini"
+        ? (geminiSet ? (opts.geminiKeySource ?? "hub key") : "set nahi")
+        : (groqSet ? (opts.groqKeySource ?? "hub key") : "set nahi"),
+    })),
+    chain_label: "Gemini gemini-3.5-flash-lite → gemini-3.1-flash-lite → Groq openai/gpt-oss-120b (backup)",
+    gemini_key_set: geminiSet,
+    gemini_key_source: geminiSet ? (opts.geminiKeySource ?? "hub key") : "set nahi",
+    groq_key_set: groqSet,
+    groq_key_source: groqSet ? (opts.groqKeySource ?? "hub key") : "set nahi",
+    active_first: geminiSet
+      ? "Gemini gemini-3.5-flash-lite"
+      : groqSet
+        ? "Groq openai/gpt-oss-120b (Gemini key set nahi — sirf backup chalega)"
+        : "koi AI key set nahi — aam sawal par saaf mana, guess nahi",
+    key_setup: "API key set karo: upar API Key section me apni key daalo (APK jaisa BYOK — live-validate hokar encrypted save hoti hai, dikhti kabhi nahi). Chat me key kabhi mat bhejo.",
+    web_workflow: "deterministic engine (test-console) — quota-free, repeatable; workflow jawab par 'LLM nahi' label dikhta hai",
+    apk: "BYOK Gemini gemini-3.5-flash-lite → gemini-3.1-flash-lite → Groq openai/gpt-oss-120b",
+  };
+}
+
 
 async function listItems(db: D1Like, kind: string) {
   const r = await db.prepare(
@@ -114,37 +162,112 @@ export function makeCaption(topic: string, platform: string): { caption: string;
   };
 }
 
-/** Aam sawal ka asal LLM jawab — sirf hub founder Groq key se, warna saaf mana. */
-export async function askLlm(text: string, opts: JarvisOpts): Promise<{ ok: boolean; reply?: string; model?: string; reason?: string }> {
-  if (!opts.groqKey)
-    return { ok: false, reason: "Web Jarvis me LLM key judi nahi hai (hub FOUNDER_GROQ_KEY set nahi) — isliye aam sawal ka jawab guess nahi karunga. Workflow wale kaam (website, scraping, news, team, cafe, booking-gate) bina LLM chalte hain." };
+export interface AskResult {
+  ok: boolean; reply?: string; model?: string; provider?: string;
+  key_source?: string; reason?: string;
+  tried: Array<{ model: string; status: string }>;
+}
+
+const LLM_SYSTEM =
+  "Tum Jarvis ho. Hinglish me natural human jaise jawab do. Sirf jawab/result bolo, process filler (ho raha hai, main soch raha hun) kabhi nahi. Paisa/OTP/captcha human ke haath \u2014 khud karne ka dawa kabhi nahi.";
+
+/**
+ * Aam sawal ka asal LLM jawab \u2014 APK jaisi chain: Gemini
+ * gemini-3.5-flash-lite \u2192 gemini-3.1-flash-lite \u2192 Groq
+ * openai/gpt-oss-120b backup. Key BYOK/founder hub key se aati hai
+ * (hub.ts resolve karta hai); value kabhi return/log nahi hoti.
+ * Har koshish tried[] me, jeetne wala model naam ke saath.
+ */
+export async function askLlm(text: string, opts: JarvisOpts): Promise<AskResult> {
   const fetchFn = opts.fetchFn ?? fetch;
-  try {
-    const r = await fetchFn("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${opts.groqKey}`,
-        // Cloudflare edge bot-UA block (1010) guard — AGENTS.md rule.
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
-      },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-120b",
-        messages: [
-          { role: "system", content: "Tum Jarvis ho. Hinglish me natural human jaise jawab do. Sirf jawab/result bolo, process filler (ho raha hai, main soch raha hun) kabhi nahi. Paisa/OTP/captcha human ke haath — khud karne ka dawa kabhi nahi." },
-          { role: "user", content: clean(text, 2000) },
-        ],
-        max_tokens: 600,
-      }),
-    });
-    if (!r.ok) return { ok: false, reason: `LLM ne HTTP ${r.status} diya — jawab nahi bana, guess nahi karunga.` };
-    const d = (await r.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const reply = d.choices?.[0]?.message?.content?.trim();
-    if (!reply) return { ok: false, reason: "LLM se khali jawab aaya — guess nahi karunga." };
-    return { ok: true, reply: redactSecrets(reply).slice(0, 3000), model: "groq openai/gpt-oss-120b" };
-  } catch (e) {
-    return { ok: false, reason: `LLM network fail: ${e instanceof Error ? e.message : "unknown"}` };
+  const tried: AskResult["tried"] = [];
+  const prompt = clean(text, 2000);
+
+  if (opts.geminiKey) {
+    for (const model of ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]) {
+      try {
+        const r = await fetchFn(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": opts.geminiKey },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: LLM_SYSTEM }] },
+              contents: [{ role: "user", parts: [{ text: prompt }] }],
+              generationConfig: { maxOutputTokens: 600 },
+            }),
+          },
+        );
+        if (!r.ok) { tried.push({ model, status: `HTTP ${r.status}` }); continue; }
+        const d = (await r.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const reply = (d.candidates?.[0]?.content?.parts ?? [])
+          .map((x) => x.text ?? "").join("").trim();
+        if (!reply) { tried.push({ model, status: "khali jawab" }); continue; }
+        tried.push({ model, status: "jawab diya" });
+        return {
+          ok: true, reply: redactSecrets(reply).slice(0, 3000),
+          model: `Gemini ${model}`, provider: "Gemini",
+          key_source: opts.geminiKeySource ?? "hub key", tried,
+        };
+      } catch (e) {
+        tried.push({ model, status: `network fail: ${e instanceof Error ? e.message : "unknown"}` });
+      }
+    }
+  } else {
+    tried.push({ model: "gemini-3.5-flash-lite", status: "Gemini key set nahi" });
+    tried.push({ model: "gemini-3.1-flash-lite", status: "Gemini key set nahi" });
   }
+
+  if (opts.groqKey) {
+    try {
+      const r = await fetchFn("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${opts.groqKey}`,
+          // Cloudflare edge bot-UA block (1010) guard \u2014 AGENTS.md rule.
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
+        },
+        body: JSON.stringify({
+          model: "openai/gpt-oss-120b",
+          messages: [
+            { role: "system", content: LLM_SYSTEM },
+            { role: "user", content: prompt },
+          ],
+          max_tokens: 600,
+        }),
+      });
+      if (!r.ok) {
+        tried.push({ model: "openai/gpt-oss-120b", status: `HTTP ${r.status}` });
+      } else {
+        const d = (await r.json()) as { choices?: Array<{ message?: { content?: string } }> };
+        const reply = d.choices?.[0]?.message?.content?.trim();
+        if (reply) {
+          tried.push({ model: "openai/gpt-oss-120b", status: "jawab diya (backup)" });
+          return {
+            ok: true, reply: redactSecrets(reply).slice(0, 3000),
+            model: "Groq openai/gpt-oss-120b (backup)", provider: "Groq",
+            key_source: opts.groqKeySource ?? "hub key", tried,
+          };
+        }
+        tried.push({ model: "openai/gpt-oss-120b", status: "khali jawab" });
+      }
+    } catch (e) {
+      tried.push({ model: "openai/gpt-oss-120b", status: `network fail: ${e instanceof Error ? e.message : "unknown"}` });
+    }
+  } else {
+    tried.push({ model: "openai/gpt-oss-120b", status: "Groq key set nahi" });
+  }
+
+  const noKey = !opts.geminiKey && !opts.groqKey;
+  return {
+    ok: false, tried,
+    reason: noKey
+      ? "Koi AI key set nahi hai (Gemini bhi nahi, Groq bhi nahi) \u2014 pehle API Key section me apni key daalo (APK jaisa BYOK). Tab tak aam sawal ka jawab guess nahi karunga; workflow wale kaam (website preview, scraping, news, team, cafe, booking-gate) bina LLM chalte hain."
+      : `AI chain se jawab nahi bana (${tried.map((t) => `${t.model}: ${t.status}`).join("; ")}) \u2014 guess nahi karunga.`,
+  };
 }
 
 export async function handleJarvisApi(
@@ -162,12 +285,12 @@ export async function handleJarvisApi(
     } catch { skills = 0; }
     return json({
       ok: true, counts, skills,
-      model: {
-        web_workflow: "deterministic engine (test-console) — quota-free, repeatable",
-        web_llm: opts.groqKey ? "Groq openai/gpt-oss-120b (hub founder key set hai)" : "LLM key judi nahi — aam sawal par saaf mana, guess nahi",
-        groq_key_set: !!opts.groqKey,
-        apk: "BYOK Gemini gemini-3.5-flash-lite → gemini-3.1-flash-lite → Groq openai/gpt-oss-120b",
+      account: {
+        email: opts.accountEmail ?? "flipify.com@gmail.com",
+        tenant: "owner tenant",
+        note: "Web Jarvis isi account ka hai — APK wala Jarvis bhi isi owner tenant se juda hai. BYOK key isi account par encrypted save hoti hai.",
       },
+      model: modelStatus(opts),
       voice: {
         web_tts: "browser speechSynthesis (hi-IN voice mile to wahi) — Swara NAHI hai",
         web_stt: "browser SpeechRecognition (Chrome/Edge), manual button, auto-start kabhi nahi",
@@ -286,7 +409,30 @@ export async function handleJarvisApi(
     if (!text.trim()) return json({ ok: false, error: "text chahiye" }, 400);
     const ctx = clean(body.context, 1500);
     const r = await askLlm(ctx ? `Yaad se mila context:\n${ctx}\n\nSawal: ${text}` : text, opts);
-    return json({ ok: r.ok, reply: r.reply, model: r.model, reason: r.reason });
+    return json({
+      ok: r.ok, reply: r.reply, model: r.model, provider: r.provider,
+      key_source: r.key_source, reason: r.reason, tried: r.tried,
+      chain_label: modelStatus(opts).chain_label,
+    });
+  }
+  // Hub v78 preview fix: Website tab bina chat section chune bhi
+  // preview banaye. Html saath jata hai (srcdoc) + owner-only link.
+  if (path === "/api/jarvis/website" && method === "POST") {
+    const brief = clean(body.brief, 300).trim();
+    if (!brief) return json({ ok: false, error: "Kis ke liye website hai, ye likho — jaise: chai dukaan" }, 400);
+    await ensureTestTables(db);
+    const title = brief.replace(/^(website|site|page)\s*(banao|banado)?\s*(for|ke liye)?\s*/i, "").trim().slice(0, 60) || "Meri Website";
+    const html = buildWebsiteHtml(title, brief);
+    const siteId = uid("site");
+    const sectionId = typeof body.section_id === "string" && body.section_id ? body.section_id : "web-jarvis";
+    await db.prepare("INSERT INTO test_sites (id, section_id, title, html, created_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(siteId, sectionId, title, html, Date.now()).run();
+    return json({
+      ok: true, siteId, siteTitle: title, siteHtml: html,
+      preview_url: `/api/test/site/${siteId}`,
+      model: "Builder (deterministic template) — LLM nahi",
+      reply: `Website ka plan aur preview taiyaar hai: "${title}". Preview neeche khul gaya hai. Publish main bina aapke confirm ke nahi karunga.`,
+    });
   }
   // ---- v76 browser mechanism: tabs/history/click/type/login-context ----
   if (path === "/api/jarvis/browser/open" && method === "POST") {
@@ -418,11 +564,11 @@ export async function handleJarvisApi(
       } catch { /* source nahi mila — report me saaf */ }
     }
     let synthesis = "";
-    if (sources.length && opts.groqKey) {
+    if (sources.length && (opts.geminiKey || opts.groqKey)) {
       const llm = await askLlm(
         `Topic: ${topic}\nSources:\n${sources.map((s, i) => `[${i + 1}] ${s.title}: ${s.excerpt}`).join("\n")}\nIn sources ke aadhar par Hinglish report likho: mukhya baatein, alag raay ho to woh, nishkarsh. Source number [1] jaise cite karo. Sources se bahar guess mat karo.`,
         opts);
-      if (llm.ok) synthesis = llm.reply ?? "";
+      if (llm.ok) synthesis = `${llm.reply ?? ""}\n\n(Saar banaya: ${llm.model ?? "AI"} · key: ${llm.key_source ?? "hub key"})`;
     }
     const report = [
       `# Deep Research: ${topic}`,
@@ -502,11 +648,13 @@ pre{white-space:pre-wrap;background:#1c0810;padding:10px;border-radius:8px;max-h
 #hud.open{width:300px;height:auto;border-radius:16px;padding:14px;display:block;cursor:default}
 body.lite nav,body.lite .litehide{display:none}
 a{color:#ff8fab}
+#sec-apikey label{display:block;margin:10px 0 2px}
 </style></head><body>
-<header><h1>Jarvis Web — Pura App</h1><span class="note">Owner: ${email.replace(/</g, "&lt;")} · APK ka pura workflow web me · phone-only cheezein label ke saath</span>
+<header><h1>Jarvis Web — Pura App</h1><span class="note">Account: <b>${email.replace(/</g, "&lt;")}</b> (owner tenant — APK wala Jarvis bhi isi account ka hai) · APK ka pura workflow web me · phone-only cheezein label ke saath</span>
 <label class="note"><input type="checkbox" id="speakToggle" checked style="width:auto"> Bolna (browser TTS)</label>
 <button class="ghost" id="stopSpeak">Awaaz roko</button>
-<button class="ghost" id="liteToggle">Lite mode</button></header>
+<button class="ghost" id="liteToggle">Lite mode</button>
+<div id="aiBanner" style="flex-basis:100%;background:#1c0810;border:1px solid #7a2438;border-radius:10px;padding:9px 12px;font-size:14px">AI: status load ho raha hai…</div></header>
 <nav id="nav"></nav>
 <main>
 <section id="sec-home"><h2>Jarvis Home</h2><div class="grid" id="stats"></div>
@@ -525,7 +673,10 @@ a{color:#ff8fab}
 <button class="ghost" id="micBtn">🎙 Mic se bolo (browser)</button>
 <span class="note" id="micNote">Mic manual hai, auto-start kabhi nahi. Browser TTS Swara nahi hai.</span>
 <p class="note" id="plan"></p></div>
-<div class="card litehide"><h3>Backend Live View</h3><pre id="liveOut">—</pre></div></section>
+<div class="card" id="cmdPreviewCard" style="display:none"><h3>Website Preview</h3>
+<iframe id="cmdPreview" title="website preview" style="width:100%;height:380px;border:1px solid #7a2438;border-radius:10px;background:#fff"></iframe>
+<p class="note" id="cmdSiteLink"></p></div>
+<div class="card litehide"><h3>Backend Live View</h3><p class="note" id="liveModel">AI chain load ho raha…</p><pre id="liveOut">—</pre></div></section>
 
 <section id="sec-team"><h2>Subagent Team</h2><div class="card">
 <p class="note">Planner · Browser · Research · Builder · Keeper (memory se jawab) · Supervisor (atka kaam aage) · Checker. Background discuss Logs me, chat me sirf final.</p>
@@ -543,9 +694,26 @@ a{color:#ff8fab}
 <div data-kind="common_case"></div></section>
 
 <section id="sec-website"><h2>Website Builder</h2><div class="card">
+<p class="note">Section chune bina bhi chalega — brief likho, preview yahi turant khulega. Publish owner confirm par hi.</p>
 <input id="siteBrief" placeholder="Kis ke liye website? jaise chai dukaan">
 <button class="act" id="siteBtn">Plan → Preview banao</button>
-<p class="note" id="siteLink"></p><iframe id="preview" style="width:100%;height:380px;border:1px solid #7a2438;border-radius:10px;background:#fff"></iframe></div></section>
+<p class="note" id="siteLink">Abhi koi website nahi bani.</p>
+<iframe id="preview" title="website preview" srcdoc="&lt;body style='font-family:system-ui;padding:24px;color:#333'&gt;&lt;h2&gt;Preview yahan dikhega&lt;/h2&gt;&lt;p&gt;Upar brief likh kar button dabao — website ka preview turant yahan khulega.&lt;/p&gt;&lt;/body&gt;" style="width:100%;height:380px;border:1px solid #7a2438;border-radius:10px;background:#fff"></iframe></div></section>
+
+<section id="sec-apikey"><h2>API Key — APK jaisa BYOK setup</h2><div class="card">
+<p class="note">Account: <b id="keyAccount">${email.replace(/</g, "&lt;")}</b> (owner tenant). Jaise APK me API key daalne se Jarvis chalta hai, waise yahan bhi: apni Gemini key daalo, Jarvis usi se chalega. Key live-validate hokar encrypted save hoti hai, page par kabhi dikhti nahi, chat me key kabhi mat bhejo.</p>
+<p class="note" id="keyStatus">Key status load ho raha hai…</p>
+<label>Gemini API key (pehle chalegi: gemini-3.5-flash-lite → gemini-3.1-flash-lite)
+<input id="geminiKeyIn" type="password" autocomplete="off" placeholder="Gemini key yahan daalo (dikhegi nahi)"></label>
+<button class="act" id="geminiKeyBtn">Gemini key set / replace karo</button>
+<button class="ghost" id="geminiKeyRemove">Gemini key remove karo</button>
+<label>Groq API key (backup: openai/gpt-oss-120b)
+<input id="groqKeyIn" type="password" autocomplete="off" placeholder="Groq key yahan daalo (dikhegi nahi)"></label>
+<button class="act" id="groqKeyBtn">Groq key set / replace karo</button>
+<button class="ghost" id="groqKeyRemove">Groq key remove karo</button>
+<p class="note" id="keyNote"></p>
+<p class="note">BYOK key na ho to founder hub key backup ke roop me chalti hai aur jawab par source label saaf dikhta hai — apni key daalte hi wahi pehle chalegi.</p>
+</div></section>
 
 <section id="sec-scrape"><h2>Scraping</h2><div class="card">
 <input id="scrapeUrl" placeholder="https://example.com"><button class="act" id="scrapeBtn">Data nikalo (robots respect)</button>
@@ -630,7 +798,7 @@ var CRUD=[['goal','Goals'],['tracking','Tracking'],['feed','Feed / Daily Brief']
  ['library','Library'],['memory','Memory UI'],['people','People'],['automation','Automation'],
  ['trained','Trained']];
 var NAV=[['home','Home'],['command','Command'],['team','Team'],['cafe','Cafe'],['common','Common'],
- ['website','Website'],['browser','Browser'],['research','Research'],['scrape','Scraping'],['triage','Triage'],['creator','Creator'],['skills','Skills'],
+ ['website','Website'],['apikey','API Key'],['browser','Browser'],['research','Research'],['scrape','Scraping'],['triage','Triage'],['creator','Creator'],['skills','Skills'],
  ['logs','Logs'],['backup','Backup'],['update','Update/First-run'],['mcp','MCP/Spaces']];
 CRUD.forEach(function(c){NAV.splice(3,0,[c[0],c[1]])});
 var main=document.querySelector('main');
@@ -669,7 +837,15 @@ document.querySelectorAll('[data-add]').forEach(function(b){b.onclick=async func
  var d=await api('/api/jarvis/items','POST',{kind:k,title:$('t-'+k).value,body:$('b-'+k).value,meta:meta});
  if(d.ok){$('t-'+k).value='';$('b-'+k).value='';loadKind(k)}else alert(d.error)}});
 // ---- home/status ----
-async function loadStatus(){var d=await api('/api/jarvis/status');
+var aiChainLabel='';
+async function loadStatus(){var d=await api('/api/jarvis/status');var m=d.model||{};
+ aiChainLabel=m.chain_label||'';
+ var keyLine=function(name,set,src){return name+' key: '+(set?'SET hai ('+src+')':'SET NAHI hai')};
+ $('aiBanner').innerHTML='<b>AI chain:</b> '+esc(m.chain_label||'—')+'<br><b>Pehle chalega:</b> '+esc(m.active_first||'—')
+  +'<br>'+esc(keyLine('Gemini',m.gemini_key_set,m.gemini_key_source))+' · '+esc(keyLine('Groq',m.groq_key_set,m.groq_key_source))
+  +'<br>Account: '+esc((d.account||{}).email||'')+' (owner tenant)'
+  +((m.gemini_key_set&&m.groq_key_set)?'':'<br><button class="ghost" onclick="show(&quot;apikey&quot;)">API key set karo (APK jaisa BYOK)</button> — chat me key kabhi mat bhejo.');
+ $('liveModel').textContent='AI chain: '+(m.chain_label||'—')+' · pehle: '+(m.active_first||'—');
  $('statusOut').textContent=JSON.stringify({model:d.model,voice:d.voice},null,2);
  $('phoneOnly').textContent=(d.phone_only||[]).join(' · ')+' — ye sab phone par asal hai, web me inka jhootha mock nahi.';
  var c=d.counts||{};$('stats').innerHTML=Object.keys(c).map(function(k){
@@ -687,30 +863,64 @@ async function openSec(id){cur=id;var d=await api('/api/test/sections/'+id);
   return '<div class="msg '+m.role+'">'+esc(m.text)+'</div>'}).join('');pollLive()}
 $('newSec').onclick=async function(){var d=await api('/api/test/sections','POST',{title:$('newTitle').value});
  $('newTitle').value='';await loadSections();if(d.section)openSec(d.section.id)};
+function showPreview(d,scroll){if(!d||!d.siteId)return false;
+ [['preview','siteLink'],['cmdPreview','cmdSiteLink']].forEach(function(pair){
+  var f=$(pair[0]);if(d.siteHtml){f.removeAttribute('src');f.srcdoc=d.siteHtml}
+  else{f.removeAttribute('srcdoc');f.src='/api/test/site/'+d.siteId}
+  $(pair[1]).innerHTML='Preview taiyaar: <a href="/api/test/site/'+d.siteId+'" target="_blank" rel="noopener">naye tab me kholo (owner-only)</a> · Builder (deterministic) — LLM nahi'});
+ $('cmdPreviewCard').style.display='block';
+ if(scroll)$('cmdPreviewCard').scrollIntoView({behavior:'smooth',block:'start'});
+ return true}
 $('send').onclick=async function(){if(!cur){alert('Pehle section chuno ya banao');return}
  var text=$('text').value;$('text').value='';
  $('chat').innerHTML+='<div class="msg user">'+esc(text)+'</div>';
  var d=await api('/api/test/chat','POST',{section_id:cur,text:text});
  var reply=d.reply||d.error||'';
- if(d.intent==='unknown'){var rec=await api('/api/jarvis/memory/search','POST',{query:text});
-  var ctx=(rec.hits||[]).map(function(h){return h.title+': '+h.body}).join(String.fromCharCode(10));
-  var a=await api('/api/jarvis/ask','POST',{text:text,context:ctx});
-  reply=a.ok?a.reply:(ctx?('Yaad se mila: '+ctx):(reply+' '+a.reason))}
- $('chat').innerHTML+='<div class="msg jarvis">'+esc(reply)+'</div>';
- $('plan').textContent='Intent: '+d.intent+' · Plan: '+(d.plan||[]).join(' > ');
- speak(reply);pollLive()};
+ var modelTag='Workflow engine (deterministic) — LLM nahi';
+ if(d.intent==='unknown'){var a=await api('/api/jarvis/ask','POST',{text:text});
+  if(a.ok){reply=a.reply;modelTag='AI: '+a.model+' · key: '+a.key_source}
+  else{reply=reply+' '+(a.reason||'');
+   modelTag='AI jawab nahi bana — koshish: '+(a.tried||[]).map(function(t){return t.model+': '+t.status}).join('; ')}}
+ $('chat').innerHTML+='<div class="msg jarvis">'+esc(reply)
+  +'<div class="note" style="margin-top:6px;border-top:1px solid #7a2438;padding-top:4px">'+esc(modelTag)+'</div></div>';
+ $('plan').textContent='Intent: '+d.intent+' · Plan: '+(d.plan||[]).join(' > ')+' · '+modelTag;
+ speak(reply);pollLive();showPreview(d,true)};
 async function pollLive(){if(!cur)return;var d=await api('/api/test/live?section_id='+cur);
- if(d.ok)$('liveOut').textContent=JSON.stringify({current:d.current,agents:d.agents,pending:d.pending},null,2)}
+ if(d.ok)$('liveOut').textContent=JSON.stringify({ai_chain:aiChainLabel,current:d.current,agents:d.agents,pending:d.pending},null,2)}
+setInterval(function(){if($('sec-command').classList.contains('on'))pollLive()},2000);
 $('teamBtn').onclick=async function(){if(!cur){alert('Pehle Command me section chuno');show('command');return}
  var d=await api('/api/test/team','POST',{section_id:cur,task:$('teamTask').value});
  $('teamOut').textContent=(d.summary||d.error)+'\\n\\n'+JSON.stringify(d.results,null,2);speak(d.summary||'')};
-$('siteBtn').onclick=async function(){if(!cur){alert('Pehle Command me section chuno');show('command');return}
- var d=await api('/api/test/chat','POST',{section_id:cur,text:'website banao '+$('siteBrief').value});
- if(d.siteId){$('preview').src='/api/test/site/'+d.siteId;
-  $('siteLink').textContent='Share/preview link (owner-only): /api/test/site/'+d.siteId}
- speak(d.reply||'')};
+$('siteBtn').onclick=async function(){var brief=$('siteBrief').value.trim();
+ if(!brief){$('siteLink').textContent='Pehle likho kis ke liye website hai — jaise: chai dukaan';return}
+ $('siteLink').textContent='Preview ban raha hai…';
+ var d=await api('/api/jarvis/website','POST',{brief:brief,section_id:cur||undefined});
+ if(d.ok&&showPreview(d,false)){$('preview').scrollIntoView({behavior:'smooth',block:'start'});speak(d.reply||'')}
+ else{$('siteLink').textContent='Preview nahi bana: '+(d.error||'unknown error')}};
 $('scrapeBtn').onclick=async function(){var d=await api('/api/test/scrape','POST',{url:$('scrapeUrl').value,section_id:cur||'console'});
  $('scrapeOut').textContent=JSON.stringify(d.scrape,null,2)};
+// ---- API Key BYOK setup (APK jaisa: secure entry, encrypted, remove) ----
+async function loadKeyStatus(){try{var d=await api('/api/admin/keys');
+ $('keyAccount').textContent=d.account_email||$('keyAccount').textContent;
+ $('keyStatus').textContent='Gemini BYOK key: '+(d.has_gemini_key?'SET hai (encrypted, dikhti nahi)':'set nahi hai')
+  +' · Groq BYOK key: '+(d.has_groq_key?'SET hai (encrypted, dikhti nahi)':'set nahi hai')
+  +' · Founder backup: Gemini '+(d.founder_gemini_key_set?'set':'nahi')+', Groq '+(d.founder_groq_key_set?'set':'nahi');
+ }catch(e){$('keyStatus').textContent='Key status load nahi hua — owner session se login karke kholo.'}}
+async function setKey(kind,inputId){var v=$(inputId).value.trim();
+ if(!v){$('keyNote').textContent='Pehle key daalo — khali set nahi hoga.';return}
+ $('keyNote').textContent='Key live-validate ho rahi hai…';
+ var body={};body[kind+'_key']=v;
+ var d=await api('/api/admin/keys/'+kind,'POST',body);
+ $(inputId).value='';
+ if(d.ok){$('keyNote').textContent=(kind==='gemini'?'Gemini':'Groq')+' key set ho gayi — encrypted save hai, ab Jarvis isi key se chalega. Jawab par model + key source dikhega.';loadKeyStatus();loadStatus()}
+ else{$('keyNote').textContent='Key set nahi hui: '+(d.error==='invalid_key'?'key galat hai (live-validate fail) — sahi key daalo':(d.error||'unknown error'))}}
+async function removeKey(kind){var d=await api('/api/admin/keys/'+kind+'/remove','POST',{});
+ if(d.ok){$('keyNote').textContent=(kind==='gemini'?'Gemini':'Groq')+' BYOK key remove ho gayi.';loadKeyStatus();loadStatus()}
+ else{$('keyNote').textContent='Remove nahi hua: '+(d.error||'unknown error')}}
+$('geminiKeyBtn').onclick=function(){setKey('gemini','geminiKeyIn')};
+$('groqKeyBtn').onclick=function(){setKey('groq','groqKeyIn')};
+$('geminiKeyRemove').onclick=function(){removeKey('gemini')};
+$('groqKeyRemove').onclick=function(){removeKey('groq')};
 // ---- cafe/common/triage/creator ----
 async function loadCatalogues(){var c=await api('/api/jarvis/cafe');
  $('cafeSvc').innerHTML=(c.services||[]).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+'</option>'}).join('');
@@ -758,9 +968,8 @@ function loadMcp(){$('mcpOut').textContent=
 var hud=$('hud');
 hud.onclick=function(){if(hud.classList.contains('open'))return;hud.classList.add('open');
  hud.innerHTML='<b>Jarvis HUD (web panel)</b><p class="note">Asal overlay dusre apps ke upar phone par hai 📱. '
- +'Yahan: circle tap → square panel, transparency slider, permission Allow / Allow all time / Deny.</p>'
+ +'Yahan: circle tap → square panel, transparency slider. Permission Allow / Allow all time / Deny APK HUD me asal hai — web me uske nakli button nahi (parity rule 2026-12-12).</p>'
  +'<input type="range" min="40" max="100" value="100" id="hudOp">'
- +'<button class="ghost">Allow</button><button class="ghost">Allow all time</button><button class="ghost">Deny</button>'
  +'<button class="act" id="hudClose">Band karo</button>';
  $('hudOp').oninput=function(){hud.style.opacity=$('hudOp').value/100};
  $('hudClose').onclick=function(e){e.stopPropagation();hud.classList.remove('open');hud.textContent='J';hud.style.opacity=1}};
@@ -828,7 +1037,7 @@ async function loadMcpTools(){var d=await api('/api/jarvis/mcp','POST',{jsonrpc:
 $('mcpCall').onclick=async function(){var args={};try{args=JSON.parse($('mcpArgs').value||'{}')}catch(e){$('mcpResult').textContent='Arguments JSON sahi nahi hai.';return}
  var d=await api('/api/jarvis/mcp','POST',{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:$('mcpTool').value,arguments:args}});
  $('mcpResult').textContent=JSON.stringify(d,null,2)};
-loadSections();loadCatalogues();
+loadSections();loadCatalogues();loadStatus();loadKeyStatus();
 loadTabs();loadMcpTools();loadKind('research');
 CRUD.forEach(function(c){loadKind(c[0])});
 ['cafe_case','common_case','triage','creator','space'].forEach(loadKind);
