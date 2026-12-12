@@ -39,6 +39,8 @@ export const RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = 
   webhook: { limit: 30, windowMs: 60_000 },
   // Hub v61 (vc151, C19 file links): 30/min per link/tenant.
   filelinks: { limit: 30, windowMs: 60_000 },
+  // Hub v62 (vc154, C18 sandbox transform): 30/min per tenant.
+  sandbox: { limit: 30, windowMs: 60_000 },
   billing: { limit: 30, windowMs: 60_000 },
   billingAdmin: { limit: 30, windowMs: 60_000 },
   e2b: { limit: 30, windowMs: 60_000 },
