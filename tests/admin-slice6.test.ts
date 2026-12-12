@@ -228,7 +228,7 @@ describe("admin slice 6 — Groq key set endpoint", () => {
     expect(before.body.has_gemini_key).toBe(false);
     expect(before.body.has_groq_key).toBe(false);
     expect(Object.keys(before.body).sort()).toEqual(
-      ["founder_gemini_key_set", "founder_groq_key_set", "github_admin_token_set", "has_gemini_key", "has_groq_key", "ok"].sort(),
+      ["account_email", "founder_gemini_key_set", "founder_groq_key_set", "github_admin_token_set", "has_gemini_key", "has_groq_key", "ok"].sort(),
     );
     stubValidationFetch(true);
     await callHub(db, "POST", "/api/admin/keys/groq", { groq_key: "gsk_test_valid_123" }, { cookie });
@@ -236,6 +236,30 @@ describe("admin slice 6 — Groq key set endpoint", () => {
     expect(after.body.has_groq_key).toBe(true);
     expect(after.body.has_gemini_key).toBe(false);
     expect(JSON.stringify(after.body)).not.toContain("gsk_");
+  });
+});
+
+describe("hub v77 — BYOK remove (APK jaisa set/replace/remove)", () => {
+  it("remove Gemini+Groq: column NULL, audit delete, account_email saaf, bina auth 404", async () => {
+    const db = new FakeD1();
+    await seedTenant(db);
+    const cookie = await ownerCookie(db);
+    stubValidationFetch(true);
+    await callHub(db, "POST", "/api/admin/keys/gemini", { gemini_key: "AIza_test_valid_123" }, { cookie });
+    await callHub(db, "POST", "/api/admin/keys/groq", { groq_key: "gsk_test_valid_123" }, { cookie });
+    const noAuth = await callHub(db, "POST", "/api/admin/keys/gemini/remove", {});
+    expect(noAuth.status).toBe(404);
+    const r1 = await callHub(db, "POST", "/api/admin/keys/gemini/remove", {}, { cookie });
+    expect(r1.status).toBe(200);
+    expect(r1.body.account_email).toBe(OWNER_ADMIN_EMAIL);
+    const r2 = await callHub(db, "POST", "/api/admin/keys/groq/remove", {}, { cookie });
+    expect(r2.status).toBe(200);
+    const encs = await tenantKeyEncs(db);
+    expect(encs.gemini).toBeNull();
+    expect(encs.groq).toBeNull();
+    const audit = await keyAuditRows(db);
+    expect(audit.filter((a) => a.action === "delete")).toHaveLength(2);
+    expect(JSON.stringify([r1.body, r2.body])).not.toContain("test_valid");
   });
 });
 
@@ -278,10 +302,10 @@ describe("admin slice 6 — version 29 (bumped by hub pairing-path fixes)", () =
     await seedTenant(db);
     const health = await callHub(db, "GET", "/health");
     expect(health.status).toBe(200);
-    expect(health.body.version).toBe("77");
+    expect(health.body.version).toBe("78");
     const cookie = await ownerCookie(db);
     const ov = await callHub(db, "GET", "/api/admin/overview", null, { cookie });
     expect(ov.status).toBe(200);
-    expect(ov.body.version).toBe("77");
+    expect(ov.body.version).toBe("78");
   });
 });

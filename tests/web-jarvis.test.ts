@@ -101,6 +101,16 @@ describe("model/voice sach + page", () => {
     expect(JSON.stringify(s)).toContain("gemini-3.5-flash-lite");
     expect((s.phone_only as string[]).join(" ")).toContain("Shizuku");
     expect((s.model as { groq_key_set: boolean }).groq_key_set).toBe(false);
+    expect((s.model as { gemini_key_set: boolean }).gemini_key_set).toBe(false);
+    expect(JSON.stringify(s)).toContain("chain_label");
+    expect(JSON.stringify(s)).toContain("API key set karo");
+    expect((s.account as { email: string }).email).toBe("flipify.com@gmail.com");
+    const withKeys = await j(await call(db, "/api/jarvis/status", "GET", {},
+      { geminiKey: "g-not-real", geminiKeySource: "founder hub key (Worker secret)", groqKey: "q-not-real", groqKeySource: "BYOK (aapki Admin me saved key)" }));
+    expect((withKeys.model as { gemini_key_set: boolean }).gemini_key_set).toBe(true);
+    expect((withKeys.model as { active_first: string }).active_first).toContain("gemini-3.5-flash-lite");
+    expect(JSON.stringify(withKeys)).not.toContain("g-not-real");
+    expect(JSON.stringify(withKeys)).not.toContain("q-not-real");
   });
   it("ask bina key saaf mana, key ke saath asal Groq jawab", async () => {
     const no = await askLlm("kuch batao", {});
@@ -112,14 +122,64 @@ describe("model/voice sach + page", () => {
     const yes = await askLlm("kuch batao", { groqKey: "test-key-not-real", fetchFn: fakeFetch });
     expect(yes.ok).toBe(true);
     expect(yes.model).toContain("gpt-oss-120b");
+    expect(yes.model).toContain("backup");
     expect(JSON.stringify(yes)).not.toContain("test-key-not-real");
+  });
+  it("ask chain: Gemini 3.5 pehle, fail par 3.1, phir Groq backup — model naam har baar", async () => {
+    const urls: string[] = [];
+    const geminiOk = (async (u: string) => {
+      urls.push(String(u));
+      return new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: "Gemini jawab" }] } }],
+      }), { status: 200 });
+    }) as typeof fetch;
+    const first = await askLlm("sawal", { geminiKey: "g-not-real", geminiKeySource: "founder hub key (Worker secret)", groqKey: "q-not-real", fetchFn: geminiOk });
+    expect(first.ok).toBe(true);
+    expect(first.model).toBe("Gemini gemini-3.5-flash-lite");
+    expect(urls[0]).toContain("gemini-3.5-flash-lite");
+    expect(JSON.stringify(first)).not.toContain("g-not-real");
+
+    const seen: string[] = [];
+    const flaky = (async (u: string) => {
+      seen.push(String(u));
+      if (String(u).includes("gemini-3.5")) return new Response("quota", { status: 429 });
+      if (String(u).includes("gemini-3.1")) return new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: "3.1 jawab" }] } }],
+      }), { status: 200 });
+      return new Response("no", { status: 500 });
+    }) as typeof fetch;
+    const second = await askLlm("sawal", { geminiKey: "g-not-real", groqKey: "q-not-real", fetchFn: flaky });
+    expect(second.model).toBe("Gemini gemini-3.1-flash-lite");
+    expect(second.tried.map((t) => t.status)).toContain("HTTP 429");
+
+    const allGeminiDown = (async (u: string) => {
+      if (String(u).includes("generativelanguage")) return new Response("down", { status: 503 });
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "Groq backup jawab" } }],
+      }), { status: 200 });
+    }) as typeof fetch;
+    const third = await askLlm("sawal", { geminiKey: "g-not-real", groqKey: "q-not-real", fetchFn: allGeminiDown });
+    expect(third.model).toContain("Groq openai/gpt-oss-120b (backup)");
+    expect(third.tried.length).toBe(3);
+  });
+  it("website preview bina section: siteHtml srcdoc + link, khali brief saaf error", async () => {
+    const db = new FakeD1();
+    const r = await j(await call(db, "/api/jarvis/website", "POST", { brief: "chai dukaan" }));
+    expect(r.ok).toBe(true);
+    expect(String(r.siteHtml)).toContain("chai dukaan");
+    expect(String(r.preview_url)).toContain("/api/test/site/");
+    expect(String(r.model)).toContain("LLM nahi");
+    const bad = await call(db, "/api/jarvis/website", "POST", { brief: "  " });
+    expect(bad.status).toBe(400);
   });
   it("page me har section + TTS/STT/HUD/lite/phone-only label", () => {
     const html = jarvisPage("owner@example.com");
     for (const w of ["Jarvis Home", "Command", "Subagent Team", "Jarvis Cafe", "Common Services",
       "Website Builder", "Scraping", "Triage", "Creator", "Skills", "Logs", "Backup",
       "speechSynthesis", "SpeechRecognition", "Swara nahi", "phone-only", "HUD", "Lite mode",
-      "First-run", "MCP", "auto-start kabhi nahi"]) expect(html).toContain(w);
+      "First-run", "MCP", "auto-start kabhi nahi", "aiBanner", "AI chain",
+      "cmdPreview", "srcdoc", "Workflow engine (deterministic)", "API key set karo",
+      "Section chune bina bhi chalega", "API Key — APK jaisa BYOK setup", "Gemini key remove karo", "Account:"]) expect(html).toContain(w);
   });
   it("page JS syntax sahi hai (browser me chalega)", () => {
     const html = jarvisPage("owner@example.com");

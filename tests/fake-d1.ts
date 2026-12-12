@@ -85,7 +85,7 @@ const PK: Record<string, string[]> = {
   // Hub v74 (0061 backend live view): TEXT ids.
   test_runs: ["id"],
   test_agent_status: ["id"],
-  // Hub v77 (0062 web Jarvis): TEXT id.
+  // Hub v78 (0062 web Jarvis): TEXT id.
   web_items: ["id"],
 };
 
