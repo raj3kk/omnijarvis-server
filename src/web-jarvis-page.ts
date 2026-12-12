@@ -90,7 +90,7 @@ a{color:#a4133c}body.lite .litehide{display:none}
 <span class="note">${email.replace(/</g, "&lt;")}</span><br>
 <span class="note" id="licenceState">Licence — kholne ke liye tap karo</span></div>
 <div id="dlist">${drawer}</div>
-<div id="dfoot">Jarvis Web (APK 2.0.1 structure) · Hub v85</div></nav>
+<div id="dfoot">Jarvis Web (APK 2.0.2 structure) · Hub v86</div></nav>
 <main>
 <section id="tab-0" class="on"><div class="card">
 <input id="newTitle" placeholder="Naye chat section ka naam (auto-create nahi hota)">
@@ -99,7 +99,7 @@ a{color:#a4133c}body.lite .litehide{display:none}
 <textarea id="text" rows="2" placeholder="Jarvis ko bolo… website banao chai dukaan / website check karo / aaj ki badi news / Flow99 login karo"></textarea>
 <button class="act" id="send">Bhejo</button>
 <button class="ghost" id="micBtn">🎙 Mic se bolo</button>
-<span class="note" id="micNote">Mic manual hai, auto-start kabhi nahi. Browser TTS Swara nahi hai 📱.</span>
+<span class="note" id="micNote">Mic manual hai, auto-start kabhi nahi. Browser TTS Swara nahi hai 📱.</span><span class="note" id="voiceNote" role="status"></span>
 <p class="note" id="plan"></p></div>
 <div class="card" id="cmdPreviewCard" style="display:none"><h3>Website preview</h3>
 <iframe id="cmdPreview" class="preview" title="website preview"></iframe><p class="note" id="cmdSiteLink"></p></div>
@@ -180,7 +180,7 @@ ${crud("space", "Space")}</section>
 <section id="tab-28"><div class="card">
 <p class="note">Planner · Browser · Research · Builder · Keeper · Supervisor · Checker. Discuss Logs me, chat me sirf final.</p>
 <input id="teamTask" placeholder="Team ko kaam do…"><button class="act" id="teamBtn">Team chalao</button>
-<pre id="teamOut"></pre></div></section>
+<pre id="teamOut"></pre><h3>Backend Live View (agents + logs)</h3><pre id="teamLive">—</pre></div></section>
 
 <section id="tab-5"><div class="card"><div id="tabBar"></div>
 <input id="addr" placeholder="URL — example.com">
@@ -267,7 +267,7 @@ ${crud("vault_note", "Vault note (secret nahi)")}</section>
    badalte hi scroll top — warna viewport khali jagah par reh
    jata hai aur lagta hai section khula hi nahi. */
 var LABELS=${JSON.stringify(APK_SECTIONS)};
-function showTab(i){document.querySelectorAll('main section').forEach(function(s){s.classList.toggle('on',s.id==='tab-'+i)});
+function showTab(i){if(!LABELS[i])i=0;document.querySelectorAll('main section').forEach(function(s){s.classList.toggle('on',s.id==='tab-'+i)});
  document.querySelectorAll('.ditem').forEach(function(b){b.classList.toggle('on',Number(b.dataset.tab)===i)});
  document.getElementById('topTitle').textContent=LABELS[i]||'Jarvis';closeDrawer();
  window.scrollTo(0,0);
@@ -290,15 +290,71 @@ document.getElementById('dlist').addEventListener('click',function(e){
 <script>
 var $=function(id){return document.getElementById(id)};
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
-async function api(p,m,b){var r=await fetch(p,{method:m||'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return r.json()}
-function speak(t){if(!$('speakToggle').checked||!window.speechSynthesis)return;
- speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(String(t).slice(0,600));u.lang='hi-IN';
- var v=speechSynthesis.getVoices().filter(function(x){return x.lang&&x.lang.indexOf('hi')===0})[0];if(v)u.voice=v;speechSynthesis.speak(u)}
-$('stopSpeak').onclick=function(){if(window.speechSynthesis)speechSynthesis.cancel()};
-$('micBtn').onclick=function(){var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+async function api(p,m,b,extSignal){var ctrl=(window.AbortController?new AbortController():null);
+ var timer=ctrl?setTimeout(function(){ctrl.abort()},45000):null;
+ var onExt=function(){if(ctrl)ctrl.abort()};
+ if(extSignal&&ctrl){if(extSignal.aborted)ctrl.abort();else extSignal.addEventListener('abort',onExt,{once:true})}
+ try{var r=await fetch(p,{method:m||'GET',headers:{'Content-Type':'application/json'},
+  body:b?JSON.stringify(b):undefined,signal:ctrl?ctrl.signal:undefined});
+  var d=await r.json().catch(function(){return null});
+  return d||{ok:false,error:'Server se sahi jawab nahi aaya (HTTP '+r.status+') — dobara bhejo.'}}
+ catch(e){return{ok:false,aborted:!!(extSignal&&extSignal.aborted),error:(extSignal&&extSignal.aborted)
+  ?'Purana kaam park — naya kaam upar hai.'
+  :(e&&e.name==='AbortError')
+  ?'Jawab me bahut der ho gayi (45s timeout) — kaam atka nahi hai, dobara bhejo.'
+  :'Network fail — connection check karke dobara bhejo.'}}
+ finally{if(timer)clearTimeout(timer);if(extSignal)extSignal.removeEventListener('abort',onExt)}}
+var speakSeq=0;
+/* Point 7 shown==spoken: pura jawab bola jata hai, chup truncation
+   nahi. Lambe jawab vaakya chunks me queue hote hain; ek chunk fail
+   ho to bounded ek retry, phir visible note — jawab chat me rehta hai. */
+function speak(t){var text=String(t||'').trim();if(!text)return;
+ if(!$('speakToggle').checked)return;
+ if(!window.speechSynthesis){$('voiceNote').textContent=' Bolna is browser me nahi hai — jawab chat me hai.';return}
+ var seq=++speakSeq;
+ var chunks=text.match(/[^.!?।\\n]+[.!?।]?/g)||[text];
+ chunks=chunks.map(function(c){return c.trim()}).filter(Boolean);
+ try{speechSynthesis.cancel();
+  var voice=speechSynthesis.getVoices().filter(function(x){return x.lang&&x.lang.indexOf('hi')===0})[0];
+  chunks.forEach(function(chunk,idx){
+   var retried=false;
+   var say=function(){if(seq!==speakSeq)return;
+    var u=new SpeechSynthesisUtterance(chunk);u.lang='hi-IN';if(voice)u.voice=voice;
+    u.onstart=function(){if(seq===speakSeq)$('voiceNote').textContent=''};
+    u.onerror=function(e){if(seq!==speakSeq)return;
+     var err=(e&&e.error)||'unknown';
+     if(err==='interrupted'||err==='canceled')return;
+     if(!retried){retried=true;say();return}
+     $('voiceNote').textContent=' Bolna fail ('+err+') — jawab chat me upar hai, padh lo.'};
+    speechSynthesis.speak(u)};
+   say()})}
+ catch(e){$('voiceNote').textContent=' Bolna fail — jawab chat me upar hai, padh lo.'}}
+if(window.speechSynthesis&&speechSynthesis.onvoiceschanged!==undefined)
+ speechSynthesis.onvoiceschanged=function(){speechSynthesis.getVoices()};
+$('stopSpeak').onclick=function(){speakSeq++;if(window.speechSynthesis)speechSynthesis.cancel()};
+/* Mic rule (point 4): sirf button dabane par shuru, kabhi auto-start
+   ya restore nahi. Ek hi instance, dobara dabane par band, page
+   background/hide hote hi band — bina bole sunna kabhi nahi. */
+var micRec=null;
+function stopMic(note){if(micRec){try{micRec.stop()}catch(e){}micRec=null}
+ $('micBtn').textContent='🎙 Mic se bolo';
+ if(note)$('micNote').textContent=note}
+$('micBtn').onclick=function(){if(micRec){stopMic('Mic band. Manual hai, auto-start kabhi nahi.');return}
+ var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){$('micNote').textContent='Is browser me SpeechRecognition nahi — Chrome/Edge me chalega.';return}
- var rec=new SR();rec.lang='hi-IN';rec.onresult=function(e){$('text').value=e.results[0][0].transcript};
- rec.onerror=function(e){$('micNote').textContent='Mic error: '+e.error};rec.start();$('micNote').textContent='Sun raha hoon… bolo'};
+ var rec=new SR();rec.lang='hi-IN';rec.interimResults=false;
+ rec.onresult=function(e){$('text').value=e.results[0][0].transcript};
+ rec.onerror=function(e){micRec=null;$('micBtn').textContent='🎙 Mic se bolo';
+  $('micNote').textContent=(e.error==='not-allowed'||e.error==='service-not-allowed')
+   ?'Mic permission band hai — browser site settings me mic Allow karo, phir button dabao.'
+   :'Mic error: '+e.error+' — button dabakar dobara koshish karo.'};
+ rec.onend=function(){if(micRec===rec){micRec=null;$('micBtn').textContent='🎙 Mic se bolo';
+  if($('micNote').textContent.indexOf('Sun raha')===0)$('micNote').textContent='Mic band. Manual hai, auto-start kabhi nahi.'}};
+ try{rec.start();micRec=rec;$('micBtn').textContent='⏹ Mic roko';
+  $('micNote').textContent='Sun raha hoon… bolo (dobara dabane par band)'}
+ catch(e){micRec=null;$('micNote').textContent='Mic shuru nahi hua — dobara button dabao.'}};
+document.addEventListener('visibilitychange',function(){if(document.hidden)stopMic()});
+window.addEventListener('pagehide',function(){stopMic()});
 async function loadKind(kind){var d=await api('/api/jarvis/items?kind='+kind);
  document.querySelectorAll('[data-kind="'+kind+'"]').forEach(function(box){
   box.innerHTML=(d.items||[]).map(function(it){return '<div class="item"><b>'+esc(it.title)+'</b> <span class="tag">'+esc(it.status)+'</span>'
@@ -336,10 +392,12 @@ async function loadStatus(){var d=await api('/api/jarvis/status');var m=d.model|
   +'<div class="stat"><b>'+d.skills+'</b>skills</div>'}
 var cur=null,lastSiteId=null;
 async function loadSections(){var d=await api('/api/test/sections');
+ var saved=null;try{saved=localStorage.getItem('jarvis-cur-sec')}catch(e){}
+ if(saved&&!cur&&(d.sections||[]).some(function(x){return x.id===saved}))openSec(saved);
  $('sections').innerHTML=(d.sections||[]).map(function(s){
   return '<button class="ghost" data-sec="'+s.id+'">'+esc(s.title)+'</button>'}).join('')||'<p class="note">Koi section nahi — pehle banao.</p>';
  document.querySelectorAll('[data-sec]').forEach(function(b){b.onclick=function(){openSec(b.dataset.sec)}})}
-async function openSec(id){cur=id;var d=await api('/api/test/sections/'+id);
+async function openSec(id){cur=id;try{localStorage.setItem('jarvis-cur-sec',id)}catch(e){}var d=await api('/api/test/sections/'+id);
  $('curTitle').textContent=String(d.section.title||'').slice(0,120);$('curTitle').title=d.section.title||'';
  $('chat').innerHTML=(d.messages||[]).map(function(m){return '<div class="msg '+m.role+'">'+esc(m.text)+'</div>'}).join('');pollLive()}
 $('newSec').onclick=async function(){var d=await api('/api/test/sections','POST',{title:$('newTitle').value});
@@ -350,39 +408,78 @@ function showPreview(d){if(!d||!d.siteId)return false;lastSiteId=d.siteId;
   else{f.removeAttribute('srcdoc');f.src='/api/test/site/'+d.siteId}
   $(pair[1]).innerHTML='Preview: <a href="/api/test/site/'+d.siteId+'" target="_blank" rel="noopener">naye tab me (owner-only)</a>'});
  $('cmdPreviewCard').style.display='block';return true}
-$('send').onclick=async function(){if(!cur){alert('Pehle section chuno ya banao');return}
- var text=$('text').value;$('text').value='';
+/* Point 8: naya kaam purane atke se upar. Send kabhi block nahi —
+   wahi text dobara ho to duplicate reaction, alag text ho to purana
+   abort+park chup, naya turant chat me dikhe aur jawab de. */
+var sendSeq=0,sendCtrl=null,sendText='';
+$('send').onclick=async function(){
+ if(!cur){alert('Pehle section chuno ya banao');return}
+ var text=$('text').value.trim();if(!text){$('plan').textContent='Pehle kuch likho, phir bhejo.';return}
+ if(sendCtrl&&sendText===text.toLowerCase()){$('plan').textContent='Wahi kaam chal raha hai — duplicate nahi chalega.';return}
+ var sec=cur;var seq=++sendSeq;
+ if(sendCtrl)sendCtrl.abort();
+ sendCtrl=window.AbortController?new AbortController():null;sendText=text.toLowerCase();
+ var signal=sendCtrl?sendCtrl.signal:undefined;
+ $('send').textContent='Bhejo (naya kaam upar rahega)';
+ $('text').value='';
  $('chat').innerHTML+='<div class="msg user">'+esc(text)+'</div>';
- var d=await api('/api/test/chat','POST',{section_id:cur,text:text});
- var reply=d.reply||d.error||'';var tag='Workflow engine — LLM nahi';
- if(d.intent==='unknown'){var a=await api('/api/jarvis/ask','POST',{text:text});
-  if(a.ok){reply=a.reply;tag='AI: '+a.model+' · key: '+a.key_source}
-  else{reply=reply+' '+(a.reason||'');tag='AI jawab nahi bana'}}
- $('chat').innerHTML+='<div class="msg jarvis">'+esc(reply)+'<div class="note">'+esc(tag)+'</div></div>';
- $('plan').textContent='Intent: '+d.intent+' · '+(d.plan||[]).join(' > ');
- speak(reply);pollLive();showPreview(d)};
-async function pollLive(){if(!cur)return;var d=await api('/api/test/live?section_id='+cur);
- if(d.ok)$('liveOut').textContent=JSON.stringify({current:d.current,agents:d.agents,pending:d.pending},null,2)}
-setInterval(function(){if($('tab-0').classList.contains('on'))pollLive()},3000);
+ $('plan').textContent='Kaam mil gaya — jawab yahi aayega.';
+ pollLive();
+ try{
+  var d=await api('/api/test/chat','POST',{section_id:sec,text:text},signal);
+  if(seq!==sendSeq||d.aborted||d.superseded)return;
+  var reply=d.spoken||d.reply||d.error||'';var tag=d.source?('Source: '+d.source.label):'Workflow engine — LLM nahi';
+  if(d.intent==='unknown'){var a=await api('/api/jarvis/ask','POST',{text:text},signal);
+   if(seq!==sendSeq||a.aborted)return;
+   if(a.ok){reply=a.spoken||a.reply;tag='Source: '+((a.source&&a.source.label)||('AI: '+a.model))}
+   else{reply=(reply?reply+' ':'')+(a.reason||a.error||'AI jawab nahi bana');tag='Source: koi nahi — AI jawab nahi bana'}
+   await api('/api/test/chat/finalize','POST',{section_id:sec,reply:reply})}
+  if(seq!==sendSeq)return;
+  if(cur!==sec){$('plan').textContent='Jawab aa gaya tha, lekin section badal gaya — purane section me kholo.';return}
+  var alt=d.alternative?'<div><a href="'+esc(d.alternative.url)+'" target="_blank" rel="noopener">'+esc(d.alternative.label)+'</a></div>':'';
+  $('chat').innerHTML+='<div class="msg jarvis">'+esc(reply)+alt+'<div class="note">'+esc(tag)+'</div></div>';
+  /* Plan/process chat me nahi — Backend Live View/logs me hai. */
+  $('plan').textContent='';
+  speak(reply);pollLive();showPreview(d);
+ }finally{if(seq===sendSeq){sendCtrl=null;sendText='';$('send').textContent='Bhejo'}}};
+function renderLive(d){if(!d||!d.ok)return;
+ var lines=[];
+ if(d.current)lines.push('Current: '+d.current.task+' ['+d.current.state+'] '+d.current.detail);
+ (d.agents||[]).forEach(function(a){lines.push(a.agent+': '+a.status+' — '+a.detail)});
+ if(d.pending)lines.push('Park: '+d.pending.label+' ('+d.pending.reason+')');
+ (d.parked||[]).forEach(function(p){lines.push('Park queue: '+p.label+' ('+p.reason+')')});
+ lines.push('--- backend logs ---');
+ (d.logs||[]).slice(-40).forEach(function(l){lines.push('['+l.actor+'] '+l.event+': '+l.detail)});
+ var txt=lines.join('\\n');
+ $('liveOut').textContent=txt;
+ var teamLive=$('teamLive');if(teamLive)teamLive.textContent=txt}
+async function pollLive(){if(!cur)return;var d=await api('/api/test/live?section_id='+cur);renderLive(d)}
+setInterval(function(){if(!document.hidden&&($('tab-0').classList.contains('on')||$('tab-28').classList.contains('on')))pollLive()},2000);
 $('teamBtn').onclick=async function(){if(!cur){alert('Pehle Command me section chuno');showTab(0);return}
- var d=await api('/api/test/team','POST',{section_id:cur,task:$('teamTask').value});
- $('teamOut').textContent=(d.summary||d.error)+'\\n\\n'+JSON.stringify(d.results,null,2);speak(d.summary||'')};
+ var task=$('teamTask').value.trim();if(!task){$('teamOut').textContent='Pehle team ko kaam likho.';return}
+ $('teamOut').textContent='Team kaam baant kar parallel chal rahi hai — live view neeche hai.';
+ pollLive();
+ var d=await api('/api/test/team','POST',{section_id:cur,task:task});
+ /* Shown==spoken: teamOut me wahi summary jo bola jayega; subtask/
+    checker/parallel saboot live view+logs me. */
+ $('teamOut').textContent=d.summary||d.error||'Team jawab nahi bana';
+ speak(d.summary||'');pollLive()};
 var sitePlanReady=false;
 $('siteBtn').onclick=async function(){var brief=$('siteBrief').value.trim();
  if(!brief){$('siteLink').textContent='Pehle likho kis ke liye website hai.';return}
  if(!sitePlanReady){var d=await api('/api/jarvis/website','POST',{brief:brief,section_id:cur||undefined});
   if(d.ok&&d.stage==='plan'){sitePlanReady=true;$('siteBtn').textContent='2. Jawab ke hisaab se website banao';
    $('siteReport').textContent='Plan:\\n'+d.plan.map(function(x,i){return (i+1)+'. '+x}).join('\\n')+'\\n\\nBata dijiye:\\n'+d.questions.map(function(q,i){return (i+1)+'. '+q}).join('\\n');
-   $('siteLink').textContent=d.reply;speak('Plan taiyaar hai. Sawalon ke jawab likh dijiye, phir website banaunga.')}
+   $('siteLink').textContent=d.reply;speak(d.reply)}
   else $('siteLink').textContent='Plan nahi bana: '+(d.error||'');return}
  var d2=await api('/api/jarvis/website','POST',{brief:brief,answers:$('siteAnswers').value,confirm_plan:true,section_id:cur||undefined});
- if(d2.ok){showPreview(d2);speak(d2.reply||'');sitePlanReady=false;$('siteBtn').textContent='1. Plan banao (pehle samjho)'}
+ if(d2.ok){showPreview(d2);$('siteLink').textContent=d2.reply||'';speak(d2.reply||'');sitePlanReady=false;$('siteBtn').textContent='1. Plan banao (pehle samjho)'}
  else $('siteLink').textContent='Nahi bana: '+(d2.error||'')};
 $('siteCheckBtn').onclick=async function(){var d=await api('/api/jarvis/website/check','POST',{site_id:lastSiteId||undefined});
  $('siteReport').textContent=d.ok?('Jarvis check: '+d.score+'/'+d.total+' pass\\n'+d.checks.map(function(c){return (c.ok?'✓ ':'✗ ')+c.name+' — '+c.detail}).join('\\n')):d.error;
  if(d.siteId)lastSiteId=d.siteId};
 $('siteFixBtn').onclick=async function(){var d=await api('/api/jarvis/website/fix','POST',{site_id:lastSiteId||undefined});
- if(d.ok){$('siteReport').textContent=d.note;showPreview({siteId:d.siteId,siteHtml:d.siteHtml});speak('Website theek ho gayi')}
+ if(d.ok){$('siteReport').textContent=d.note;showPreview({siteId:d.siteId,siteHtml:d.siteHtml});speak(d.note)}
  else $('siteReport').textContent=d.error};
 $('projBtn').onclick=async function(){var d=await api('/api/jarvis/projects');
  $('projOut').textContent=(d.projects||[]).map(function(x){return x.title+' · '+x.score+'/'+x.total+' · '+x.preview_url}).join('\\n')||'Koi project nahi.'};
@@ -461,7 +558,7 @@ $('geminiKeyBtn').onclick=function(){setKey('gemini','geminiKeyIn')};
 $('groqKeyBtn').onclick=function(){setKey('groq','groqKeyIn')};
 $('geminiKeyRemove').onclick=function(){removeKey('gemini')};
 $('groqKeyRemove').onclick=function(){removeKey('groq')};
-var curTab=null,curUrl='';
+var curTab=null,curUrl='',curFingerprint='',opening=false;
 async function loadTabs(){var d=await api('/api/jarvis/browser/tabs');
  $('tabBar').innerHTML=(d.tabs||[]).map(function(t){
   return '<button class="ghost" data-btab="'+t.id+'" data-url="'+esc(t.meta)+'">'+esc(String(t.title).slice(0,28))+'</button><button class="ghost" data-closetab="'+t.id+'">×</button>'}).join('')||'<span class="note">Koi tab nahi.</span>';
@@ -470,8 +567,10 @@ async function loadTabs(){var d=await api('/api/jarvis/browser/tabs');
  document.querySelectorAll('#tabBar [data-btab]').forEach(function(b){b.onclick=function(){curTab=b.dataset.btab;$('addr').value=b.dataset.url;openUrl(b.dataset.url)}});
  document.querySelectorAll('#tabBar [data-closetab]').forEach(function(b){b.onclick=async function(){
   await api('/api/jarvis/items/delete','POST',{id:b.dataset.closetab});loadTabs()}});
+ if(!curTab&&(d.tabs||[]).length){var t0=d.tabs[0];curTab=t0.id;curUrl=t0.meta||'';
+  if(curUrl&&!$('addr').value)$('addr').value=curUrl}
  document.querySelectorAll('#histList [data-hist]').forEach(function(a){a.onclick=function(e){e.preventDefault();openUrl(a.dataset.hist)}})}
-function renderPage(d){var pg=d.page||{};curUrl=pg.url||curUrl;
+function renderPage(d){var pg=d.page||{};curUrl=pg.url||curUrl;curFingerprint=pg.fingerprint||curFingerprint;if(pg.url)$('addr').value=pg.url;
  if(pg.frameable){$('frame').style.display='block';$('frame').src=pg.url}else{$('frame').style.display='none'}
  var links=(pg.links||[]).map(function(l){return '<div><a href="#" data-link="'+esc(l.href)+'">'+esc(l.text)+'</a></div>'}).join('');
  var forms=(pg.forms||[]).map(function(f,fi){
@@ -487,12 +586,35 @@ function renderPage(d){var pg=d.page||{};curUrl=pg.url||curUrl;
   var fi=b.dataset.submitform,f=(pg.forms||[])[fi];var fields={};
   document.querySelectorAll('[data-form="'+fi+'"]').forEach(function(inp){if(!inp.disabled)fields[inp.dataset.field]=inp.value});
   var conf=document.querySelector('[data-confirm="'+fi+'"]');
-  var r=await api('/api/jarvis/browser/form','POST',{action:f.action,method:f.method,fields:fields,confirm:conf?conf.checked:false});
-  if(r.page)renderPage(r);loadTabs()}})}
-async function openUrl(u){var d=await api('/api/jarvis/browser/open','POST',{url:u,tab_id:curTab||undefined});
- if(d.tab_id)curTab=d.tab_id;$('browserNote').textContent=d.session_note||d.error||'';renderPage(d);loadTabs()}
+  if(opening)return;opening=true;
+  try{var r=await api('/api/jarvis/browser/form','POST',{action:f.action,method:f.method,fields:fields,
+    confirm:conf?conf.checked:false,prev_fingerprint:curFingerprint||undefined});
+   if(!r.ok||!r.page||!r.page.ok){
+    $('browserNote').textContent='Form nahi gaya: '+((r.page&&r.page.error)||r.error||'fail')
+     +' — purana screen waisa hi hai, dobara submit loop nahi chalega.';return}
+   $('browserNote').textContent=r.verify_note||'Form ke baad page khul gaya.';
+   renderPage(r);loadTabs()}
+  finally{opening=false}}})}
+var openSeq=0,openCtrl=null;
+async function openUrl(u){if(!String(u||'').trim())return;
+ /* Naya URL purane atke open se upar — purana abort, late screen nahi. */
+ var seq=++openSeq;if(openCtrl)openCtrl.abort();
+ openCtrl=window.AbortController?new AbortController():null;
+ opening=true;
+ try{var d=await api('/api/jarvis/browser/open','POST',
+   {url:u,tab_id:curTab||undefined,prev_fingerprint:curFingerprint||undefined},
+   openCtrl?openCtrl.signal:undefined);
+  if(seq!==openSeq||d.aborted)return;
+  var alt=d.alternative?' <a href="'+esc(d.alternative.url)+'" target="_blank" rel="noopener">'+esc(d.alternative.label)+'</a>':'';
+  if(!d.ok||!d.page||!d.page.ok){
+   $('browserNote').innerHTML=esc('Nahi khula: '+((d.page&&d.page.error)||d.error||'fail')
+    +' — purana screen waisa hi hai, dobara tap loop nahi chalega. Alternative route:')+alt;return}
+  if(d.tab_id)curTab=d.tab_id;
+  $('browserNote').innerHTML=esc((d.verify_note?d.verify_note+' ':'')+(d.session_note||''))+alt;
+  renderPage(d);loadTabs()}
+ finally{if(seq===openSeq){opening=false;openCtrl=null}}}
 $('goBtn').onclick=function(){openUrl($('addr').value)};
-$('newTabBtn').onclick=function(){curTab=null;$('addr').value='';$('pageView').innerHTML=''};
+$('newTabBtn').onclick=function(){curTab=null;curUrl='';curFingerprint='';$('addr').value='';$('pageView').innerHTML=''};
 $('extBtn').onclick=function(){var u=$('addr').value||curUrl;if(u)window.open(/^https?:/.test(u)?u:'https://'+u,'_blank')};
 (function(){var c=$('wbCanvas');if(!c)return;var ctx=c.getContext('2d');var draw=false;
  ctx.lineWidth=3;ctx.strokeStyle='#a4133c';

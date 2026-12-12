@@ -28,6 +28,10 @@ export interface TestDeps {
   /** Test-only failure injection (owner-gated route se hi aata hai). */
   failMode?: string;
   workerTimeoutMs?: number;
+  /** Supervisor timeout / naya-kaam preempt par asal fetch bhi ruke,
+   *  zombie worker retry ke saath duplicate na chale (point 11). */
+  signal?: AbortSignal;
+  scrapeTimeoutMs?: number;
 }
 
 const now = (d: TestDeps) => (d.nowMs ? d.nowMs() : Date.now());
@@ -127,7 +131,7 @@ export async function getLiveView(db: D1Like, sectionId: string, since = 0) {
     if (sec) { memory = parseMemory(sec.memory); pending = parsePending(sec.pending); }
   }
   const cursor = logRows.length ? Number(logRows[logRows.length - 1].created_at) : since;
-  return { ok: true, section_id: sid, current, history, agents, logs: logRows, cursor, memory, pending };
+  return { ok: true, section_id: sid, current, history, agents, logs: logRows, cursor, memory, pending, parked: memory.parked ?? [] };
 }
 
 export async function logEvent(db: D1Like, sectionId: string, actor: string, event: string, detail: string, deps: TestDeps = {}): Promise<void> {
@@ -138,7 +142,38 @@ export async function logEvent(db: D1Like, sectionId: string, actor: string, eve
 // ---------------------------------------------------------------- intent
 export type Intent =
   | "greeting" | "login_flow" | "otp_context" | "website" | "scrape"
-  | "team_task" | "website_check" | "website_fix" | "resume_explicit" | "payment" | "captcha" | "memory_query" | "news" | "booking" | "cafe" | "live_info" | "unknown";
+  | "team_task" | "website_check" | "website_fix" | "resume_explicit" | "payment" | "captcha" | "memory_query" | "news" | "booking" | "cafe" | "live_info" | "screen_query" | "media_play" | "train_info" | "unknown";
+
+/** 2.0.2 addendum 6-10: user ke bole slots (from/to/tareekh/topic)
+ *  nikalo, section memory me rakho — follow-up me dobara mat poochho,
+ *  naya explicit slot purane ko badle, baaki yaad rahe. */
+export interface Slots { from?: string; to?: string; date?: string; topic?: string; site?: string; service?: string; state?: string }
+const SLOT_STOP = new Set(["train", "ticket", "book", "karo", "batao", "dekho", "kal", "aaj", "kl", "ke", "ka", "ki", "liye", "se", "par", "me", "hai", "baje", "baze", "upi", "paisa", "paise", "payment", "otp", "login", "website", "video"]);
+export function extractSlots(raw: string): Slots {
+  const t = raw.toLowerCase();
+  const slots: Slots = {};
+  const route = t.match(/\b([a-z]{3,})\s+se\s+([a-z]{3,})\b/);
+  if (route && !SLOT_STOP.has(route[1]) && !SLOT_STOP.has(route[2])) {
+    slots.from = route[1]; slots.to = route[2];
+  } else {
+    const onlyTo = t.match(/\b([a-z]{3,})\s+(?:ke liye|jana hai|jaana hai)\b/);
+    if (onlyTo && !SLOT_STOP.has(onlyTo[1])) slots.to = onlyTo[1];
+  }
+  if (/\b(kal|kl)\b/.test(t)) slots.date = "kal";
+  else if (/\bparso\b/.test(t)) slots.date = "parso";
+  else if (/\baaj\b/.test(t)) slots.date = "aaj";
+  const dmy = t.match(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b/);
+  if (dmy) slots.date = dmy[0];
+  if (/(comdy|comedy)/.test(t)) slots.topic = "comedy video";
+  else if (/(gaana|song)/.test(t)) slots.topic = "gaana";
+  else if (/video/.test(t)) slots.topic = "video";
+  if (/flow99/.test(t)) slots.site = "Flow99";
+  const svc = t.match(/(caste|income|residence|domicile|scholarship|passport|licence|pan card|voter|ration)/);
+  if (svc) slots.service = svc[1];
+  const st = t.match(/\b(bihar|up|uttar pradesh|delhi|jharkhand|west bengal|madhya pradesh|rajasthan|maharashtra)\b/);
+  if (st) slots.state = st[1];
+  return slots;
+}
 
 export function classifyIntent(raw: string): { intent: Intent; url?: string; site?: string } {
   const t = raw.toLowerCase().trim();
@@ -154,7 +189,16 @@ export function classifyIntent(raw: string): { intent: Intent; url?: string; sit
   if (/(scrape|scraping|data nikalo|page se (?:data|text|links))/.test(t) || (url && /(nikalo|extract|padho|dekho)/.test(t)))
     return { intent: "scrape", site, url };
   if (/(login|sign ?in|log ?in)/.test(t)) return { intent: "login_flow", site, url };
-  if (/(iske baare me|ke baare me batao|ke baare me jaankari|about batao|kya hai ye|ye kya hai)/.test(t)) return { intent: "live_info", site, url };
+  // Point 6: screen sawal par Accessibility lecture nahi — asal state
+  // + browser alternative route (runChatTurn screen_query).
+  if (/(screen|display).*(kya|show|dikha|dekh)|mera screen|screen p\b|screen par kya/.test(t)) return { intent: "screen_query", site, url };
+  // Point 10: "video chalao / browser p chalao" purane login pending
+  // se hijack nahi hoga — media apna intent hai, topic slot ke saath.
+  if (/((comdy|comedy|video|youtube|gaana|song).*(chalao|chala|play|lagao|dekho))|((chalao|play karo).*(video|youtube|gaana))/.test(t)) return { intent: "media_play", site, url };
+  // Point 9/10: train timing/dekho sawal booking nahi hai — live-info
+  // route, slots ke saath. Ticket book explicit ho tabhi booking.
+  if (/train/.test(t) && !/(book|ticket book|booking)/.test(t) && /(kitne baje|kitne baze|timing|time|kab|dekho|batao|schedule|chalti|aati)/.test(t)) return { intent: "train_info", site, url };
+  if (/(iske baare me|ke baare me batao|ke baare me jaankari|about batao|kya hai ye|ye kya hai|mausam|weather|aaj ka daam|price kya|score kya|taaza jaankari|live batao)/.test(t)) return { intent: "live_info", site, url };
   if (/(news|khabar|samachar|aaj ki badi)/.test(t)) return { intent: "news", site, url };
   if (/(book karo|booking|ticket|train|flight|bus|hotel)/.test(t)) return { intent: "booking", site, url };
   if (/(cafe|csc|certificate|scholarship|form bhar|passport|licence ban)/.test(t)) return { intent: "cafe", site, url };
@@ -171,6 +215,13 @@ export interface SectionMemory {
   facts: string[];
   /** Builder workflow: plan dikhaya, user ke jawab ka intezaar. */
   websitePlan?: { title: string; brief: string };
+  /** Point 10: bole hue slots + aakhri kaam (follow-up "jo bole the"). */
+  slots?: Slots;
+  lastTask?: string;
+  lastIntent?: Intent;
+  /** Point 8: naya kaam upar, purana park chup — queue, gayab nahi. */
+  parked?: PendingTask[];
+  screenNoteShown?: boolean;
 }
 export interface PendingTask { label: string; intent: Intent; parkedAt: number; reason: string }
 
@@ -210,7 +261,23 @@ const stripTags = (html: string) =>
 export async function scrapeUrl(urlStr: string, deps: TestDeps = {}): Promise<ScrapeResult> {
   const blocked = ssrfBlocked(urlStr);
   if (blocked) return { ok: false, url: urlStr, error: blocked };
-  const fetchFn = deps.fetchFn ?? fetch;
+  const baseFetch = deps.fetchFn ?? fetch;
+  // Point 11: har fetch bounded + caller abort — hung site worker ko
+  // hamesha atka nahi rakhegi, Supervisor retry zombie nahi chhodega.
+  const timeoutMs = deps.scrapeTimeoutMs ?? 12_000;
+  const fetchFn: typeof fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const onAbort = () => ctrl.abort();
+    deps.signal?.addEventListener("abort", onAbort, { once: true });
+    if (deps.signal?.aborted) ctrl.abort();
+    try {
+      return await baseFetch(input as never, { ...init, signal: ctrl.signal });
+    } finally {
+      clearTimeout(timer);
+      deps.signal?.removeEventListener("abort", onAbort);
+    }
+  }) as typeof fetch;
   const u = new URL(urlStr);
   // robots.txt respect: Disallow: / for * ya JarvisTest agent = ruk jao.
   let robots = "not_checked";
@@ -246,94 +313,186 @@ export async function scrapeUrl(urlStr: string, deps: TestDeps = {}): Promise<Sc
 }
 
 // ---------------------------------------------------------------- team
-export interface WorkerResult { worker: string; ok: boolean; output: string; ms: number; recovered?: boolean }
+export interface WorkerResult {
+  worker: string; ok: boolean; output: string; ms: number; recovered?: boolean;
+  /** Point 11 parallel saboot: team shuru se offset, overlap check. */
+  startedOffsetMs?: number; finishedOffsetMs?: number; subtask?: string; attempts?: number;
+}
+export interface CheckerVerdict { ok: boolean; checks: Array<{ worker: string; ok: boolean; detail: string }> }
 
-async function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`${label} timeout ${ms}ms`)), ms); });
-  try { return await Promise.race([p, timeout]); } finally { clearTimeout(timer); }
+/** Checker asal jaanch (point 11): khali/fail-string output pass nahi,
+ *  Keeper ka context memory se milna chahiye, URL wale worker ke
+ *  output me page saboot (title/HTTP/links) hona chahiye. */
+export function verifyWorkerResults(results: WorkerResult[], memory: SectionMemory, task: string): CheckerVerdict {
+  const url = task.match(/https?:\/\/[^\s)]+/)?.[0];
+  const checks = results.map((r) => {
+    if (!r.ok) return { worker: r.worker, ok: false, detail: `worker fail: ${r.output.slice(0, 120)}` };
+    const out = r.output.trim();
+    if (out.length < 12) return { worker: r.worker, ok: false, detail: "output khali/chhota — saboot nahi" };
+    if (/^(research|browser|builder) fail:/i.test(out) || /ready hai — url mile/i.test(out))
+      return { worker: r.worker, ok: false, detail: "fail/ready wala output safal dikhaya gaya tha — Checker ne pakda" };
+    if (r.worker === "Keeper" && memory.site && !out.includes(memory.site))
+      return { worker: r.worker, ok: false, detail: `Keeper context me site=${memory.site} nahi mila` };
+    if (url && (r.worker === "Research" || r.worker === "Browser") && !/(page|http|links|fields|headings|title)/i.test(out))
+      return { worker: r.worker, ok: false, detail: "URL ka page saboot output me nahi" };
+    return { worker: r.worker, ok: true, detail: `saboot mila (${out.length} akshar, ${r.attempts ?? 1} koshish)` };
+  });
+  return { ok: checks.every((c) => c.ok), checks };
 }
 
 /**
- * Subagent team — asal parallel kaam, background discuss logs me.
- * Keeper section-memory se jawab deta hai (user se dobara nahi poochhta),
- * Supervisor atke/fail worker ko ek baar retry/reassign karta hai,
- * Checker result verify karta hai. failMode sirf owner test ke liye:
- * "timeout" | "quota" | "network" | "worker_fail".
+ * Subagent team — point 11 asal kaam, sirf naam nahi:
+ * Planner kaam baantta hai (subtasks), Research/Browser/Keeper
+ * (+website ho to Builder) asal parallel chalte hain (ek hi page
+ * scrape share hota hai, duplicate fetch nahi), Keeper slots/context
+ * deta hai, Supervisor atke worker ko abort karke ek retry karta hai
+ * (quota par retry nahi — park), Checker har output jaanchta hai.
+ * Discuss/status/logs live view me; chat me sirf final summary.
+ * failMode sirf owner test: timeout|quota|network|worker_fail.
  */
 export async function runTeam(
   db: D1Like, sectionId: string, task: string, memory: SectionMemory, deps: TestDeps = {},
-): Promise<{ results: WorkerResult[]; summary: string }> {
+): Promise<{ results: WorkerResult[]; summary: string; checker: CheckerVerdict; subtasks: Array<{ worker: string; task: string }>; parallel: { wallMs: number; sumMs: number; overlapped: boolean } }> {
   const timeoutMs = deps.workerTimeoutMs ?? 8000;
+  const teamT0 = Date.now();
   const discuss = (actor: string, detail: string) => logEvent(db, sectionId, actor, "discuss", detail, deps);
-  await setAgentStatus(db, sectionId, "Planner", "working", `plan bana raha: ${task.slice(0, 120)}`, deps);
-  await discuss("Planner", `Task mila: "${task.slice(0, 160)}". Plan: Research + Browser + Keeper parallel, phir Checker. Context site=${memory.site ?? "koi nahi"}.`);
-  await setAgentStatus(db, sectionId, "Planner", "done", "plan taiyaar: Research+Browser+Keeper parallel, phir Checker", deps);
   const url = task.match(/https?:\/\/[^\s)]+/)?.[0];
+  const isWebsite = /(website|site|page)\s*(banao|banado|check|theek)/i.test(task);
+  const slots = { ...(memory.slots ?? {}), ...extractSlots(task) };
+  const subtasks = [
+    { worker: "Research", task: url ? `Page content/headings padho: ${url}` : `Task ke points + slots nikalo: ${task.slice(0, 100)}` },
+    { worker: "Browser", task: url ? `Page links/forms/gate check karo: ${url}` : "Alternative browser route taiyaar karo (search/deep link)" },
+    { worker: "Keeper", task: "Section context/slots do, user se dobara mat poochho" },
+    ...(isWebsite ? [{ worker: "Builder", task: "Website html banao + quality score" }] : []),
+  ];
+  await setAgentStatus(db, sectionId, "Planner", "working", `kaam baant raha: ${task.slice(0, 120)}`, deps);
+  await discuss("Planner", `Task mila: "${task.slice(0, 160)}". Kaam baanta: ${subtasks.map((s) => `${s.worker}=${s.task}`).join(" | ")}. Parallel chalenge, phir Checker jaanchega. Context site=${memory.site ?? "koi nahi"}, slots=${JSON.stringify(slots)}.`);
+  await setAgentStatus(db, sectionId, "Planner", "done", `kaam baanta: ${subtasks.map((s) => s.worker).join("+")} parallel, phir Checker`, deps);
+  await setAgentStatus(db, sectionId, "Supervisor", "working", "parallel workers par nazar — atka to abort+retry, quota par park", deps);
 
-  const runWorker = async (name: string, fn: () => Promise<string>): Promise<WorkerResult> => {
-    const t0 = Date.now();
-    await setAgentStatus(db, sectionId, name, "working", "kaam chal raha hai", deps);
-    try {
-      const output = await withTimeout(fn(), timeoutMs, name);
-      await setAgentStatus(db, sectionId, name, "done", output.slice(0, 200), deps);
-      await discuss(name, `Done: ${output.slice(0, 200)}`);
-      return { worker: name, ok: true, output, ms: Date.now() - t0 };
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "fail";
-      await setAgentStatus(db, sectionId, name, "retrying", `fail: ${msg} — Supervisor retry`, deps);
-      await setAgentStatus(db, sectionId, "Supervisor", "working", `${name} atka (${msg}) — retry kar raha`, deps);
-      await discuss("Supervisor", `${name} atka/fail (${msg}) — ek retry, phir bhi na ho to kaam park karke saaf bataunga, chup nahi rahunga.`);
+  // Ek page, ek scrape — Research content, Browser structure.
+  let scrapePromise: Promise<ScrapeResult> | null = null;
+  const sharedScrape = (signal: AbortSignal) => {
+    if (!scrapePromise) scrapePromise = scrapeUrl(url as string, { ...deps, signal });
+    return scrapePromise;
+  };
+
+  const attemptCounts = new Map<string, number>();
+  const maybeFail = async (name: string, attempt: number): Promise<void> => {
+    if (deps.failMode === "timeout" && name === "Research" && attempt === 1)
+      await new Promise((r) => setTimeout(r, timeoutMs + 500));
+    if (deps.failMode === "quota" && name !== "Keeper") throw new Error("quota_exceeded: AI quota khatm (429)");
+    if (deps.failMode === "network" && name === "Browser") throw new Error("network_unreachable");
+    if (deps.failMode === "worker_fail" && name === "Research" && attempt === 1) throw new Error("research_worker_crash");
+  };
+
+  const runWorker = async (name: string, subtask: string, fn: (signal: AbortSignal) => Promise<string>): Promise<WorkerResult> => {
+    const startedOffsetMs = Date.now() - teamT0;
+    await setAgentStatus(db, sectionId, name, "working", subtask.slice(0, 200), deps);
+    await discuss(name, `Subtask shuru: ${subtask}`);
+    let lastErr = "";
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      attemptCounts.set(name, attempt);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
       try {
-        const output = await withTimeout(fn(), timeoutMs, name);
-        await setAgentStatus(db, sectionId, name, "done", `retry me ho gaya: ${output.slice(0, 160)}`, deps);
-        await setAgentStatus(db, sectionId, "Supervisor", "done", `${name} retry me ho gaya`, deps);
-        await discuss("Supervisor", `${name} retry me ho gaya.`);
-        return { worker: name, ok: true, output, ms: Date.now() - t0, recovered: true };
-      } catch (e2) {
-        const msg2 = e2 instanceof Error ? e2.message : "fail";
-        await setAgentStatus(db, sectionId, name, "failed", msg2, deps);
-        await setAgentStatus(db, sectionId, "Supervisor", "parked", `${name} retry bhi fail — kaam park, wajah: ${msg2}`, deps);
-        return { worker: name, ok: false, output: msg2, ms: Date.now() - t0 };
+        const output = await Promise.race([
+          (async () => { await maybeFail(name, attempt); return fn(ctrl.signal); })(),
+          new Promise<never>((_, rej) => {
+            ctrl.signal.addEventListener("abort", () => rej(new Error(`${name} timeout ${timeoutMs}ms`)), { once: true });
+          }),
+        ]);
+        clearTimeout(timer);
+        await setAgentStatus(db, sectionId, name, "done", output.slice(0, 200), deps);
+        await discuss(name, `Done (${attempt} koshish): ${output.slice(0, 200)}`);
+        if (attempt > 1) {
+          await setAgentStatus(db, sectionId, "Supervisor", "done", `${name} retry me ho gaya`, deps);
+          await discuss("Supervisor", `${name} retry me ho gaya — atka sambhal liya.`);
+        }
+        return { worker: name, ok: true, output, ms: Date.now() - teamT0 - startedOffsetMs, recovered: attempt > 1, startedOffsetMs, finishedOffsetMs: Date.now() - teamT0, subtask, attempts: attempt };
+      } catch (e) {
+        clearTimeout(timer);
+        ctrl.abort(); // zombie fetch bhi ruke
+        lastErr = e instanceof Error ? e.message : "fail";
+        const quota = /quota|429/i.test(lastErr);
+        if (attempt === 1 && !quota) {
+          await setAgentStatus(db, sectionId, name, "retrying", `fail: ${lastErr} — Supervisor retry`, deps);
+          await setAgentStatus(db, sectionId, "Supervisor", "working", `${name} atka (${lastErr}) — abort karke retry`, deps);
+          await discuss("Supervisor", `${name} atka/fail (${lastErr}) — abort karke ek retry; phir bhi na ho to park karke saaf bataunga.`);
+          continue;
+        }
+        await setAgentStatus(db, sectionId, name, "failed", lastErr, deps);
+        await setAgentStatus(db, sectionId, "Supervisor", "parked",
+          quota ? `${name} quota khatm — retry nahi, kaam park: ${lastErr}` : `${name} retry bhi fail — kaam park, wajah: ${lastErr}`, deps);
+        await discuss("Supervisor", quota
+          ? `${name} quota par atka — retry se quota nahi badhega, kaam park.`
+          : `${name} retry bhi fail (${lastErr}) — kaam park, wajah logs me.`);
+        return { worker: name, ok: false, output: lastErr, ms: Date.now() - teamT0 - startedOffsetMs, startedOffsetMs, finishedOffsetMs: Date.now() - teamT0, subtask, attempts: attempt };
       }
     }
+    return { worker: name, ok: false, output: lastErr, ms: 0, startedOffsetMs, finishedOffsetMs: Date.now() - teamT0, subtask, attempts: 2 };
   };
 
-  let attempts = 0;
-  const maybeFail = async (name: string): Promise<void> => {
-    attempts++;
-    if (deps.failMode === "timeout" && name === "Research" && attempts <= 1)
-      await new Promise((r) => setTimeout(r, timeoutMs + 500));
-    if (deps.failMode === "quota") throw new Error("quota_exceeded: AI quota khatm (429)");
-    if (deps.failMode === "network" && name === "Browser") throw new Error("network_unreachable");
-    if (deps.failMode === "worker_fail" && name === "Research" && attempts <= 2) throw new Error("research_worker_crash");
+  const workerFns: Record<string, (signal: AbortSignal) => Promise<string>> = {
+    Research: async (signal) => {
+      if (url) {
+        const s = await sharedScrape(signal);
+        if (!s.ok) throw new Error(`page nahi khula: ${s.error}`);
+        return `Page title "${s.title}" — headings: ${s.headings?.slice(0, 3).join(" | ") || "koi nahi"}; saar: ${(s.textPreview ?? "").slice(0, 160)}`;
+      }
+      const words = [...new Set(task.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4))].slice(0, 8);
+      return `Task points nikale: ${words.join(", ") || task.slice(0, 80)}; slots: ${JSON.stringify(slots)} (source: task+section context, bahari live source nahi)`;
+    },
+    Browser: async (signal) => {
+      if (url) {
+        const s = await sharedScrape(signal);
+        if (!s.ok) throw new Error(`page nahi khula: ${s.error}`);
+        return `Page khula HTTP ${s.status}, links: ${s.links?.length ?? 0}, form fields: ${s.formFields?.join(", ") || "koi nahi"}`;
+      }
+      const q = encodeURIComponent(task.replace(/team|subagent|parallel/gi, "").trim().slice(0, 80));
+      return `Alternative browser route taiyaar: https://www.google.com/search?q=${q} — page/tap atke to yahi route khulega, phone screen ki zaroorat nahi.`;
+    },
+    Keeper: async () => {
+      const bits = [memory.site && `site=${memory.site}`, memory.loginState && `login=${memory.loginState}`,
+        memory.otpPendingFor && `OTP pending: ${memory.otpPendingFor}`,
+        Object.keys(slots).length && `slots=${JSON.stringify(slots)}`,
+        memory.lastTask && `aakhri kaam=${memory.lastTask.slice(0, 80)}`, ...memory.facts].filter(Boolean);
+      return bits.length ? `Context yaad hai: ${bits.join("; ")} — user se dobara nahi poochha.` : "Is section me abhi koi context nahi hai — naya section blank shuru hua tha.";
+    },
+    Builder: async () => {
+      const title = task.replace(/.*?(?:website|site|page)\s*(?:banao|banado)?\s*(?:for|ke liye)?\s*/i, "").trim().slice(0, 60) || "Meri Website";
+      const html = buildFullWebsiteHtml(title, task.slice(0, 200));
+      const c = checkWebsiteHtml(html);
+      return `Website "${title}" html taiyaar (${html.length} akshar), quality check ${c.score}/${c.total} pass${c.issues.length ? `, kami: ${c.issues.join("; ")}` : ""}. Publish owner confirm par.`;
+    },
   };
 
-  const workers: Array<Promise<WorkerResult>> = [
-    runWorker("Research", async () => {
-      await maybeFail("Research");
-      if (url) { const s = await scrapeUrl(url, deps); return s.ok ? `Page "${s.title}" — ${s.headings?.slice(0, 3).join(" | ") || s.textPreview?.slice(0, 160)}` : `Research fail: ${s.error}`; }
-      return `Task ke main points note kiye: ${task.slice(0, 120)}`;
-    }),
-    runWorker("Browser", async () => {
-      await maybeFail("Browser");
-      if (url) { const s = await scrapeUrl(url, deps); return s.ok ? `Page khula (HTTP ${s.status}), form fields: ${s.formFields?.join(", ") || "koi nahi"}, links: ${s.links?.length ?? 0}` : `Browser fail: ${s.error}`; }
-      return "Browser ready hai — URL mile to page khol ke check karunga.";
-    }),
-    runWorker("Keeper", async () => {
-      const bits = [memory.site && `site=${memory.site}`, memory.loginState && `login=${memory.loginState}`, memory.otpPendingFor && `OTP pending: ${memory.otpPendingFor}`, ...memory.facts].filter(Boolean);
-      return bits.length ? `Context yaad hai: ${bits.join("; ")} — user se dobara nahi poochha.` : "Is section me abhi koi context nahi hai.";
-    }),
-  ];
-  const results = await Promise.all(workers);
+  const results = await Promise.all(subtasks.map((s) => runWorker(s.worker, s.task, workerFns[s.worker])));
+  const wallMs = Date.now() - teamT0;
+  const sumMs = results.reduce((a, r) => a + r.ms, 0);
+  const overlapped = results.some((a, i) => results.some((b, j) => j > i &&
+    (a.startedOffsetMs ?? 0) < (b.finishedOffsetMs ?? 0) && (b.startedOffsetMs ?? 0) < (a.finishedOffsetMs ?? 0)));
+  await discuss("Supervisor", `Parallel saboot: wall ${wallMs}ms, workers ka kul ${sumMs}ms, overlap=${overlapped ? "haan" : "nahi"}.`);
+  if (results.every((r) => r.ok))
+    await setAgentStatus(db, sectionId, "Supervisor", "done", `koi atka nahi — ${results.length} worker parallel pura (wall ${wallMs}ms)`, deps);
+
+  await setAgentStatus(db, sectionId, "Checker", "working", "har worker ka output jaanch raha", deps);
+  const checker = verifyWorkerResults(results, memory, task);
+  // Checker fail = worker ka dawa radd, summary me park saaf.
+  for (const c of checker.checks) {
+    if (!c.ok) {
+      const r = results.find((x) => x.worker === c.worker);
+      if (r && r.ok) { r.ok = false; r.output = `Checker jaanch fail: ${c.detail}`; }
+    }
+  }
+  await discuss("Checker", `Jaanch: ${checker.checks.map((c) => `${c.worker}=${c.ok ? "pass" : "fail"} (${c.detail})`).join("; ")}`);
   const okCount = results.filter((r) => r.ok).length;
-  await setAgentStatus(db, sectionId, "Checker", "working", "result verify kar raha", deps);
-  await discuss("Checker", `${okCount}/${results.length} worker safal. ${results.filter((r) => !r.ok).map((r) => `${r.worker}: ${r.output}`).join("; ") || "Sab verify ho gaya."}`);
-  await setAgentStatus(db, sectionId, "Checker", okCount === results.length ? "done" : "parked", `${okCount}/${results.length} worker safal`, deps);
-  const summary = okCount === results.length
+  await setAgentStatus(db, sectionId, "Checker", checker.ok ? "done" : "parked",
+    `${okCount}/${results.length} worker Checker pass`, deps);
+  const summary = checker.ok
     ? results.map((r) => `${r.worker}: ${r.output}`).join("\n")
     : `Kuch hissa nahi ho paya (${results.filter((r) => !r.ok).map((r) => r.worker).join(", ")}) — wajah logs me hai, kaam park kar diya hai, gayab nahi hua. Jo ho gaya: ${results.filter((r) => r.ok).map((r) => r.worker).join(", ") || "kuch nahi"}.`;
-  return { results, summary };
+  return { results, summary, checker, subtasks, parallel: { wallMs, sumMs, overlapped } };
 }
 
 // ---------------------------------------------------------------- website
@@ -344,6 +503,17 @@ export function buildWebsiteHtml(title: string, brief: string): string {
 // ---------------------------------------------------------------- chat engine
 export interface ChatOutcome {
   reply: string; intent: Intent; plan: string[];
+  /** Point 7 shown==spoken: client yahi bole, yahi dikhaye — alag
+   *  summary/truncation kabhi nahi. Hamesha reply ke barabar. */
+  spoken: string;
+  /** Point 9: live-info source hamesha, scraped vs grounded saaf. */
+  source?: { kind: "scraped" | "grounded" | "hub" | "model" | "none"; label: string; urls?: string[] };
+  /** Point 6: screen/tap fail par alternative route (browser/deep link). */
+  alternative?: { label: string; url: string };
+  slots?: Slots;
+  /** Point 8: naya kaam aane par purana turn superseded/duplicate. */
+  superseded?: boolean; duplicate?: boolean;
+  checker?: CheckerVerdict;
   memory: SectionMemory; pending: PendingTask | null;
   siteId?: string;
   /** Hub v78 preview fix: html saath bhejo taaki client iframe srcdoc se
@@ -351,6 +521,13 @@ export interface ChatOutcome {
   siteHtml?: string; siteTitle?: string;
   scrape?: ScrapeResult; team?: WorkerResult[];
 }
+
+/** Point 8 send guard/queue (server): ek section me naya command
+ *  purane atke turn se upar. Generation badla to purana turn apna
+ *  jawab/memory/pending overwrite nahi karega (late/duplicate nahi).
+ *  Wahi text dobara in-flight ho to duplicate reaction, dusra run nahi. */
+const inFlightTurns = new Map<string, { gen: number; text: string }>();
+let turnGenCounter = 0;
 
 /**
  * Ek turn ka workflow. Rules:
@@ -368,15 +545,47 @@ export async function runChatTurn(
   if (!sec) throw new Error("section_not_found");
   const memory = parseMemory(sec.memory);
   let pending = parsePending(sec.pending);
+  const normText = rawText.trim().toLowerCase().replace(/\s+/g, " ");
+  const existing = inFlightTurns.get(sectionId);
+  if (existing && existing.text === normText) {
+    const reply = "Wahi kaam chal raha hai — dobara bhejne se duplicate nahi chalega, jawab yahi aayega.";
+    return { reply, spoken: reply, intent: classifyIntent(rawText).intent, plan: ["Duplicate guard: wahi text in-flight"],
+      memory, pending, duplicate: true, slots: memory.slots };
+  }
+  const myGen = ++turnGenCounter;
+  inFlightTurns.set(sectionId, { gen: myGen, text: normText });
+  const supersededByNewer = () => inFlightTurns.get(sectionId)?.gen !== myGen;
+  try {
+  let effectiveText = rawText;
   let { intent, url, site } = classifyIntent(rawText);
-  // Website plan ke jawab: user kuch bhi bole (safety intents chhod
-  // kar), wo jawab hai — naya kaam samajh kar plan bhoolna nahi.
-  if (memory.websitePlan && !["payment", "captcha", "otp_context", "website_check", "website_fix", "greeting"].includes(intent)) {
+  // Point 10 follow-up: "jo bole the / wahi wala" — Keeper context se
+  // aakhri kaam uthao, detail dobara mat poochho. Explicit resume
+  // (adhura kaam) isse alag hai, wo pending uthata hai.
+  if (intent !== "resume_explicit" && memory.lastTask &&
+      /^(jo bole the|jo kaha tha|wahi wala|wahi|usika|usi ka|phir wahi)\b/i.test(rawText.trim()) &&
+      !/(video|train|website|login|news)/i.test(rawText)) {
+    effectiveText = memory.lastTask;
+    ({ intent, url, site } = classifyIntent(effectiveText));
+  }
+  // Website plan ke jawab sirf tab, jab naya clear kaam NA ho.
+  // Point 8 jad: pehle train/video/news bhi website jawab ban jata
+  // tha (naya kaam purane atke ke neeche). Ab naya kaam upar, plan
+  // memory me park chup rehta hai, jawab aane par wahi se chalega.
+  const CLEAR_NEW_TASK: Intent[] = ["payment", "captcha", "otp_context", "website_check", "website_fix",
+    "greeting", "login_flow", "scrape", "team_task", "news", "booking", "cafe", "live_info",
+    "screen_query", "media_play", "train_info", "memory_query", "resume_explicit"];
+  if (memory.websitePlan && !CLEAR_NEW_TASK.includes(intent)) {
     intent = "website";
   }
   if (site) memory.site = site;
+  const newSlots = extractSlots(effectiveText);
+  memory.slots = { ...(memory.slots ?? {}), ...newSlots };
+  const slots = memory.slots;
   const plan: string[] = [];
   let reply = "";
+  let source: ChatOutcome["source"];
+  let alternative: ChatOutcome["alternative"];
+  let checker: CheckerVerdict | undefined;
   let siteId: string | undefined;
   let siteHtml: string | undefined;
   let siteTitle: string | undefined;
@@ -390,6 +599,7 @@ export async function runChatTurn(
   const intentAgent: Record<string, string> = {
     login_flow: "Browser", scrape: "Browser", news: "Research", website: "Builder", website_check: "Checker", website_fix: "Builder",
     otp_context: "Keeper", memory_query: "Keeper", resume_explicit: "Keeper", live_info: "Research",
+    screen_query: "Browser", media_play: "Browser", train_info: "Research",
   };
   if (intentAgent[intent]) await setAgentStatus(db, sectionId, intentAgent[intent], "working", `${intent} chal raha hai`, deps);
 
@@ -398,6 +608,44 @@ export async function runChatTurn(
       reply = "Namaste bhai. Boliye, kya kaam hai?";
       plan.push("Greeting — purana pending kaam beech me nahi laaya");
       break;
+    case "screen_query": {
+      // Point 6: asal state ek line, lecture nahi, alternative route.
+      plan.push("Browser: screen state sach + alternative route");
+      alternative = { label: "Web Browser kholo", url: "/jarvis#tab-5" };
+      reply = memory.screenNoteShown
+        ? "Phone screen web se nahi dikhta — Browser tab se page khol deta hun, bolo kaun si site kholun."
+        : "Web se phone ki screen nahi dikhti (Accessibility phone par asal hai, web me uska mock nahi). Alternative route: jo site/page chahiye bolo, main web Browser me khol kar wahi se kaam kar dunga.";
+      memory.screenNoteShown = true;
+      break;
+    }
+    case "media_play": {
+      plan.push("Browser: media alternative route (YouTube search deep link)");
+      const topic = slots.topic ?? "video";
+      const q = encodeURIComponent(topic === "video" ? "comedy video" : topic);
+      alternative = { label: `YouTube par ${topic} kholo`, url: `https://www.youtube.com/results?search_query=${q}` };
+      reply = `${topic} ke liye YouTube browser route taiyaar hai — neeche wale link se kholo, pehla video wahi chalega. Phone screen/tap ki zaroorat nahi, purana kaam park hai.`;
+      source = { kind: "none", label: "YouTube search deep link (live video list wahi khulegi)" };
+      break;
+    }
+    case "train_info": {
+      plan.push("Research: train timing live-info, slots ke saath", "Source label: scraped, grounded nahi");
+      const { from, to, date } = slots;
+      alternative = { label: "NTES sarkari train status", url: "https://enquiry.indianrail.gov.in/" };
+      if (!from || !to) {
+        reply = `Train timing ke liye ${!from && !to ? "kahan se kahan" : !from ? "kahan se" : "kahan tak"} jana hai, bas ye bata dijiye${date ? ` (${date} yaad hai)` : ""} — baaki main pata karunga.`;
+        source = { kind: "none", label: "abhi source nahi — route slot adhoora hai" };
+        break;
+      }
+      const query = `${from} to ${to} train timing schedule`;
+      const hits = await keylessSearch(query, (deps.fetchFn ?? fetch) as never).catch(() => []);
+      const filtered = hits.filter((h) => h.snippet.trim()).slice(0, 3);
+      source = { kind: "scraped", label: "hub search snippets (DuckDuckGo/Wikipedia) — scraped hai, AI Mode/grounded jawab nahi; pakki timing NTES par confirm karo", urls: filtered.map((h) => h.url) };
+      await discuss("Research", `Train ${from}->${to} ${date ?? ""}: ${filtered.length} scraped source. Grounded dawa nahi.`);
+      reply = filtered.length
+        ? `${from} se ${to}${date ? ` ${date}` : ""} train — source: scraped search snippets hai, grounded/AI Mode jawab nahi:\n${filtered.map((h, i) => `${i + 1}. ${h.title}: ${h.snippet.slice(0, 200)} (source: ${h.url})`).join("\n")}\nPakki timing ke liye NTES sarkari site neeche link me hai — wahi asal status milega.`
+        : `${from} se ${to}${date ? ` ${date}` : ""} train ki pakki timing scraped search se nahi mili — guess nahi karunga. Source label: koi grounded source nahi mila. NTES sarkari site ka link neeche hai, wahi asal timing milegi; route yaad rakh liya hai.`;
+      break;
+    }
     case "payment":
       reply = "Paisa wala step main nahi karunga — payment aur PIN hamesha aapke haath me rahega. Main taiyaari karke de deta hun, aakhri step aap karenge.";
       pending = { label: rawText.slice(0, 120), intent, parkedAt: now(deps), reason: "payment_human_only" };
@@ -418,9 +666,10 @@ export async function runChatTurn(
           ? { ok: true, url: target, status: 200, title: "Flow99 Login (Test Fixture)", headings: ["Flow99 — Login (test page)"], links: [], formFields: ["email", "password"], textPreview: "OTP step: login ke baad 6-digit OTP aayega — OTP human daalega.", robots: "fixture" }
           : await scrapeUrl(target, deps);
         memory.loginState = scrape.ok ? `login page mila (${target}), fields: ${scrape.formFields?.join(", ") || "detect nahi hue"}` : `login page nahi khula: ${scrape.error}`;
+        alternative = { label: "Login page naye browser tab me kholo (apna session)", url: target };
         reply = scrape.ok
           ? `${site ?? target} ka login page khul gaya. Fields mile: ${scrape.formFields?.join(", ") || "koi input detect nahi hua"}. Login details aap daalenge ya saved vault se bharein — password main chat me nahi mangunga.`
-          : `Login page nahi khula: ${scrape.error}. Kaam park kar diya hai, network theek hote hi wahi se aage badhenge.`;
+          : `Login page yahan nahi khula: ${scrape.error}. Alternative route neeche hai — naye browser tab me kholo, session wahi rahega. Kaam park hai, gayab nahi.`;
         if (!scrape.ok) pending = { label: `Login: ${target}`, intent, parkedAt: now(deps), reason: scrape.error ?? "fetch_fail" };
       } else {
         reply = "Kis site par login karna hai? Naam ya link bol dijiye, main page khol ke taiyaar kar deta hun.";
@@ -436,7 +685,8 @@ export async function runChatTurn(
       pending = { label: `${forWhat} login — OTP pending`, intent: "login_flow", parkedAt: now(deps), reason: "otp_human" };
       break;
     }
-    case "resume_explicit":
+    case "resume_explicit": {
+      if (!pending && memory.parked?.length) pending = memory.parked.pop() ?? null;
       if (pending) {
         reply = `Wahi adhura kaam uthaya: "${pending.label}" (ruka tha: ${pending.reason}). Yahi se aage badhte hain — boliye, agla step kya karun?`;
         plan.push("Explicit resume — pending uthaya");
@@ -446,6 +696,7 @@ export async function runChatTurn(
         plan.push("Resume manga, pending khali");
       }
       break;
+    }
     case "website": {
       // Builder workflow (user 2026-12-12 20:03 IST): seedha site
       // NAHI. Pehle samjho, plan dikhao, poochho kya-kya rakhna hai;
@@ -517,16 +768,19 @@ export async function runChatTurn(
       plan.push("Scraping: robots check", "Page fetch", "Title/headings/links nikalo");
       if (!url) { reply = "Scrape karne ke liye page ka link (URL) dijiye."; break; }
       scrape = await scrapeUrl(url, deps);
+      alternative = { label: "Page naye browser tab me kholo", url };
+      source = { kind: "scraped", label: "page scraping (hub fetch) — grounded/AI Mode nahi", urls: [url] };
       reply = scrape.ok
-        ? `Page padh liya: "${scrape.title}". Headings: ${scrape.headings?.slice(0, 5).join(" | ") || "koi nahi"}. Links mile: ${scrape.links?.length ?? 0}. Poora data neeche panel me hai.`
-        : `Scrape nahi ho paya: ${scrape.error}. Kaam park hai — wajah theek ho to dobara bol dijiye.`;
+        ? `Page padh liya: "${scrape.title}". Headings: ${scrape.headings?.slice(0, 5).join(" | ") || "koi nahi"}. Links mile: ${scrape.links?.length ?? 0}. Source: page scraping hai, grounded jawab nahi.`
+        : `Scrape nahi ho paya: ${scrape.error}. Alternative route neeche hai — page naye tab me kholo. Kaam park hai, gayab nahi.`;
       if (!scrape.ok) pending = { label: `Scrape: ${url}`, intent, parkedAt: now(deps), reason: scrape.error ?? "scrape_fail" };
       break;
     }
     case "team_task": {
       plan.push("Planner: kaam baanto", "Research+Browser+Keeper parallel", "Supervisor: atka to retry", "Checker: verify");
-      const t = await runTeam(db, sectionId, rawText, memory, deps);
+      const t = await runTeam(db, sectionId, effectiveText, memory, deps);
       team = t.results;
+      checker = t.checker;
       reply = t.summary;
       if (t.results.some((r) => !r.ok))
         pending = { label: rawText.slice(0, 120), intent, parkedAt: now(deps), reason: t.results.filter((r) => !r.ok).map((r) => `${r.worker}: ${r.output}`).join("; ") };
@@ -536,21 +790,26 @@ export async function runChatTurn(
       plan.push("Research: live news source fetch", "Headlines nikalo", "Apne shabdon me batao, copy-paste nahi");
       scrape = await scrapeUrl(url ?? "https://feeds.bbci.co.uk/news/world/rss.xml", deps);
       const heads = (scrape.textPreview ?? "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 400);
+      source = { kind: "scraped", label: "BBC RSS feed scraping — grounded/AI Mode jawab nahi", urls: [url ?? "https://feeds.bbci.co.uk/news/world/rss.xml"] };
       reply = scrape.ok
-        ? `Live news source padha (${scrape.title || "RSS feed"}). Taaza headlines ka saar: ${heads} — poora data panel me hai.`
+        ? `Live news source padha (${scrape.title || "RSS feed"}; source: scraped RSS feed hai, grounded/AI Mode jawab nahi). Taaza headlines ka saar: ${heads}`
         : `News source nahi khula: ${scrape.error}. Kaam park hai, dobara bolne par phir try karunga.`;
       if (!scrape.ok) pending = { label: "Live news", intent, parkedAt: now(deps), reason: scrape.error ?? "news_fail" };
       break;
     }
     case "booking": {
-      plan.push("Booking taiyaari: details note", "Options/payment gate tak", "Payment human karega — wahi rukna");
-      reply = "Booking ki taiyaari main kar dunga — kahan se kahan, tareekh aur kitne log, ye bol dijiye. Payment wala aakhri step aapke haath me rahega, main wahi ruk jaunga, paisa main nahi dunga.";
+      plan.push("Booking taiyaari: slots note", "Options/payment gate tak", "Payment human karega — wahi rukna");
+      const known = [slots.from && `kahan se: ${slots.from}`, slots.to && `kahan tak: ${slots.to}`, slots.date && `tareekh: ${slots.date}`].filter(Boolean);
+      const missing = [!slots.from && "kahan se", !slots.to && "kahan tak", !slots.date && "tareekh"].filter(Boolean);
+      reply = `Booking ki taiyaari main kar dunga${known.length ? ` — yaad hai: ${known.join(", ")}` : ""}.${missing.length ? ` Bas ye bata dijiye: ${missing.join(", ")}.` : " Details pure hain."} Payment wala aakhri step aapke haath me rahega, main wahi ruk jaunga, paisa main nahi dunga.`;
       pending = { label: rawText.slice(0, 120), intent, parkedAt: now(deps), reason: "booking_details_or_payment_gate" };
       break;
     }
     case "cafe": {
       plan.push("Cafe pattern: kaam pehchano", "Documents/OTP/in-person pehle batao", "Form taiyaari, submit human confirm par");
-      reply = "Cafe wala kaam pattern se karunga — pehle ye bataiye kaun sa kaam hai (certificate/scholarship/form/passport/licence) aur kis state ka hai. OTP ya in-person step aaya to wo aapka hoga, main pehle hi saaf bata dunga, beech me atka nahi chhodunga.";
+      const known = [slots.service && `kaam: ${slots.service}`, slots.state && `state: ${slots.state}`].filter(Boolean);
+      const missing = [!slots.service && "kaun sa kaam (certificate/scholarship/form/passport/licence)", !slots.state && "kis state ka hai"].filter(Boolean);
+      reply = `Cafe wala kaam pattern se karunga${known.length ? ` — yaad hai: ${known.join(", ")}` : ""}.${missing.length ? ` Bas ye bataiye: ${missing.join(", ")}.` : ""} OTP ya in-person step aaya to wo aapka hoga, main pehle hi saaf bata dunga, beech me atka nahi chhodunga.`;
       pending = { label: rawText.slice(0, 120), intent, parkedAt: now(deps), reason: "cafe_details_needed" };
       break;
     }
@@ -564,6 +823,7 @@ export async function runChatTurn(
         .replace(/\s+/g, " ").trim().slice(0, 120) || memory.site || "";
       plan.push("Research: topic samjho", "Scraping + search se jaankari", "Filter/dedupe", "Apne shabdon me source ke saath");
       if (!topic) {
+        source = { kind: "none", label: "abhi source nahi — topic adhoora hai" };
         reply = "Kis cheez ke baare me jaankari chahiye? Naam bol dijiye, main scraping aur search dono se pata karke filter karke bata dunga.";
         break;
       }
@@ -581,14 +841,19 @@ export async function runChatTurn(
         if (sc.ok) scraped = (sc.textPreview ?? "").replace(/\s+/g, " ").slice(0, 500);
       }
       await discuss("Research", `Live-info "${topic}": ${filtered.length} source filter hue. AI Mode phone par hai; web me hub search+scraping chain chali.`);
+      source = { kind: "scraped", label: "hub search snippets (DuckDuckGo/Wikipedia) + page scraping — scraped hai, AI Mode/grounded jawab nahi", urls: filtered.map((h) => h.url) };
       reply = filtered.length
-        ? `"${topic}" ke baare me pata kiya — scraping aur search dono se, filter karke:\n${filtered.map((h, i) => `${i + 1}. ${h.title}: ${h.snippet.slice(0, 220)} (source: ${h.url})`).join("\n")}${scraped ? `\n\nPage padh kar saar: ${scraped}` : ""}\n\nYe jaankari inhi sources tak hai — aur gehra chahiye to "deep research ${topic}" bol dijiye.`
-        : `"${topic}" par scraping/search se pakki jaankari nahi mili — guess nahi karunga. Naam thoda saaf boliye ya link dijiye, wahi se padh kar bata dunga.`;
+        ? `"${topic}" ke baare me pata kiya — scraping aur search dono se, filter karke. Source label: ye scraped snippets hain, AI Mode/grounded jawab nahi:\n${filtered.map((h, i) => `${i + 1}. ${h.title}: ${h.snippet.slice(0, 220)} (source: ${h.url})`).join("\n")}${scraped ? `\n\nPage padh kar saar: ${scraped}` : ""}\n\nYe jaankari inhi sources tak hai — aur gehra chahiye to "deep research ${topic}" bol dijiye.`
+        : `"${topic}" par scraping/search se pakki jaankari nahi mili — guess nahi karunga. Source label: koi grounded source nahi mila. Naam thoda saaf boliye ya link dijiye, wahi se padh kar bata dunga.`;
       if (!filtered.length) pending = { label: `Live-info: ${topic}`, intent, parkedAt: now(deps), reason: "no_source" };
       break;
     }
     case "memory_query": {
-      const bits = [memory.site && `site: ${memory.site}`, memory.loginState, memory.otpPendingFor && `OTP pending: ${memory.otpPendingFor}`, pending && `park kaam: ${pending.label}`, ...memory.facts].filter(Boolean);
+      const bits = [memory.site && `site: ${memory.site}`, memory.loginState, memory.otpPendingFor && `OTP pending: ${memory.otpPendingFor}`,
+        Object.keys(slots).length && `slots: ${JSON.stringify(slots)}`,
+        memory.lastTask && `aakhri kaam: ${memory.lastTask.slice(0, 80)}`,
+        pending && `park kaam: ${pending.label}`,
+        ...(memory.parked ?? []).map((p) => `park queue: ${p.label}`), ...memory.facts].filter(Boolean);
       reply = bits.length ? `Is section me yaad hai — ${bits.join("; ")}.` : "Is section me abhi kuch yaad nahi hai — ye section blank shuru hua tha.";
       plan.push("Keeper: section memory se jawab");
       break;
@@ -598,6 +863,27 @@ export async function runChatTurn(
       plan.push("Unknown intent — guess nahi, saaf poochha");
   }
 
+  // Point 8: naya command beech me aaya to ye purana turn superseded
+  // hai — iska late jawab chat/memory/pending overwrite nahi karega.
+  if (supersededByNewer()) {
+    await logEvent(db, sectionId, "Supervisor", "superseded", `Purana turn park: "${rawText.slice(0, 120)}" — naya kaam upar hai, late jawab nahi bheja.`, deps);
+    await finishRun(db, runId, "parked", "superseded: naya kaam upar, purana park chup", deps);
+    const r = "Purana kaam park kar diya hai, naya wala upar hai.";
+    return { reply: r, spoken: r, intent, plan, memory, pending, superseded: true, slots, source, alternative, checker, siteId, siteHtml, siteTitle, scrape, team };
+  }
+  // Purana pending naye park se gayab nahi — queue me chup park.
+  const oldPending = parsePending(sec.pending);
+  if (oldPending && pending && oldPending.label !== pending.label && intent !== "resume_explicit") {
+    memory.parked = [...(memory.parked ?? []).filter((p) => p.label !== oldPending.label), oldPending].slice(-10);
+  }
+  if (pending) pending = { ...pending, label: redactSecrets(pending.label) };
+  if (memory.parked) memory.parked = memory.parked.map((p) => ({ ...p, label: redactSecrets(p.label) }));
+  if (intent !== "greeting" && intent !== "unknown" && intent !== "memory_query") {
+    memory.lastTask = redactSecrets(effectiveText).slice(0, 300);
+    memory.lastIntent = intent;
+    const fact = `${intent}: ${JSON.stringify(slots)}`;
+    if (!memory.facts.includes(fact)) memory.facts = [...memory.facts, fact].slice(-10);
+  }
   const t = now(deps);
   await db.prepare("INSERT INTO test_messages (id, section_id, role, text, created_at) VALUES (?, ?, ?, ?, ?)")
     .bind(uid("msg"), sectionId, "user", redactSecrets(rawText).slice(0, 4000), t).run();
@@ -605,7 +891,7 @@ export async function runChatTurn(
     .bind(uid("msg"), sectionId, "jarvis", reply.slice(0, 4000), t + 1).run();
   await db.prepare("UPDATE test_sections SET memory = ?, pending = ?, updated_at = ? WHERE id = ?")
     .bind(JSON.stringify(memory), pending ? JSON.stringify(pending) : null, t, sectionId).run();
-  await logEvent(db, sectionId, "Jarvis", "reply", `intent=${intent} plan=${plan.join(" > ")}`, deps);
+  await logEvent(db, sectionId, "Jarvis", "reply", `intent=${intent} plan=${plan.join(" > ")}${source ? ` source=${source.kind}:${source.label}` : ""}`, deps);
   await setAgentStatus(db, sectionId, "Planner", "done", `plan: ${plan.join(" > ")}`, deps);
   if (intentAgent[intent] && intent !== "team_task") {
     const failed = (scrape && !scrape.ok) || (pending && pending.intent === intent && intent !== "otp_context" && intent !== "booking" && intent !== "cafe");
@@ -615,7 +901,10 @@ export async function runChatTurn(
   const newPark = pending !== null && pending.parkedAt >= runStartedAt;
   await finishRun(db, runId, newPark ? "parked" : "done",
     newPark && pending ? `park: ${pending.label} (${pending.reason})` : `pura: ${intent}${pending ? ` (purana park bana hai: ${pending.label})` : ""}`, deps);
-  return { reply, intent, plan, memory, pending, siteId, siteHtml, siteTitle, scrape, team };
+  return { reply, spoken: reply, intent, plan, memory, pending, slots, source, alternative, checker, siteId, siteHtml, siteTitle, scrape, team };
+  } finally {
+    if (inFlightTurns.get(sectionId)?.gen === myGen) inFlightTurns.delete(sectionId);
+  }
 }
 
 // ---------------------------------------------------------------- HTTP API
@@ -662,6 +951,21 @@ export async function handleTestApi(
       if (e instanceof Error && e.message === "section_not_found") return j({ error: "section_not_found" }, 404);
       throw e;
     }
+  }
+  if (path === "/api/test/chat/finalize" && method === "POST") {
+    // Point 7: unknown intent par client LLM jawab dikhata/bolta hai;
+    // history me wahi final jawab likho, warna reload par shown
+    // purana workflow text hoga aur spoken se alag padega.
+    const sectionId = typeof body.section_id === "string" ? body.section_id : "";
+    const reply = typeof body.reply === "string" ? body.reply.trim() : "";
+    if (!sectionId || !reply) return j({ error: "bad_request", detail: "section_id aur reply chahiye" }, 400);
+    const last = await db.prepare("SELECT id FROM test_messages WHERE section_id = ? AND role = ? ORDER BY created_at DESC LIMIT 1")
+      .bind(sectionId, "jarvis").first<{ id: string }>();
+    if (!last) return j({ error: "message_not_found" }, 404);
+    await db.prepare("UPDATE test_messages SET text = ? WHERE id = ?")
+      .bind(redactSecrets(reply).slice(0, 4000), last.id).run();
+    await logEvent(db, sectionId, "Jarvis", "reply_finalized", "shown==spoken final jawab history me likha", deps);
+    return j({ ok: true, spoken: reply });
   }
   if (path === "/api/test/live" && method === "GET") {
     const sectionId = url.searchParams.get("section_id") ?? "";

@@ -18,10 +18,12 @@ import type { ReleaseItem } from "./releases";
 /** Fallback release (pre-migration window only): the hardcoded
  * constants below. Once migration 0023 lands, /download + the home
  * chip read the current row from the releases registry instead. */
-export const APK_VERSION = "2.0.1";
-export const APK_SIZE = "93.78 MiB";
+export const APK_VERSION = "2.0.2";
+export const APK_SIZE = "93.79 MiB";
+export const APK_SHA256 =
+  "94afa4ee0664021bc96c77ba5a1c34ecb90243ce13011c356affd10b51d8d494";
 export const APK_DOWNLOAD_URL =
-  "https://drive.google.com/uc?export=download&id=1MFGCbsPgIJTWQPBr4itO8O-_dwoMsSLl";
+  "https://drive.google.com/uc?export=download&id=1tSDdXVy3J4Z6GoB5ahDKnzZgxx-ZWCFj";
 
 /** HTML-escape for server-rendered user data (emails, masked keys). */
 export function esc(s: string): string {
@@ -139,7 +141,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v85</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v86</div></footer>
 </body></html>`;
 }
 
@@ -316,15 +318,16 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "85"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "86"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
+  const appSha = release?.sha256 ?? APK_SHA256;
   const fallbackBullets = [
-    "Google sign-in now stays inside Jarvis's browser — tapping Sign in with Google no longer sends you out to Chrome",
-    "The sign-in page opens in Jarvis's own browser, using the same mechanism as WhopClip's browser — the stock mobile Chrome User-Agent with the WebView marker stripped",
-    "When the sign-in finishes and you leave Google, the browser goes back to desktop pages by itself",
-    "Works from the URL bar, from a link tap, from a Sign in with Google popup, and when Jarvis opens a sign-in link for you",
+    "Jawab atke nahi: der lage to Jarvis saaf batayega aur doosra raasta lega, aadha jawab nahi chhodega",
+    "YouTube aur tap ka kaam sahi jagah par hoga, galat jagah baar baar tap nahi hoga",
+    "Jo chat me dikhega wahi bolega, bolna fail ho to chat me jawab phir bhi milega",
+    "Mic khud nahi khulega, naya kaam purane atke kaam se upar chalega, live jaankari source ke saath milegi",
   ];
   const bullets = release && release.changelog.length > 0 ? release.changelog : fallbackBullets;
   return siteShell(
@@ -334,6 +337,7 @@ export function downloadPage(release: ReleaseItem | null = null, hubVersion = "8
 <div class="card"><h3>OmniJarvis for Android — v${appVersion}</h3>
 <p class="muted">APK size: ${appSize} · Android 8+ · Your Gemini key is needed for chat (BYOK).</p>
 <div class="cta"><a class="btn amber" href="${appUrl}">Download APK (v${appVersion}, ${appSize})</a></div>
+<p class="note">SHA-256: <code>${appSha}</code></p>
 <p class="note">The file downloads from Google Drive. If your browser warns about the file, choose “Download anyway” — the APK is signed with the official OmniJarvis release key.</p></div>
 
 <section class="section"><h2>Install — read this first</h2>
