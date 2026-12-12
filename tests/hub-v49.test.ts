@@ -550,14 +550,14 @@ describe("migration 0038 (hub_frames) + VERSION 49", () => {
     expect(code.toLowerCase()).not.toContain("secret");
   });
 
-  it("/health reports version 55; /download footer is Hub v71", async () => {
+  it("/health reports version 55; /download footer is Hub v72", async () => {
     const db = new FakeD1();
     const health = await callHub(db, "GET", "/health");
     expect(health.status).toBe(200);
-    expect(health.body.version).toBe("71");
+    expect(health.body.version).toBe("72");
     const dl = await callHub(db, "GET", "/download");
     expect(dl.status).toBe(200);
-    expect(dl.text).toContain("Hub v71");
-    expect(dl.text).toContain("The current hub version is v71.");
+    expect(dl.text).toContain("Hub v72");
+    expect(dl.text).toContain("The current hub version is v72.");
   });
 });

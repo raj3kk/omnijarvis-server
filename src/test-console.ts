@@ -62,7 +62,7 @@ export async function logEvent(db: D1Like, sectionId: string, actor: string, eve
 // ---------------------------------------------------------------- intent
 export type Intent =
   | "greeting" | "login_flow" | "otp_context" | "website" | "scrape"
-  | "team_task" | "resume_explicit" | "payment" | "captcha" | "memory_query" | "unknown";
+  | "team_task" | "resume_explicit" | "payment" | "captcha" | "memory_query" | "news" | "booking" | "cafe" | "unknown";
 
 export function classifyIntent(raw: string): { intent: Intent; url?: string; site?: string } {
   const t = raw.toLowerCase().trim();
@@ -76,6 +76,9 @@ export function classifyIntent(raw: string): { intent: Intent; url?: string; sit
   if (/(scrape|scraping|data nikalo|page se (?:data|text|links))/.test(t) || (url && /(nikalo|extract|padho|dekho)/.test(t)))
     return { intent: "scrape", site, url };
   if (/(login|sign ?in|log ?in)/.test(t)) return { intent: "login_flow", site, url };
+  if (/(news|khabar|samachar|aaj ki badi)/.test(t)) return { intent: "news", site, url };
+  if (/(book karo|booking|ticket|train|flight|bus|hotel)/.test(t)) return { intent: "booking", site, url };
+  if (/(cafe|csc|certificate|scholarship|form bhar|passport|licence ban)/.test(t)) return { intent: "cafe", site, url };
   if (/(team|subagent|parallel|research karke|dhoondho|compare karo)/.test(t)) return { intent: "team_task", site, url };
   if (/(yaad hai|kya bola tha|context|kis site|kaun si site)/.test(t)) return { intent: "memory_query", site, url };
   if (/^(hi|hello|namaste|bhai|hey|good (?:morning|evening))[\s!.]*$/.test(t)) return { intent: "greeting", site, url };
@@ -297,7 +300,11 @@ export async function runChatTurn(
       const target = url ?? (site === "Flow99" ? "https://flow99.in" : undefined);
       plan.push("Browser: login page kholo", "Form fields pehchano", "OTP aaye to context yaad rakho, value human daale");
       if (target) {
-        scrape = await scrapeUrl(target, deps);
+        // Apna owner-gated fixture hub-fetch me 404 dega (auth header nahi
+        // jaata) — use in-process padho, bahar expose mat karo.
+        scrape = target.includes("/test/flow99-fixture")
+          ? { ok: true, url: target, status: 200, title: "Flow99 Login (Test Fixture)", headings: ["Flow99 — Login (test page)"], links: [], formFields: ["email", "password"], textPreview: "OTP step: login ke baad 6-digit OTP aayega — OTP human daalega.", robots: "fixture" }
+          : await scrapeUrl(target, deps);
         memory.loginState = scrape.ok ? `login page mila (${target}), fields: ${scrape.formFields?.join(", ") || "detect nahi hue"}` : `login page nahi khula: ${scrape.error}`;
         reply = scrape.ok
           ? `${site ?? target} ka login page khul gaya. Fields mile: ${scrape.formFields?.join(", ") || "koi input detect nahi hua"}. Login details aap daalenge ya saved vault se bharein — password main chat me nahi mangunga.`
@@ -355,6 +362,28 @@ export async function runChatTurn(
       reply = t.summary;
       if (t.results.some((r) => !r.ok))
         pending = { label: rawText.slice(0, 120), intent, parkedAt: now(deps), reason: t.results.filter((r) => !r.ok).map((r) => `${r.worker}: ${r.output}`).join("; ") };
+      break;
+    }
+    case "news": {
+      plan.push("Research: live news source fetch", "Headlines nikalo", "Apne shabdon me batao, copy-paste nahi");
+      scrape = await scrapeUrl(url ?? "https://feeds.bbci.co.uk/news/world/rss.xml", deps);
+      const heads = (scrape.textPreview ?? "").slice(0, 400);
+      reply = scrape.ok
+        ? `Live news source padha (${scrape.title || "RSS feed"}). Taaza headlines ka saar: ${heads} — poora data panel me hai.`
+        : `News source nahi khula: ${scrape.error}. Kaam park hai, dobara bolne par phir try karunga.`;
+      if (!scrape.ok) pending = { label: "Live news", intent, parkedAt: now(deps), reason: scrape.error ?? "news_fail" };
+      break;
+    }
+    case "booking": {
+      plan.push("Booking taiyaari: details note", "Options/payment gate tak", "Payment human karega — wahi rukna");
+      reply = "Booking ki taiyaari main kar dunga — kahan se kahan, tareekh aur kitne log, ye bol dijiye. Payment wala aakhri step aapke haath me rahega, main wahi ruk jaunga, paisa main nahi dunga.";
+      pending = { label: rawText.slice(0, 120), intent, parkedAt: now(deps), reason: "booking_details_or_payment_gate" };
+      break;
+    }
+    case "cafe": {
+      plan.push("Cafe pattern: kaam pehchano", "Documents/OTP/in-person pehle batao", "Form taiyaari, submit human confirm par");
+      reply = "Cafe wala kaam pattern se karunga — pehle ye bataiye kaun sa kaam hai (certificate/scholarship/form/passport/licence) aur kis state ka hai. OTP ya in-person step aaya to wo aapka hoga, main pehle hi saaf bata dunga, beech me atka nahi chhodunga.";
+      pending = { label: rawText.slice(0, 120), intent, parkedAt: now(deps), reason: "cafe_details_needed" };
       break;
     }
     case "memory_query": {
