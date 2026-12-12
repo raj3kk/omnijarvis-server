@@ -23,7 +23,8 @@ const stripTags = (html: string) =>
 export interface BrowserFormField { name: string; type: string; label: string; blocked: boolean; blockReason?: string }
 export interface BrowserForm { action: string; method: string; fields: BrowserFormField[] }
 export interface BrowserPage {
-  ok: boolean; url: string; status?: number; title?: string;
+  ok: boolean; url: string; requestedUrl?: string; fingerprint?: string;
+  status?: number; title?: string;
   headings?: string[]; text?: string;
   links?: Array<{ text: string; href: string }>;
   forms?: BrowserForm[];
@@ -84,7 +85,18 @@ export function extractPage(html: string, baseUrl: string): Omit<BrowserPage, "o
   };
 }
 
-export interface BrowserOpts { fetchFn?: typeof fetch }
+export interface BrowserOpts { fetchFn?: typeof fetch; timeoutMs?: number; signal?: AbortSignal }
+
+/** 2.0.2 parity (point 2): screen-change verify asal saboot se —
+ *  final URL + title + text ka fingerprint. Same fingerprint matlab
+ *  screen nahi badla; tab dobara tap/click loop nahi chalana. */
+export function pageFingerprint(url: string, title: string, text: string): string {
+  const raw = `${url}\n${title}\n${text.slice(0, 2000)}`;
+  let h = 5381;
+  for (let i = 0; i < raw.length; i++) h = ((h << 5) + h + raw.charCodeAt(i)) >>> 0;
+  return `fp-${h.toString(16)}-${raw.length}`;
+}
+export const WEB_BROWSER_TIMEOUT_MS = 15_000;
 
 export async function openBrowserPage(
   urlStr: string, opts: BrowserOpts = {},
@@ -103,6 +115,12 @@ export async function openBrowserPage(
       return { ok: false, url: target, error: "POST submit se pehle confirm chahiye (site par asal badlav ho sakta hai)", gate: "confirm" };
   }
   const fetchFn = opts.fetchFn ?? fetch;
+  const timeoutMs = opts.timeoutMs ?? WEB_BROWSER_TIMEOUT_MS;
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
+  const onCallerAbort = () => ctrl.abort();
+  opts.signal?.addEventListener("abort", onCallerAbort, { once: true });
   try {
     let res: Response;
     const headers = {
@@ -113,15 +131,16 @@ export async function openBrowserPage(
       const u = new URL(target);
       for (const [k, v] of Object.entries(form.fields)) if (v) u.searchParams.set(k, v);
       target = u.toString();
-      res = await fetchFn(target, { headers, redirect: "follow" });
+      res = await fetchFn(target, { headers, redirect: "follow", signal: ctrl.signal });
     } else if (form) {
       res = await fetchFn(target, {
         method: "POST", redirect: "follow",
         headers: { ...headers, "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams(form.fields).toString(),
+        signal: ctrl.signal,
       });
     } else {
-      res = await fetchFn(target, { headers, redirect: "follow" });
+      res = await fetchFn(target, { headers, redirect: "follow", signal: ctrl.signal });
     }
     const html = (await res.text()).slice(0, 512_000);
     const xfo = (res.headers.get("x-frame-options") ?? "").toLowerCase();
@@ -132,9 +151,14 @@ export async function openBrowserPage(
     const cookieNames = setCookie
       ? [...setCookie.matchAll(/(?:^|,)\s*([A-Za-z0-9_\-]+)=/g)].map((m) => m[1]).slice(0, 20)
       : [];
-    const page = extractPage(html, target);
+    // Redirect ke baad asal final URL hi saboot hai, manga hua nahi.
+    const finalUrl = res.url || target;
+    const page = extractPage(html, finalUrl);
     return {
-      ok: res.ok, url: target, status: res.status, ...page,
+      ok: res.ok, url: finalUrl,
+      ...(finalUrl !== target ? { requestedUrl: target } : {}),
+      fingerprint: pageFingerprint(finalUrl, page.title ?? "", page.text ?? ""),
+      status: res.status, ...page,
       frameable,
       frameNote: frameable
         ? "Site iframe allow karti hai — andar khulegi, login/session aapke browser ka rahega."
@@ -143,7 +167,14 @@ export async function openBrowserPage(
       ...(res.ok ? {} : { error: `Site ne HTTP ${res.status} diya` }),
     };
   } catch (e) {
+    if (opts.signal?.aborted)
+      return { ok: false, url: target, error: "Cancel ho gaya — page nahi khula, purana screen waisa hi hai." };
+    if (timedOut)
+      return { ok: false, url: target, error: `Timeout ${timeoutMs}ms — site ne jawab nahi diya. Purana screen waisa hi hai; dobara koshish karo, loop nahi chalega.` };
     return { ok: false, url: target, error: `Network fail: ${e instanceof Error ? e.message : "unknown"}` };
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener("abort", onCallerAbort);
   }
 }
 

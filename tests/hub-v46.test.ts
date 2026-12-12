@@ -40,7 +40,7 @@ async function seedCurrent13617(db: FakeD1): Promise<void> {
       "17.17 MiB",
       "88838c370b40db310eb3b285311deb1941f811bbbb0de8343c7655fb8d789365",
       "1hNhxw7Rt-SPdH4dzijvLg5Q1KQ69a0Xa",
-      JSON.stringify(["Google sign-in now stays inside Jarvis's browser — tapping Sign in with Google no longer sends you out to Chrome"]),
+      JSON.stringify(["Jawab atke nahi Jarvis's browser — tapping Sign in with Google no longer sends you out to Chrome"]),
       1,
       1796821430000,
       "admin",
@@ -71,7 +71,7 @@ describe("Hub v46 (1.36.17 current: migration 0035)", () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.version).toBe("85");
+    expect(body.version).toBe("86");
   });
 
   it("seeded 1.36.17 current row -> /download shows 1.36.17 + Hub v46", async () => {
@@ -83,9 +83,9 @@ describe("Hub v46 (1.36.17 current: migration 0035)", () => {
     expect(page.text).toContain("1.36.17");
     expect(page.text).toContain("17.17 MiB");
     expect(page.text).toContain("1hNhxw7Rt-SPdH4dzijvLg5Q1KQ69a0Xa");
-    expect(page.text).toContain("Google sign-in now stays inside");
-    expect(page.text).toContain("Hub v85");
-    expect(page.text).toContain("The current hub version is v85.");
+    expect(page.text).toContain("Jawab atke nahi");
+    expect(page.text).toContain("Hub v86");
+    expect(page.text).toContain("The current hub version is v86.");
     expect(page.text).not.toContain("1.36.16");
   });
 

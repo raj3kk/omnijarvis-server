@@ -29,7 +29,7 @@
  * human, captcha auto-solve kabhi nahi, OTP value store/log nahi.
  */
 import type { D1Like } from "./db";
-import { buildWebsiteHtml, ensureTestTables, redactSecrets, scrapeUrl } from "./test-console";
+import { buildWebsiteHtml, ensureTestTables, extractSlots, redactSecrets, scrapeUrl } from "./test-console";
 export { jarvisPage, APK_GROUPS, APK_SECTIONS } from "./web-jarvis-page";
 import { checkWebsiteHtml, fixWebsiteHtml, isDue, nextRunAt, parseSchedule, safeTerminal, websitePlan } from "./web-project";
 import { lookupPrepare, makePdf, MCP_TOOLS, openBrowserPage, recallSearch, safeCalc, skillExecutor, skillManaReason, summarizeText } from "./web-gap";
@@ -59,6 +59,11 @@ export interface JarvisOpts {
   groqKey?: string; groqKeySource?: string;
   accountEmail?: string;
   fetchFn?: typeof fetch;
+  /** 2.0.2 parity: per-leg + total LLM budget aur caller cancel.
+   *  Bina timeout hung upstream web jawab ko hamesha atka deta tha. */
+  llmLegTimeoutMs?: number;
+  llmTotalTimeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export const WEB_AI_CHAIN = [
@@ -167,12 +172,26 @@ export function makeCaption(topic: string, platform: string): { caption: string;
 
 export interface AskResult {
   ok: boolean; reply?: string; model?: string; provider?: string;
-  key_source?: string; reason?: string;
+  key_source?: string; reason?: string; ms?: number; cancelled?: boolean;
   tried: Array<{ model: string; status: string }>;
 }
 
 const LLM_SYSTEM =
   "Tum Jarvis ho. Hinglish me natural human jaise jawab do. Sirf jawab/result bolo, process filler (ho raha hai, main soch raha hun) kabhi nahi. Paisa/OTP/captcha human ke haath \u2014 khud karne ka dawa kabhi nahi.";
+
+/** 2.0.2 parity (point 1): har leg ka timeout + kul budget. APK par
+ *  8s timeout par jawab atka tha; web par pehle timeout hi nahi tha
+ *  (hung fetch = jawab hamesha atka). Leg 12s, kul 30s — timeout par
+ *  agla model, budget khatam par saaf mana, cancel par chain wahi
+ *  rukti hai (late/duplicate jawab nahi banta). */
+export const WEB_LLM_LEG_TIMEOUT_MS = 12_000;
+export const WEB_LLM_TOTAL_TIMEOUT_MS = 30_000;
+
+interface LlmLeg {
+  model: string; label: string; provider: string; keySource: string;
+  run: (signal: AbortSignal) => Promise<string | null>;
+  httpStatus: () => number;
+}
 
 /**
  * Aam sawal ka asal LLM jawab \u2014 APK jaisi chain: Gemini
@@ -185,91 +204,140 @@ export async function askLlm(text: string, opts: JarvisOpts): Promise<AskResult>
   const fetchFn = opts.fetchFn ?? fetch;
   const tried: AskResult["tried"] = [];
   const prompt = clean(text, 2000);
+  const started = Date.now();
+  const legMs = opts.llmLegTimeoutMs ?? WEB_LLM_LEG_TIMEOUT_MS;
+  const totalMs = opts.llmTotalTimeoutMs ?? WEB_LLM_TOTAL_TIMEOUT_MS;
+  // tried[] hamesha chain order me — key-set-nahi wali entry bhi apni jagah par.
+  const entries: Array<{ skip?: { model: string; status: string }; leg?: LlmLeg }> = [];
 
   if (opts.geminiKey) {
     for (const model of ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]) {
-      try {
-        const r = await fetchFn(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": opts.geminiKey },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: LLM_SYSTEM }] },
-              contents: [{ role: "user", parts: [{ text: prompt }] }],
-              generationConfig: { maxOutputTokens: 600 },
-            }),
-          },
-        );
-        if (!r.ok) { tried.push({ model, status: `HTTP ${r.status}` }); continue; }
-        const d = (await r.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
-        const reply = (d.candidates?.[0]?.content?.parts ?? [])
-          .map((x) => x.text ?? "").join("").trim();
-        if (!reply) { tried.push({ model, status: "khali jawab" }); continue; }
-        tried.push({ model, status: "jawab diya" });
-        return {
-          ok: true, reply: redactSecrets(reply).slice(0, 3000),
-          model: `Gemini ${model}`, provider: "Gemini",
-          key_source: opts.geminiKeySource ?? "hub key", tried,
-        };
-      } catch (e) {
-        tried.push({ model, status: `network fail: ${e instanceof Error ? e.message : "unknown"}` });
-      }
+      let status = 0;
+      entries.push({ leg: {
+        model, label: `Gemini ${model}`, provider: "Gemini",
+        keySource: opts.geminiKeySource ?? "hub key",
+        httpStatus: () => status,
+        run: async (signal) => {
+          const r = await fetchFn(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+            {
+              method: "POST", signal,
+              headers: { "Content-Type": "application/json", "x-goog-api-key": opts.geminiKey as string },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: LLM_SYSTEM }] },
+                contents: [{ role: "user", parts: [{ text: prompt }] }],
+                generationConfig: { maxOutputTokens: 600 },
+              }),
+            },
+          );
+          status = r.status;
+          if (!r.ok) return null;
+          const d = (await r.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          return (d.candidates?.[0]?.content?.parts ?? [])
+            .map((x) => x.text ?? "").join("").trim() || null;
+        },
+      } });
     }
   } else {
-    tried.push({ model: "gemini-3.5-flash-lite", status: "Gemini key set nahi" });
-    tried.push({ model: "gemini-3.1-flash-lite", status: "Gemini key set nahi" });
+    entries.push({ skip: { model: "gemini-3.5-flash-lite", status: "Gemini key set nahi" } });
+    entries.push({ skip: { model: "gemini-3.1-flash-lite", status: "Gemini key set nahi" } });
   }
 
   if (opts.groqKey) {
-    try {
-      const r = await fetchFn("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${opts.groqKey}`,
-          // Cloudflare edge bot-UA block (1010) guard \u2014 AGENTS.md rule.
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
-        },
-        body: JSON.stringify({
-          model: "openai/gpt-oss-120b",
-          messages: [
-            { role: "system", content: LLM_SYSTEM },
-            { role: "user", content: prompt },
-          ],
-          max_tokens: 600,
-        }),
-      });
-      if (!r.ok) {
-        tried.push({ model: "openai/gpt-oss-120b", status: `HTTP ${r.status}` });
-      } else {
+    let status = 0;
+    entries.push({ leg: {
+      model: "openai/gpt-oss-120b", label: "Groq openai/gpt-oss-120b (backup)",
+      provider: "Groq", keySource: opts.groqKeySource ?? "hub key",
+      httpStatus: () => status,
+      run: async (signal) => {
+        const r = await fetchFn("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST", signal,
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${opts.groqKey}`,
+            // Cloudflare edge bot-UA block (1010) guard \u2014 AGENTS.md rule.
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
+          },
+          body: JSON.stringify({
+            model: "openai/gpt-oss-120b",
+            messages: [
+              { role: "system", content: LLM_SYSTEM },
+              { role: "user", content: prompt },
+            ],
+            max_tokens: 600,
+          }),
+        });
+        status = r.status;
+        if (!r.ok) return null;
         const d = (await r.json()) as { choices?: Array<{ message?: { content?: string } }> };
-        const reply = d.choices?.[0]?.message?.content?.trim();
-        if (reply) {
-          tried.push({ model: "openai/gpt-oss-120b", status: "jawab diya (backup)" });
-          return {
-            ok: true, reply: redactSecrets(reply).slice(0, 3000),
-            model: "Groq openai/gpt-oss-120b (backup)", provider: "Groq",
-            key_source: opts.groqKeySource ?? "hub key", tried,
-          };
-        }
-        tried.push({ model: "openai/gpt-oss-120b", status: "khali jawab" });
-      }
-    } catch (e) {
-      tried.push({ model: "openai/gpt-oss-120b", status: `network fail: ${e instanceof Error ? e.message : "unknown"}` });
-    }
+        return d.choices?.[0]?.message?.content?.trim() || null;
+      },
+    } });
   } else {
-    tried.push({ model: "openai/gpt-oss-120b", status: "Groq key set nahi" });
+    entries.push({ skip: { model: "openai/gpt-oss-120b", status: "Groq key set nahi" } });
+  }
+
+  for (const entry of entries) {
+    if (entry.skip) { tried.push(entry.skip); continue; }
+    const leg = entry.leg as LlmLeg;
+    if (opts.signal?.aborted) {
+      tried.push({ model: leg.model, status: "cancelled — chain roki, late jawab nahi" });
+      return {
+        ok: false, cancelled: true, tried, ms: Date.now() - started,
+        reason: "Jawab rok diya gaya (cancel) \u2014 koi late ya duplicate jawab nahi aayega. Dobara bhejna ho to phir se bhejo.",
+      };
+    }
+    const remaining = totalMs - (Date.now() - started);
+    if (remaining <= 0) {
+      tried.push({ model: leg.model, status: `samay budget (${totalMs}ms) khatam — koshish nahi ki` });
+      continue;
+    }
+    const budget = Math.min(legMs, remaining);
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, budget);
+    const onCallerAbort = () => ctrl.abort();
+    opts.signal?.addEventListener("abort", onCallerAbort, { once: true });
+    try {
+      const reply = await leg.run(ctrl.signal);
+      if (reply) {
+        tried.push({ model: leg.model, status: leg.provider === "Groq" ? "jawab diya (backup)" : "jawab diya" });
+        return {
+          ok: true, reply: redactSecrets(reply).slice(0, 3000),
+          model: leg.label, provider: leg.provider,
+          key_source: leg.keySource, tried, ms: Date.now() - started,
+        };
+      }
+      const st = leg.httpStatus();
+      tried.push({ model: leg.model, status: st && (st < 200 || st >= 300) ? `HTTP ${st}` : "khali jawab" });
+    } catch (e) {
+      if (opts.signal?.aborted) {
+        tried.push({ model: leg.model, status: "cancelled — chain roki, late jawab nahi" });
+        return {
+          ok: false, cancelled: true, tried, ms: Date.now() - started,
+          reason: "Jawab rok diya gaya (cancel) \u2014 koi late ya duplicate jawab nahi aayega. Dobara bhejna ho to phir se bhejo.",
+        };
+      }
+      tried.push({
+        model: leg.model,
+        status: timedOut
+          ? `timeout ${budget}ms — agla model`
+          : `network fail: ${e instanceof Error ? e.message : "unknown"}`,
+      });
+    } finally {
+      clearTimeout(timer);
+      opts.signal?.removeEventListener("abort", onCallerAbort);
+    }
   }
 
   const noKey = !opts.geminiKey && !opts.groqKey;
   return {
-    ok: false, tried,
+    ok: false, tried, ms: Date.now() - started,
     reason: noKey
       ? "Koi AI key set nahi hai (Gemini bhi nahi, Groq bhi nahi) \u2014 pehle API Key section me apni key daalo (APK jaisa BYOK). Tab tak aam sawal ka jawab guess nahi karunga; workflow wale kaam (website preview, scraping, news, team, cafe, booking-gate) bina LLM chalte hain."
-      : `AI chain se jawab nahi bana (${tried.map((t) => `${t.model}: ${t.status}`).join("; ")}) \u2014 guess nahi karunga.`,
+      : `AI chain se jawab nahi bana (${tried.map((t) => `${t.model}: ${t.status}`).join("; ")}) \u2014 guess nahi karunga. Thodi der me dobara bhejo.`,
   };
 }
 
@@ -357,9 +425,12 @@ export async function handleJarvisApi(
   if (path === "/api/jarvis/common/case" && method === "POST") {
     const ty = COMMON_TYPES.find((s) => s.id === String(body.type ?? ""));
     if (!ty) return json({ ok: false, error: "type chuno" }, 400);
+    const slots = extractSlots(String(body.details ?? ""));
+    const known = [slots.from && `kahan se: ${slots.from}`, slots.to && `kahan tak: ${slots.to}`, slots.date && `tareekh: ${slots.date}`].filter(Boolean);
     const steps = [
       `Kaam: ${ty.name}`,
       `Details: ${clean(body.details, 500) || "(details chahiye — kahan se kahan, tareekh, kitne log)"}`,
+      ...(known.length ? [`Slots samjhe: ${known.join(", ")} — dobara nahi poochha jayega`] : []),
       `Gate: ${ty.gate}`,
       "Asal booking/order site par human confirm karega; Jarvis taiyaari + gate tak le jata hai, fake booking kabhi nahi dikhata.",
     ];
@@ -367,7 +438,8 @@ export async function handleJarvisApi(
     steps.push(...prep.checks, `Gate sach: ${prep.gate}`,
       ...prep.officialLinks.map((l) => `Official: ${l.name} — ${l.url}`));
     const item = await addItem(db, "common_case", ty.name, steps.join("\n"), "prepare");
-    return json({ ok: true, type: ty, steps, lookup: prep, item });
+    return json({ ok: true, type: ty, steps, slots, lookup: prep, item,
+      alternative: prep.officialLinks[0] ? { label: prep.officialLinks[0].name, url: prep.officialLinks[0].url } : undefined });
   }
   if (path === "/api/jarvis/skills" && method === "GET") {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
@@ -501,9 +573,13 @@ export async function handleJarvisApi(
     const ctx = clean(body.context, 1500);
     const r = await askLlm(ctx ? `Yaad se mila context:\n${ctx}\n\nSawal: ${text}` : text, opts);
     return json({
-      ok: r.ok, reply: r.reply, model: r.model, provider: r.provider,
-      key_source: r.key_source, reason: r.reason, tried: r.tried,
+      ok: r.ok, reply: r.reply, spoken: r.reply, model: r.model, provider: r.provider,
+      key_source: r.key_source, reason: r.reason, tried: r.tried, ms: r.ms, cancelled: r.cancelled ?? false,
       chain_label: modelStatus(opts).chain_label,
+      // Point 9: model jawab live source nahi — label hamesha saaf.
+      source: r.ok
+        ? { kind: "model", label: `${r.model ?? "AI model"} ka jawab — live source/grounding nahi, taaza jaankari ke liye live-info route lagega` }
+        : { kind: "none", label: "koi source nahi — AI chain se jawab nahi bana" },
     });
   }
   // Hub v78 preview fix: Website tab bina chat section chune bhi
@@ -539,33 +615,65 @@ export async function handleJarvisApi(
   if (path === "/api/jarvis/browser/open" && method === "POST") {
     const urlIn = String(body.url ?? "");
     if (!urlIn.trim()) return json({ ok: false, error: "url chahiye" }, 400);
-    const page = await openBrowserPage(urlIn, { fetchFn: opts.fetchFn });
+    const page = await openBrowserPage(urlIn, { fetchFn: opts.fetchFn, signal: opts.signal });
     const host = (() => { try { return new URL(page.url).hostname; } catch { return page.url; } })();
-    const context = page.captcha ? "captcha — human solve karega (SL-4)"
+    const context = !page.ok ? `fail: ${page.error ?? "page nahi khula"}`
+      : page.captcha ? "captcha — human solve karega (SL-4)"
       : page.loginPage ? "login page — password/OTP human, context yaad hai credential nahi"
       : "page khula";
+    // 2.0.2 parity (point 2): fail par tab ka purana screen/state
+    // overwrite nahi hota, naya khali tab bhi nahi banta. Screen
+    // badla ya nahi — fingerprint saboot se, andaze se nahi.
     let tabId = String(body.tab_id ?? "");
-    if (tabId) {
-      await db.prepare("UPDATE web_items SET title = ?, body = ?, status = ?, meta = ?, updated_at = ? WHERE id = ?")
-        .bind(clean(page.title || host, 300), clean(`${page.url}\n${context}`, 1000), "active", clean(page.url, 500), Date.now(), tabId).run();
-    } else {
-      const tab = await addItem(db, "browser_tab", page.title || host, `${page.url}\n${context}`, "active", page.url);
-      tabId = tab.id;
+    if (page.ok) {
+      if (tabId) {
+        await db.prepare("UPDATE web_items SET title = ?, body = ?, status = ?, meta = ?, updated_at = ? WHERE id = ?")
+          .bind(clean(page.title || host, 300), clean(`${page.url}\n${context}`, 1000), "active", clean(page.url, 500), Date.now(), tabId).run();
+      } else {
+        const tab = await addItem(db, "browser_tab", page.title || host, `${page.url}\n${context}`, "active", page.url);
+        tabId = tab.id;
+      }
     }
     await addItem(db, "browser_history", page.title || host, page.url, page.ok ? "opened" : "failed", host);
+    const prevFp = typeof body.prev_fingerprint === "string" ? body.prev_fingerprint : "";
+    const changed = page.ok && prevFp ? page.fingerprint !== prevFp : undefined;
     return json({
       ok: page.ok, page, tab_id: tabId, context,
-      session_note: "Extract view me aapke cookies nahi jate (cookie naam hi, value discard). Iframe/naya tab aapke browser me khulta hai — login/session wahi rehta hai, yahi continuity hai.",
+      ...(changed !== undefined ? {
+        changed,
+        verify_note: changed
+          ? "Screen badla — saboot: final URL/title/text fingerprint alag hai."
+          : "Screen nahi badla — wahi page hai. Dobara tap/click loop nahi chalega; dusra link chuno ya URL check karo.",
+      } : {}),
+      session_note: page.ok
+        ? "Extract view me aapke cookies nahi jate (cookie naam hi, value discard). Iframe/naya tab aapke browser me khulta hai — login/session wahi rehta hai, yahi continuity hai."
+        : (page.error ?? "Page nahi khula — purana screen waisa hi hai."),
+      // Point 6: screen/tap fail ya gate par alternative route hamesha.
+      alternative: { label: page.captcha ? "Captcha naye tab me khud solve karo (apna session)"
+        : page.loginPage ? "Login naye tab me karo (apna session)"
+        : "Page naye browser tab me kholo", url: page.url },
     });
   }
   if (path === "/api/jarvis/browser/form" && method === "POST") {
     const action = String(body.action ?? "");
     if (!action) return json({ ok: false, error: "form action chahiye" }, 400);
     const fields = (body.fields && typeof body.fields === "object" ? body.fields : {}) as Record<string, string>;
-    const page = await openBrowserPage(action, { fetchFn: opts.fetchFn },
+    const page = await openBrowserPage(action, { fetchFn: opts.fetchFn, signal: opts.signal },
       { method: String(body.method ?? "get"), fields, confirm: body.confirm === true });
     if (page.ok) await addItem(db, "browser_history", page.title || "form submit", page.url, "form", "");
-    return json({ ok: page.ok, page });
+    const prevFp = typeof body.prev_fingerprint === "string" ? body.prev_fingerprint : "";
+    const changed = page.ok && prevFp ? page.fingerprint !== prevFp : undefined;
+    return json({
+      ok: page.ok, page,
+      ...(changed !== undefined ? {
+        changed,
+        verify_note: changed
+          ? "Form ke baad screen badla — fingerprint saboot hai."
+          : "Form submit ke baad screen nahi badla — wahi page hai, dobara submit loop nahi chalega. Field/gate check karo.",
+      } : {}),
+      ...(page.ok ? {} : { error: page.error ?? "Form submit fail — purana screen waisa hi hai." }),
+      alternative: { label: "Form wala page naye browser tab me kholo", url: page.url },
+    });
   }
   if (path === "/api/jarvis/browser/tabs" && method === "GET") {
     return json({ ok: true, tabs: await listItems(db, "browser_tab"), history: (await listItems(db, "browser_history")).slice(0, 50) });
@@ -671,15 +779,20 @@ export async function handleJarvisApi(
         opts);
       if (llm.ok) synthesis = `${llm.reply ?? ""}\n\n(Saar banaya: ${llm.model ?? "AI"} · key: ${llm.key_source ?? "hub key"})`;
     }
+    const sourceLabel = sources.length
+      ? "scraped pages/Wikipedia snippets par aadharit — AI Mode/grounded jawab nahi"
+      : "koi source nahi mila — grounded dawa nahi";
     const report = [
       `# Deep Research: ${topic}`,
-      synthesis ? `\n## Saar (LLM synthesis, sources par aadharit)\n${synthesis}` : "\n## Saar\nLLM synthesis nahi hua (key nahi ya fail) — neeche sources ke asal excerpt hain, guess nahi.",
+      `\nSource label: ${sourceLabel}.`,
+      synthesis ? `\n## Saar (LLM synthesis, scraped sources par aadharit)\n${synthesis}` : "\n## Saar\nLLM synthesis nahi hua (key nahi ya fail) — neeche sources ke asal excerpt hain, guess nahi.",
       "\n## Sources",
       ...(sources.length ? sources.map((s, i) => `[${i + 1}] ${s.title} — ${s.url}\n${s.excerpt}`) : ["Koi source nahi mila — topic badal kar ya URL dekar dobara try karo."]),
-      "\n## Seema\nReport inhi sources tak hai; paisa/OTP/captcha wala kaam isse nahi hota. AI Mode live search alag slice hai (GAP).",
+      "\n## Seema\nReport inhi sources tak hai; paisa/OTP/captcha wala kaam isse nahi hota. AI Mode live search phone par hai, web me scraped route chala.",
     ].join("\n");
     const item = await addItem(db, "research", topic, report.slice(0, 4000), sources.length ? "done" : "no-source");
-    return json({ ok: true, topic, sources: sources.map((s) => ({ url: s.url, title: s.title })), report, item });
+    return json({ ok: true, topic, sources: sources.map((s) => ({ url: s.url, title: s.title })), report, item,
+      source: { kind: sources.length ? "scraped" : "none", label: sourceLabel, urls: sources.map((s) => s.url) } });
   }
   // ---- v76 MCP tool call (hub safe tools, JSON-RPC) ----
   if (path === "/api/jarvis/mcp" && method === "POST") {
