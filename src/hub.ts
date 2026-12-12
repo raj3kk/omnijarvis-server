@@ -150,7 +150,7 @@ export interface Env {
 }
 
 const SERVICE = "omnijarvis-hub";
-const VERSION = "69"; // 69: Results/jobs/nearby + Cafe3 passport/licence catalogue (migration 0058: cat-exam-result + cat-job-search + cat-nearby-places + cat-cafe-passport-licence, catalog 78 -> 82, Free 41 -> 45, free cap 41 -> 45; public copy 82 skills Free 45 / Pro 82 automatic); 68: Page-state/logs/project-quality catalogue (migration 0057: cat-page-state-recovery + cat-logs-pdf-export + cat-project-builder-quality, catalog 75 -> 78, Free 38 -> 41, free cap 38 -> 41; public copy 78 skills Free 41 / Pro 78 automatic); 67: Shop/daily-money catalogue (migration 0056: cat-shopping-compare + cat-daily-money, catalog 73 -> 75, Free 36 -> 38, free cap 36 -> 38; public copy 75 skills Free 38 / Pro 75 automatic); 66: Chat-surface + survival catalogue (migration 0055: cat-chat-surface-survival, catalog 72 -> 73, Free 35 -> 36, free cap 35 -> 36; public copy 73 skills Free 36 / Pro 73 automatic); 65: Web scraping catalogue (migration 0054: cat-web-scraping, catalog 71 -> 72, Free 34 -> 35, free cap 34 -> 35; public copy 72 skills Free 35 / Pro 72 automatic); 64: Cafe 2 + common slice2 catalogue (migration 0053: cat-cafe-central + cat-booking-prepare, catalog 69 -> 71, Free 32 -> 34, free cap 32 -> 34; public copy 71 skills Free 34 / Pro 71 automatic); 63: Drive list/search (GET /api/google/drive/files device-signed, name-contains escaped, audit counts-only migration 0052) + billing ready-state (GET /api/billing/ready-state device-signed, VPA value kabhi nahi sirf configured bool, activation gated) + WS per-socket auth (stale close session nahi marega, alarm sirf unauth socket); 62: sandboxed code transform (POST /api/sandbox/transform device-signed, declarative ops only no eval, approve lazmi, personal data reject, timeout/size cap, audit sizes only, migration 0051); 61: file hosting expiring links + revoke (create/serve/revoke/list, token hash only, default 7d max 30d, migration 0050); 60: auth-gated webhook triggers (register/fire/poll/ack, secret hash only, migration 0049); 59: unified erasure preview+erase (phone+hub+Qdrant one action, counts confirm, migration 0048 erasure_log); 58: never-silent crash-report (consent-gated) + skill telemetry/rollout + skill importer allowlist/pin/licence/injection (migration 0047, remaining 59 Hinglish descriptions); 57: GET /api/app/update self-update check + min-version force gate + update kill-switch + rollback note (migration 0046, admin update-policy route); 56: POST /api/search provider-agnostic (Exa -> Tavily -> keyless DDG Instant+Wikipedia limited -> honest-unavailable; D1 cache topic TTL + per-tenant daily caps, migration 0045; top-10 catalogue Hinglish descriptions + NOT-for); 55: Common-services catalogue (migration 0044: 4 roz-marra skills, catalog 65 -> 69, Free 28 -> 32, free cap 28 -> 32; public copy 69 skills Free 32 / Pro 69 automatic); 54: Cafe 1 catalogue (migration 0043: 4 civic skills, catalog 61 -> 65, Free 24 -> 28, free cap 24 -> 28; public copy 65 skills Free 28 / Pro 65 automatic); 53: Zero-install skills (free cap 1 -> 24, all free skills auto; tenant auto-provisioning at pairing init/auto + migration 0042 backfill; POST /api/skills/catalog/install-all bulk seed; public copy 61 skills Free 24 / Pro 61 automatic); 52: Superpowers writing-skills catalogue hygiene (migration 0041: 12 x 0018 skills trigger-only descriptions + 1.0.1 + SKILL.md/args.json playbooks attached; catalogue stays 61, Free 24 / Pro 37); 51: Skills P3 catalogue (migration 0040: package-tracking, podcasts-audiobooks; catalog 59 -> 61, Free 22 -> 24); 50: Skills P2 catalogue (migration 0039: expense-tracker, data-analysis, contacts-relationships; catalog 56 -> 59, Free 19 -> 22); 49: POST /api/frames + GET /api/frames + GET/DELETE /api/frames/:id (H2-1/Browser G8, migration 0038 hub_frames, tenant-scoped, unauth 404 not_found) + POST /api/captcha/solve accepts frame_id (stored frame feeds the vision chain) + footer/downloadPage v49; 48: Skills P1 catalogue (migration 0037: navigation, image-generation, translation, smart-home; saved-routines 1.1.0; catalog 52 -> 56, Free 17 -> 19); 47: VERSION bump only (hub v47 label fix - tip a8351297 shipped with VERSION "46"); 46: /download + releases registry updated to 1.36.17 (migration 0035: 1.36.17 current, all others history; site fallback constants + What changed bullets + footer v46); 45: /download + releases registry updated to 1.36.16 (migration 0034: 1.36.16 current, all others history; site fallback constants + What changed bullets + footer v45); 44: POST /api/memory/delete (H2-2, tenant-scoped single-memory delete, D1 + Qdrant point delete) + hub_deploys table/history (H2-7, migration 0033, POST /api/admin/deploys/record + GET /api/admin/deploys + System-tab list + deploy-script record step) + licence-web.ts zero JS dialogs (H2-5, in-page modal like admin.ts) + skill version auto-bump on edit (S3-3/P3-5, updateCatalogSkill bumps the manifest patch version unless the admin typed a newer one; downgrade rejected); 43: admin panel hub v43 (owner-only gate: /admin no-session 302 /licence/login, non-owner 404 generic, panel APIs 404 not_found, adminLoginPage() deleted, Admin nav link owner-only; 10 lazy tabs + Profile tab GET /api/admin/profile; zero JS dialogs - in-page modal + toast; adminOverview parallelised; deploy script sets FIREBASE_SERVICE_ACCOUNT_JSON); 42: /download + releases registry updated to 1.36.15 (migration 0032: 1.36.15 current, all others history; site fallback constants + What changed bullets + footer v42); 41: Qdrant actually used for memory/search (mirror on every write path + POST /api/memory/search Qdrant-first with D1 fallback + POST /api/memory/backfill + Main Executor semantic recall top-5); 40: /download + releases registry updated to 1.36.10 (migration 0031: 1.36.10 current, all others history; site fallback constants + What changed bullets + footer v40) + catalog 48 -> 50 (cat-browser-cookies + cat-chat-export; cat-task-control manifest corrected — RESUME_TASK); 39: POST /api/google/native-code (native Google Sign-In, app 1.36.4 — Android Authorization API server auth code exchanged WITHOUT redirect_uri); 38: hub v38 admin/licence/buy fixes (R1 Cache-Control: no-store on every session-gated page + the /licence/dashboard 302, redirect-if-authed on /licence/login; R3 web buy flow POST /api/billing/web/subscribe + POST /api/billing/web/utr, pricing-page buy buttons with UPI link + UTR form); 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
+const VERSION = "70"; // 70: Selling launch (signup auto-provision + licence auto-issue dashboard, 7-din Pro trial ek email ek baar, paid grace 3 din, support tickets + admin Support tab + accounts list, /support page, copy sach 45 skills/refund 7 din, VPA bina payment_not_ready saaf, migration 0059); 69: Results/jobs/nearby + Cafe3 passport/licence catalogue (migration 0058: cat-exam-result + cat-job-search + cat-nearby-places + cat-cafe-passport-licence, catalog 78 -> 82, Free 41 -> 45, free cap 41 -> 45; public copy 82 skills Free 45 / Pro 82 automatic); 68: Page-state/logs/project-quality catalogue (migration 0057: cat-page-state-recovery + cat-logs-pdf-export + cat-project-builder-quality, catalog 75 -> 78, Free 38 -> 41, free cap 38 -> 41; public copy 78 skills Free 41 / Pro 78 automatic); 67: Shop/daily-money catalogue (migration 0056: cat-shopping-compare + cat-daily-money, catalog 73 -> 75, Free 36 -> 38, free cap 36 -> 38; public copy 75 skills Free 38 / Pro 75 automatic); 66: Chat-surface + survival catalogue (migration 0055: cat-chat-surface-survival, catalog 72 -> 73, Free 35 -> 36, free cap 35 -> 36; public copy 73 skills Free 36 / Pro 73 automatic); 65: Web scraping catalogue (migration 0054: cat-web-scraping, catalog 71 -> 72, Free 34 -> 35, free cap 34 -> 35; public copy 72 skills Free 35 / Pro 72 automatic); 64: Cafe 2 + common slice2 catalogue (migration 0053: cat-cafe-central + cat-booking-prepare, catalog 69 -> 71, Free 32 -> 34, free cap 32 -> 34; public copy 71 skills Free 34 / Pro 71 automatic); 63: Drive list/search (GET /api/google/drive/files device-signed, name-contains escaped, audit counts-only migration 0052) + billing ready-state (GET /api/billing/ready-state device-signed, VPA value kabhi nahi sirf configured bool, activation gated) + WS per-socket auth (stale close session nahi marega, alarm sirf unauth socket); 62: sandboxed code transform (POST /api/sandbox/transform device-signed, declarative ops only no eval, approve lazmi, personal data reject, timeout/size cap, audit sizes only, migration 0051); 61: file hosting expiring links + revoke (create/serve/revoke/list, token hash only, default 7d max 30d, migration 0050); 60: auth-gated webhook triggers (register/fire/poll/ack, secret hash only, migration 0049); 59: unified erasure preview+erase (phone+hub+Qdrant one action, counts confirm, migration 0048 erasure_log); 58: never-silent crash-report (consent-gated) + skill telemetry/rollout + skill importer allowlist/pin/licence/injection (migration 0047, remaining 59 Hinglish descriptions); 57: GET /api/app/update self-update check + min-version force gate + update kill-switch + rollback note (migration 0046, admin update-policy route); 56: POST /api/search provider-agnostic (Exa -> Tavily -> keyless DDG Instant+Wikipedia limited -> honest-unavailable; D1 cache topic TTL + per-tenant daily caps, migration 0045; top-10 catalogue Hinglish descriptions + NOT-for); 55: Common-services catalogue (migration 0044: 4 roz-marra skills, catalog 65 -> 69, Free 28 -> 32, free cap 28 -> 32; public copy 69 skills Free 32 / Pro 69 automatic); 54: Cafe 1 catalogue (migration 0043: 4 civic skills, catalog 61 -> 65, Free 24 -> 28, free cap 24 -> 28; public copy 65 skills Free 28 / Pro 65 automatic); 53: Zero-install skills (free cap 1 -> 24, all free skills auto; tenant auto-provisioning at pairing init/auto + migration 0042 backfill; POST /api/skills/catalog/install-all bulk seed; public copy 61 skills Free 24 / Pro 61 automatic); 52: Superpowers writing-skills catalogue hygiene (migration 0041: 12 x 0018 skills trigger-only descriptions + 1.0.1 + SKILL.md/args.json playbooks attached; catalogue stays 61, Free 24 / Pro 37); 51: Skills P3 catalogue (migration 0040: package-tracking, podcasts-audiobooks; catalog 59 -> 61, Free 22 -> 24); 50: Skills P2 catalogue (migration 0039: expense-tracker, data-analysis, contacts-relationships; catalog 56 -> 59, Free 19 -> 22); 49: POST /api/frames + GET /api/frames + GET/DELETE /api/frames/:id (H2-1/Browser G8, migration 0038 hub_frames, tenant-scoped, unauth 404 not_found) + POST /api/captcha/solve accepts frame_id (stored frame feeds the vision chain) + footer/downloadPage v49; 48: Skills P1 catalogue (migration 0037: navigation, image-generation, translation, smart-home; saved-routines 1.1.0; catalog 52 -> 56, Free 17 -> 19); 47: VERSION bump only (hub v47 label fix - tip a8351297 shipped with VERSION "46"); 46: /download + releases registry updated to 1.36.17 (migration 0035: 1.36.17 current, all others history; site fallback constants + What changed bullets + footer v46); 45: /download + releases registry updated to 1.36.16 (migration 0034: 1.36.16 current, all others history; site fallback constants + What changed bullets + footer v45); 44: POST /api/memory/delete (H2-2, tenant-scoped single-memory delete, D1 + Qdrant point delete) + hub_deploys table/history (H2-7, migration 0033, POST /api/admin/deploys/record + GET /api/admin/deploys + System-tab list + deploy-script record step) + licence-web.ts zero JS dialogs (H2-5, in-page modal like admin.ts) + skill version auto-bump on edit (S3-3/P3-5, updateCatalogSkill bumps the manifest patch version unless the admin typed a newer one; downgrade rejected); 43: admin panel hub v43 (owner-only gate: /admin no-session 302 /licence/login, non-owner 404 generic, panel APIs 404 not_found, adminLoginPage() deleted, Admin nav link owner-only; 10 lazy tabs + Profile tab GET /api/admin/profile; zero JS dialogs - in-page modal + toast; adminOverview parallelised; deploy script sets FIREBASE_SERVICE_ACCOUNT_JSON); 42: /download + releases registry updated to 1.36.15 (migration 0032: 1.36.15 current, all others history; site fallback constants + What changed bullets + footer v42); 41: Qdrant actually used for memory/search (mirror on every write path + POST /api/memory/search Qdrant-first with D1 fallback + POST /api/memory/backfill + Main Executor semantic recall top-5); 40: /download + releases registry updated to 1.36.10 (migration 0031: 1.36.10 current, all others history; site fallback constants + What changed bullets + footer v40) + catalog 48 -> 50 (cat-browser-cookies + cat-chat-export; cat-task-control manifest corrected — RESUME_TASK); 39: POST /api/google/native-code (native Google Sign-In, app 1.36.4 — Android Authorization API server auth code exchanged WITHOUT redirect_uri); 38: hub v38 admin/licence/buy fixes (R1 Cache-Control: no-store on every session-gated page + the /licence/dashboard 302, redirect-if-authed on /licence/login; R3 web buy flow POST /api/billing/web/subscribe + POST /api/billing/web/utr, pricing-page buy buttons with UPI link + UTR form); 37: /download + releases registry updated to 1.36.2 (migration 0030: 1.36.2 current, all others history; site fallback constants + What changed bullets + footer v37); 36: /download + releases registry updated to 1.36.1 (migration 0029: 1.36.1 current, all others history; site fallback constants + What changed bullets + footer v36) + HUB-4 Free cap on /api/skills/sync, HUB-5 catalog uninstall route (POST /api/skills/catalog/uninstall), HUB-10 licence-web login auto-verifies a never-verified email on a correct code, HUB-13 admin 401s carry a detail naming the required auth, HUB-14 rate-limit 429s carry a human-readable detail, G14 job-status route (GET /api/jobs/:id/status); 35: /download + releases registry updated to 1.34.0 (migration 0028: 1.34.0 current, 1.33.2 history; site fallback constants + What changed bullets + footer v35); 34: hub pattern sync (1.34.0 §5.2 + §6 part 8: POST /api/skills/patterns/sync, admin source filter + approve toggle, pattern-sync run kind; approved phone patterns ride the /api/memory/list pull); 33 was 6 new browser skills (migration 0027: clipboard, find, downloads, tabs, history, background; catalog 42 -> 48, Pro 28 -> 34); 32 was /download + releases registry updated to 1.33.1 (history) + 1.33.2 (current) (migration 0026: 1.33.2 current, 1.33.1 + 1.33.0 history; site fallback constants + What changed bullets + footer v32); 31 was /download + releases registry updated to 1.33.0 (migration 0025: 1.33.0 current, 1.32.0 history; site fallback constants + What changed bullets + footer v31); 30 was /download + releases registry updated to 1.32.0 (migration 0024: 1.32.0 current, 1.31.0 history; site fallback constants + What changed bullets + footer v30); 29 was hub pairing-path fixes (HUB-1 release frees the device slot + POST /api/pairing/unpair, HUB-2 re-pair re-enables a disabled device, HUB-3 DO refreshes the cached public key on HELLO verify failure, HUB-7 token_expired distinct from token_invalid, HUB-8 licence_revoked distinct from licence_invalid, HUB-9 cap pre-check + licence->device binding at init, HUB-15 distinct WS close reasons); 28 was admin panel Slice 6 (keys fixes: Groq set endpoint mirroring Gemini, label verified already correct since Slice 1; app deep link: section ids + hash/?section= scroll on /admin); 27 was admin panel Slice 5 (jobs control: pause/resume/cancel/retry/step from /admin, diagnostics, traces explorer, audit-log viewer, FCM test-push; main_jobs gains "paused"/"cancelled" statuses); 26 was admin panel Slice 4 (training management: learned patterns list/edit/delete, trained docs list/delete/re-sync, per-run report); 25 was admin panel Slice 3 (releases registry: /download + home chip read the current release from D1, migration 0023); 24 was admin panel Slice 2 (catalog CRUD: add/edit/enable/disable from /admin, migration 0022); 23 was admin panel Slice 1 (session-gated back-office: payments + skills review queues, launch gates, backups, billing settings, telemetry, admin_audit); 22 was professional website + skills library + Main Executor robustness + skills routes
 
 import { consumePairingToken, deriveSixDigit, ensureTenantForLicence, issuePairingToken, registerDevice, unpairDevice } from "./pairing";
 import { getHubPublicKey, importPrivateKey } from "./crypto";
@@ -196,9 +196,11 @@ import {
   pricingPage,
   privacyPage,
   refundPage,
+  supportPage,
   termsPage,
 } from "./site";
 import { maybeSendCapWarning } from "./cap-warning";
+import { PAYMENT_NOT_READY_DETAIL, createSupportTicket, decideSupportTicket, ensureTenantForEmail, getPlanState, listSupportTickets, startProTrial } from "./selling";
 import { checkRateLimit, checkUpstashLive, probeUpstashCounter, upstashStatus, type RateLimitResult } from "./ratelimit";
 import { bindLicenceDevice, checkLicenceKey, d1Batch, getDevice, getTenant, getTenantByEmail, insertAdminAudit, insertKeyAudit, insertTrace, type D1Like, type TenantRow } from "./db";
 import {
@@ -980,6 +982,9 @@ export async function handleRequest(
     }
     if (method === "GET" && path === "/terms") {
       return new Response(termsPage(), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+    }
+    if (method === "GET" && path === "/support") {
+      return new Response(supportPage(), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
     if (method === "GET" && path === "/refund") {
       return new Response(refundPage(), { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
@@ -6375,6 +6380,11 @@ export async function handleRequest(
       )
         .bind(tokenHash, email, nowMs, nowMs + LICENCE_SESSION_TTL_MS, nowMs)
         .run();
+      // Hub v70: signup completion — verified email ka tenant yahi
+      // ban jata hai (pehle pairing tak tenant nahi tha, web buy
+      // tenant_not_found deta tha). Licence dashboard pehli visit
+      // par auto-issue hoti hai (key ek baar wahi dikhti hai).
+      await ensureTenantForEmail(env.DB, email);
       await insertTrace(env.DB, email, "", "licence_web_verify", { purpose });
       return json({ ok: true, email }, 200, { "Set-Cookie": sessionCookie(token, Math.floor(LICENCE_SESSION_TTL_MS / 1000)) });
     }
@@ -6474,8 +6484,9 @@ export async function handleRequest(
       if (!licenceWebOriginOk()) return json({ error: "forbidden" }, 403);
       const sess = await licenceWebSession();
       if (!sess) return adminUnauthorized("Requires a licence-web session — sign in on /licence/login");
-      const tenant = await getTenantByEmail(env.DB, sess.email);
-      if (!tenant) return json({ error: "tenant_not_found" }, 404);
+      const ensured = await ensureTenantForEmail(env.DB, sess.email);
+      if (!ensured) return json({ error: "tenant_not_found" }, 404);
+      const tenant = ensured.tenant;
       const rl = await checkRateLimit(env, "billing", tenant.id);
       if (!rl.allowed) return rateLimited(rl);
       if (tenant.email_verified !== 1) return json({ error: "email_not_verified" }, 403);
@@ -6494,10 +6505,7 @@ export async function handleRequest(
       }
       const vpa = await getAdminSetting(env.DB, "upi_vpa");
       if (!vpa) {
-        return json(
-          { error: "upi_vpa_not_configured", detail: "Owner UPI VPA is not set — set it in /admin → Billing settings before anyone can buy" },
-          503,
-        );
+        return json({ error: "payment_not_ready", detail: PAYMENT_NOT_READY_DETAIL }, 503);
       }
       const amount = subscriptionAmountPaise(planTier, period);
       const sub = await createSubscription(env.DB, {
@@ -6544,6 +6552,93 @@ export async function handleRequest(
         return json({ error: res.error }, status);
       }
       return json({ ok: true, payment_id: res.payment_id, status: "utr_submitted" });
+    }
+
+    // --- Hub v70 selling launch: plan state / trial / support ---
+    if (path === "/api/billing/web/state" && method === "GET") {
+      const sess = await licenceWebSession();
+      if (!sess) return adminUnauthorized("Requires a licence-web session — sign in on /licence/login");
+      const ensured = await ensureTenantForEmail(env.DB, sess.email);
+      if (!ensured) return json({ error: "tenant_not_found" }, 404);
+      return json({ ok: true, email: sess.email, plan: await getPlanState(env.DB, ensured.tenant) }, 200, NO_STORE_HEADERS);
+    }
+
+    if (path === "/api/billing/web/trial" && method === "POST") {
+      if (!licenceWebOriginOk()) return json({ error: "forbidden" }, 403);
+      const sess = await licenceWebSession();
+      if (!sess) return adminUnauthorized("Requires a licence-web session — sign in on /licence/login");
+      const ensured = await ensureTenantForEmail(env.DB, sess.email);
+      if (!ensured) return json({ error: "tenant_not_found" }, 404);
+      const rl = await checkRateLimit(env, "billing", ensured.tenant.id);
+      if (!rl.allowed) return rateLimited(rl);
+      const res = await startProTrial(env.DB, ensured.tenant);
+      if (!res.ok) return json({ error: res.error }, 409);
+      await insertTrace(env.DB, ensured.tenant.id, "", "trial_started", { subscription_id: res.subscription_id });
+      return json({ ok: true, state: "trial", plan_tier: "pro", expires_at: res.expires_at });
+    }
+
+    if (path === "/api/support/ticket" && method === "POST") {
+      if (!licenceWebOriginOk()) return json({ error: "forbidden" }, 403);
+      const sess = await licenceWebSession();
+      if (!sess) return adminUnauthorized("Requires a licence-web session — sign in on /licence/login");
+      const rl = await checkRateLimit(env, "billing", sess.email);
+      if (!rl.allowed) return rateLimited(rl);
+      const body = await readJson(request);
+      const res = await createSupportTicket(
+        env.DB,
+        sess.email,
+        typeof body.category === "string" ? body.category : "",
+        typeof body.message === "string" ? body.message : "",
+      );
+      if (!res.ok) return json({ error: res.error }, 400);
+      return json({ ok: true, ticket_id: res.ticket_id, status: "open" });
+    }
+
+    if (path === "/api/support/mine" && method === "GET") {
+      const sess = await licenceWebSession();
+      if (!sess) return adminUnauthorized("Requires a licence-web session — sign in on /licence/login");
+      return json({ ok: true, tickets: await listSupportTickets(env.DB, { email: sess.email }) }, 200, NO_STORE_HEADERS);
+    }
+
+    if (path === "/api/admin/support" && method === "GET") {
+      const sess = await licenceWebSession();
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminNotFound();
+      return json({ ok: true, tickets: await listSupportTickets(env.DB, { limit: 100 }) }, 200, NO_STORE_HEADERS);
+    }
+
+    if (path === "/api/admin/support/decide" && method === "POST") {
+      const sess = await licenceWebSession();
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminNotFound();
+      const body = await readJson(request);
+      const res = await decideSupportTicket(
+        env.DB,
+        typeof body.ticket_id === "string" ? body.ticket_id : "",
+        typeof body.status === "string" ? body.status : "",
+        typeof body.admin_note === "string" ? body.admin_note : null,
+      );
+      if (!res.ok) return json({ error: res.error }, res.error === "ticket_not_found" ? 404 : 400);
+      return json({ ok: true });
+    }
+
+    if (path === "/api/admin/users" && method === "GET") {
+      const sess = await licenceWebSession();
+      if (!sess || !(await isAdminUser(env.DB, sess.email))) return adminNotFound();
+      const rows = await env.DB.prepare(
+        "SELECT email, email_verified, created_at FROM licence_web_users ORDER BY created_at DESC LIMIT 100",
+      ).all<{ email: string; email_verified: number; created_at: number }>();
+      const users = [];
+      for (const u of rows.results ?? []) {
+        const tenant = await getTenantByEmail(env.DB, u.email);
+        const lic = await licenceWebLicenceFor(u.email);
+        users.push({
+          email: u.email,
+          email_verified: u.email_verified === 1,
+          plan_tier: tenant?.plan_tier ?? null,
+          licence_masked: lic?.key_masked ?? null,
+          created_at: new Date(u.created_at).toISOString(),
+        });
+      }
+      return json({ ok: true, users, count: users.length }, 200, NO_STORE_HEADERS);
     }
 
     if (path === "/api/licence-web/admin/licences" && method === "GET") {

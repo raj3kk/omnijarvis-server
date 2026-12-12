@@ -172,14 +172,14 @@ describe("R3 — web buy flow (session-authenticated)", () => {
     expect(r.status).toBe(401);
   });
 
-  it("subscribe without a configured UPI VPA is 503 upi_vpa_not_configured with a fix detail", async () => {
+  it("subscribe without a configured UPI VPA is 503 payment_not_ready with saaf detail (hub v70)", async () => {
     const db = new FakeD1();
     const cookie = await seedSession(db, OWNER);
     await seedTenant(db, "lic-1", OWNER);
     const r = await call(db, "POST", "/api/billing/web/subscribe", { plan_tier: "pro", billing_period: "monthly" }, { cookie });
     expect(r.status).toBe(503);
-    expect(r.body.error).toBe("upi_vpa_not_configured");
-    expect(String(r.body.detail ?? "")).toContain("/admin");
+    expect(r.body.error).toBe("payment_not_ready");
+    expect(String(r.body.detail ?? "")).toContain("mat bhejo");
   });
 
   it("subscribe with a session + VPA creates a pending subscription with a UPI link", async () => {
@@ -233,14 +233,15 @@ describe("R3 — web buy flow (session-authenticated)", () => {
     expect(r.body.error).toBe("bad_request");
   });
 
-  it("subscribe for an unverified email is 403 email_not_verified", async () => {
+  it("hub v70: session hi email saboot hai — stale unverified tenant self-heal hokar subscribe chalta hai", async () => {
     const db = new FakeD1();
     const cookie = await seedSession(db, OWNER);
     await seedTenant(db, "lic-1", OWNER, 0);
     await setVpa(db);
     const r = await call(db, "POST", "/api/billing/web/subscribe", { plan_tier: "pro", billing_period: "monthly" }, { cookie });
-    expect(r.status).toBe(403);
-    expect(r.body.error).toBe("email_not_verified");
+    expect(r.status).toBe(200);
+    const t = await db.prepare("SELECT email_verified FROM tenants WHERE id = ?").bind("lic-1").first<{ email_verified: number }>();
+    expect(t?.email_verified).toBe(1);
   });
 
   it("UTR submit completes the web buy flow end to end", async () => {

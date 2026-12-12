@@ -181,6 +181,7 @@ export function adminDashboardPage(email: string): string {
 <button class="tabbtn" data-tab="keys" role="tab" style="width:auto">Keys</button>
 <button class="tabbtn" data-tab="system" role="tab" style="width:auto">System</button>
 <button class="tabbtn" data-tab="users" role="tab" style="width:auto">Users</button>
+<button class="tabbtn" data-tab="support" role="tab" style="width:auto">Support</button>
 </div>
 <div id="toast" style="display:none;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:110;max-width:92vw;padding:10px 16px;border-radius:8px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.3)"></div>
 <div id="confirmModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100;align-items:center;justify-content:center;padding:16px">
@@ -288,6 +289,10 @@ export function adminDashboardPage(email: string): string {
 </section>
 <section class="tabpane" id="tab-users">
 <h2 id="sec-licences">Users / licences</h2><div id="licences"><div class="skel"></div><div class="skel"></div></div>
+<h2 id="sec-accounts">Accounts (signup / plan)</h2><div id="accounts"><div class="skel"></div></div>
+</section>
+<section class="tabpane" id="tab-support">
+<h2 id="sec-support">Support tickets</h2><p style="font-size:14px">User ke ticket — jawab likh kar Resolve karo. Ticket me secret aaya ho to jawab me use kabhi dohrao mat.</p><div id="supportList"><div class="skel"></div></div>
 </section>
 <script>
 const $=id=>document.getElementById(id);
@@ -707,9 +712,23 @@ $("deploys").innerHTML=rows.length?("<table><tr><th>Hub version</th><th>Git SHA<
 }
 $("traceLoadBtn").onclick=()=>{loadTraces();};
 // Hub v43: tabs — lazy per-tab loading. Only the active tab loads on
+async function loadAccounts(){
+const r=await get("/api/admin/users");
+if(r.status!==200){$("accounts").textContent="Accounts load nahi hua: "+(r.body.error||r.status);return;}
+const rows=r.body.users||[];
+$("accounts").innerHTML=rows.length?("<table><tr><th>Email</th><th>Verified</th><th>Plan</th><th>Licence</th><th>Signup</th></tr>"+rows.map(u=>"<tr><td>"+esc(u.email)+"</td><td>"+(u.email_verified?"haan":"nahi")+"</td><td>"+esc(u.plan_tier||"—")+"</td><td><code>"+esc(u.licence_masked||"—")+"</code></td><td>"+esc(u.created_at||"")+"</td></tr>").join("")+"</table>"):"<p>No accounts yet.</p>";
+}
+async function loadSupport(){
+const r=await get("/api/admin/support");
+if(r.status!==200){$("supportList").textContent="Support load nahi hua: "+(r.body.error||r.status);return;}
+const rows=r.body.tickets||[];
+if(!rows.length){$("supportList").innerHTML="<p>Koi ticket nahi hai.</p>";return;}
+$("supportList").innerHTML=rows.map(t=>"<div class='card' style='margin:10px 0'><p><strong>"+esc(t.category)+"</strong> · "+esc(t.status)+" · "+esc(t.email)+"</p><p>"+esc(t.message)+"</p>"+(t.admin_note?"<p class='muted'>Jawab: "+esc(t.admin_note)+"</p>":"")+"<input id='note-"+esc(t.id)+"' placeholder='Jawab likho' style='width:100%'><button data-sup='"+esc(t.id)+"' data-st='resolved'>Resolve + jawab</button> <button data-sup='"+esc(t.id)+"' data-st='open' class='secondary'>Dobara kholo</button></div>").join("");
+document.querySelectorAll("[data-sup]").forEach(b=>{b.onclick=async()=>{const note=($("note-"+b.dataset.sup)||{}).value||"";const rr=await post("/api/admin/support/decide",{ticket_id:b.dataset.sup,status:b.dataset.st,admin_note:note});if(rr.status===200){show("Ticket update ho gaya.",true);loadSupport();}else show("Ticket update fail: "+(rr.body.error||rr.status),false);};});
+}
 // page load (Overview first); every other tab loads on first activation.
 // The old page fired 16 fetches at once; now it fires 1-2.
-const TABS=["overview","profile","training","skills","releases","billing","jobs","keys","system","users"];
+const TABS=["overview","profile","training","skills","releases","billing","jobs","keys","system","users","support"];
 const TAB_LOADERS={
 overview:()=>{ensureOverview();},
 profile:loadProfile,
@@ -720,7 +739,8 @@ billing:()=>{loadPayments();loadGates();loadBillingSettings();loadTelemetry();},
 jobs:loadJobs,
 keys:loadKeys,
 system:()=>{loadDiagnostics();loadTraces();loadAudit();loadBackups();loadDeploys();},
-users:()=>{ensureOverview();},
+users:()=>{ensureOverview();loadAccounts();},
+support:loadSupport,
 };
 const loadedTabs=new Set();
 function showTab(name){
@@ -740,7 +760,7 @@ document.querySelectorAll(".tabbtn").forEach(b=>{b.onclick=()=>{showTab(b.getAtt
 // scheme yet, so no "back to app" link exists.
 // Hub v43: the deep link first activates the tab that holds the section,
 // then scrolls to it. A #tab-<name> hash selects the tab directly.
-const SEC_TO_TAB={"sec-applink":"overview","sec-dashboard":"overview","sec-profile":"profile","sec-training":"training","sec-patterns":"training","sec-docs":"training","sec-runs":"training","sec-skills-queue":"skills","sec-catalog":"skills","sec-releases":"releases","sec-payments":"billing","sec-gates":"billing","sec-billing":"billing","sec-telemetry":"billing","sec-jobs":"jobs","sec-keys":"keys","sec-diagnostics":"system","sec-traces":"system","sec-audit":"system","sec-backups":"system","sec-deploys":"system","sec-licences":"users"};
+const SEC_TO_TAB={"sec-applink":"overview","sec-dashboard":"overview","sec-profile":"profile","sec-training":"training","sec-patterns":"training","sec-docs":"training","sec-runs":"training","sec-skills-queue":"skills","sec-catalog":"skills","sec-releases":"releases","sec-payments":"billing","sec-gates":"billing","sec-billing":"billing","sec-telemetry":"billing","sec-jobs":"jobs","sec-keys":"keys","sec-diagnostics":"system","sec-traces":"system","sec-audit":"system","sec-backups":"system","sec-deploys":"system","sec-licences":"users","sec-accounts":"users","sec-support":"support"};
 function scrollToSection(){
 const fromHash=(location.hash||"").replace(/^#/,"");
 const fromQuery=new URLSearchParams(location.search).get("section")||"";

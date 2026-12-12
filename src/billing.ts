@@ -696,12 +696,28 @@ export async function runBillingSweeps(
   }
 
   // 2. Active expiry → Free (+ pending downgrade lagu — T-U6/T-U9).
+  // Hub v70 grace: PAID plan expiry ke baad 3 din "grace" me rehta
+  // hai (tier bana rehta hai, renew ka mauka), phir Free. Trial
+  // (amount 0) ko grace nahi — seedha Free, paisa kata hi nahi tha.
   const active = await db
     .prepare("SELECT id, tenant_id, plan_tier, billing_period, amount_paise, status, starts_at, expires_at, created_at FROM subscriptions WHERE status = ?")
     .bind("active")
     .all<SubscriptionRow>();
-  for (const sub of active.results ?? []) {
+  const grace = await db
+    .prepare("SELECT id, tenant_id, plan_tier, billing_period, amount_paise, status, starts_at, expires_at, created_at FROM subscriptions WHERE status = ?")
+    .bind("grace")
+    .all<SubscriptionRow>();
+  for (const sub of [...(active.results ?? []), ...(grace.results ?? [])]) {
     if (!sub.expires_at || Date.parse(sub.expires_at) >= nowMs) continue;
+    const graceUntilMs = Date.parse(sub.expires_at) + 3 * 24 * 60 * 60 * 1000;
+    if (sub.status === "active" && sub.amount_paise > 0 && nowMs < graceUntilMs) {
+      await d1Batch(db, [
+        db.prepare("UPDATE subscriptions SET status = ? WHERE id = ?").bind("grace", sub.id),
+        ledgerEventStmt(db, sub.tenant_id, "grace_started", { subscription_id: sub.id, grace_until: isoNow(graceUntilMs) }, "system", nowMs),
+      ]);
+      continue;
+    }
+    if (sub.status === "grace" && nowMs < graceUntilMs) continue;
     const tenant = await getTenant(db, sub.tenant_id);
     const stmts = [
       db.prepare("UPDATE subscriptions SET status = ? WHERE id = ?").bind("expired", sub.id),
