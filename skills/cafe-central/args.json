@@ -1,0 +1,1 @@
+{"properties":{"person":{"description":"Whose work it is (person must be present and consent)","type":"string"},"service":{"description":"pan-card, aadhaar-services, voter-id, pm-kisan, ayushman-card or nsp-scholarship","type":"string"}},"required":["person"],"type":"object"}

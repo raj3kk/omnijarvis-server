@@ -16,8 +16,8 @@
  *
  * Design rules (locked pricing, MUSE_SELF_INTERROGATION §2.4 + D2;
  * zero-install decision 2026-12-11):
- *  - Free = all 32 free-tier skills, auto-installed. Pro/Business =
- *    all 69 (planLimits().skills: free 32, pro/business
+ *  - Free = all 34 free-tier skills, auto-installed. Pro/Business =
+ *    all 71 (planLimits().skills: free 34, pro/business
  *    MAX_SAFE_INTEGER). No skill ever needs a manual install/update.
  *  - Each catalog row carries a minimum `tier` (free/pro/business).
  *    The list is tier-filtered: a tenant sees only rows its plan
@@ -91,7 +91,7 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 69 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 71 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
@@ -130,15 +130,15 @@ export function seedCreatedAt(index: number): number {
  * express object steps (frontmatter is strings/lists only), so
  * C-T12 / C-T14 / C-T15 compare the file manifest with steps taken from here.
  *
- * Tier split: Free sees 32 (the daily drivers — email, scheduling,
+ * Tier split: Free sees 34 (the daily drivers — email, scheduling,
  * web research, reminders, morning briefing, FormMitra, health, tutor,
  * routines, trained memory, voice control, phone health, task control,
  * hub setup, chat export, weather-news, music-media, navigation,
  * translation, expense-tracker, data-analysis, contacts-relationships,
  * package-tracking, podcasts-audiobooks, cafe-intake, cafe-tracker,
  * certificates-edistrict, scholarship-apply, train-enquiry,
- * vehicle-details, bills-recharge, roz-marra-lookup) and all 32
- * auto-install (free cap = 32, guarded by a CI test asserting cap >= free-seed
+ * vehicle-details, bills-recharge, roz-marra-lookup) and all 34
+ * auto-install (free cap = 34, guarded by a CI test asserting cap >= free-seed
  * count); the other 37 are Pro, i.e. the full library is the Pro
  * selling point per the locked pricing.
  *
@@ -2777,6 +2777,76 @@ export const STARTER_SKILLS: StarterSkill[] = [
 			origin: "catalog",
 		} as SkillManifest,
 	},
+	{
+		id: "cat-cafe-central",
+		name: "cafe-central",
+		description:
+			"Use when user asks \"PAN/Aadhaar/voter/PM-Kisan/Ayushman banana hai\", central seva. NOT for nakli document.",
+		category: "civic",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "cafe-central",
+			description:
+				"Use when user asks \"PAN/Aadhaar/voter/PM-Kisan/Ayushman banana hai\", central seva. NOT for nakli document.",
+			version: "1.0.0",
+			trigger: "cafe-central",
+			steps: [{ action: "CAFE" }],
+			allowed_tools: ["CAFE"],
+			instructions:
+				"# Cafe Central Seva (PAN / Aadhaar / Voter / PM-Kisan / Ayushman / NSP)\n\nUse this skill for central government services: \"PAN card banana hai\", \"Aadhaar download/update\", \"voter ID banana hai\", \"PM-Kisan e-KYC/status\", \"Ayushman card\", \"NSP scholarship\".\n\n## Pattern\n\n1. Person present + explicit consent for this service before any detail is taken. No consent = stop with the reason. One person, one case \u2014 never mix another person's details.\n2. Official portal only (allow-listed host). A lookalike/guide site means stop and warn \u2014 no login, OTP or money there.\n3. Fill map order: name, parents, DOB, address, mobile, email are readied from the case; Aadhaar/PAN/account/OTP fields are ALWAYS typed by the person \u2014 Jarvis never auto-fills, stores by default, or sends identifiers to the LLM or hub.\n4. Fee truth: voter/PM-Kisan/Ayushman/NSP portal are free (NSP CSC-assisted total fixed Rs 30); PAN/Aadhaar-update fee only as shown on the portal. Any other demand is a fraud warning + stop.\n5. Park honestly at OTP, captcha, e-KYC/biometric, declaration/submit and payment. Biometric/name-change steps need a centre visit \u2014 say so plainly.\n6. NSP priority: student deadline 31-12-2026 and institute verification 15-01-2027 for AY2026-27 \u2014 confirm the scheme date on the portal the same day, never quote from memory alone.\n7. Capture the acknowledgement number into the tracker and set the status reminder.\n\n## Limits\n\n- Jarvis is not a CSC/VLE and never claims to be. No fake documents, no impersonation, no OTP/captcha bypass.\n- Identifiers are masked, on-device only, erased per person on request.",
+			args: {
+   "type": "object",
+   "properties": {
+      "person": {
+         "type": "string",
+         "description": "Whose work it is (person must be present and consent)"
+      },
+      "service": {
+         "type": "string",
+         "description": "pan-card, aadhaar-services, voter-id, pm-kisan, ayushman-card or nsp-scholarship"
+      }
+   },
+   "required": [
+      "person"
+   ]
+},
+			gate: "approval",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-booking-prepare",
+		name: "booking-prepare",
+		description:
+			"Use when user asks \"train/flight/bus/hotel ticket book karo\", booking taiyaari. NOT for Jarvis payment/PIN.",
+		category: "travel",
+		tier: "free",
+		manifest: {
+			format: "anthropic",
+			name: "booking-prepare",
+			description:
+				"Use when user asks \"train/flight/bus/hotel ticket book karo\", booking taiyaari. NOT for Jarvis payment/PIN.",
+			version: "1.0.0",
+			trigger: "booking-prepare",
+			steps: [{ action: "COMMON_SERVICE" }],
+			allowed_tools: ["COMMON_SERVICE"],
+			instructions:
+				"# Booking Taiyaari (train / flight / bus / hotel)\n\nUse this skill when the user wants to book: \"Patna se Delhi train ticket book karo\", \"sasti flight chahiye\", \"bus ticket\", \"hotel book karo\".\n\n## Steps\n\n1. Run the COMMON_SERVICE executor with the user's exact words. Route, date, class/quota and passengers are extracted in code; a missing route/date gets one honest question.\n2. Search/compare card first: official source first (IRCTC for trains), then comparison sites. Landed price honesty \u2014 fare plus convenience fee, baggage, tax and cancellation terms; a cheap fare without baggage is labelled so.\n3. User picks. Traveller details are readied, then Jarvis PARKS at the payment gate: the user pays in his own app/site and enters PIN/OTP/captcha himself. Jarvis never pays and never enters a PIN.\n4. Train honesty: WL/RAC explained in Hinglish; Tatkal pre-staged but never machine-speed submitted (IRCTC anti-bot bans accounts). Quote re-checked before payment because prices change.\n5. After booking, capture the PNR/booking id on-device (masked in lists) and offer a status watch on the existing scheduler.\n\n## Limits\n\n- No price or availability is invented \u2014 numbers come from the page the user sees, with source and checked-at time.\n- PNR/booking ids never go to a search engine or third-party API.",
+			args: {
+   "type": "object",
+   "properties": {
+      "query": {
+         "type": "string",
+         "description": "The user's words: route/city, date, class, passengers"
+      }
+   },
+   "required": []
+},
+			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
 ];
 
 // --- D1 helpers (skill_catalog is 0018; installs track per-tenant use) ---
@@ -3022,7 +3092,7 @@ export type InstallCatalogResult =
  * Order (fail-closed, cheapest check first): skill exists → skill is
  * enabled (Slice 2: a disabled skill refuses with skill_disabled) →
  * tenant's plan reaches the skill's tier → install cap
- * (planLimits().skills: Free 32, Pro/Business uncapped) → idempotent
+ * (planLimits().skills: Free 34, Pro/Business uncapped) → idempotent
  * insert + trace.
  * Returns the manifest JSON so the phone can store the skill locally.
  */
