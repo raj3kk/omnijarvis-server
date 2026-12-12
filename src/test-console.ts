@@ -367,7 +367,7 @@ export async function runChatTurn(
     case "news": {
       plan.push("Research: live news source fetch", "Headlines nikalo", "Apne shabdon me batao, copy-paste nahi");
       scrape = await scrapeUrl(url ?? "https://feeds.bbci.co.uk/news/world/rss.xml", deps);
-      const heads = (scrape.textPreview ?? "").slice(0, 400);
+      const heads = (scrape.textPreview ?? "").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim().slice(0, 400);
       reply = scrape.ok
         ? `Live news source padha (${scrape.title || "RSS feed"}). Taaza headlines ka saar: ${heads} — poora data panel me hai.`
         : `News source nahi khula: ${scrape.error}. Kaam park hai, dobara bolne par phir try karunga.`;
