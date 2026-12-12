@@ -162,7 +162,7 @@ describe("HUB-4: /api/skills/sync Free cap follows the library, not the watermar
 });
 
 describe("HUB-5: catalog uninstall (S5)", () => {
-  it("uninstall frees a slot at the Free cap of 36: 37th refused, then allowed after uninstall", async () => {
+  it("uninstall frees a slot at the Free cap of 38: 39th refused, then allowed after uninstall", async () => {
     const db = new FakeD1();
     await seedCatalogSkills(db);
     // A 37th free skill (admin-created shape) is what hits the cap now
@@ -179,7 +179,7 @@ describe("HUB-5: catalog uninstall (S5)", () => {
       source: "admin",
     });
     const bulk = await installAllCatalogSkills(db, { tenantId: "t-free", planTier: "free", nowMs: FIXED_NOW });
-    expect(bulk.count).toBe(36);
+    expect(bulk.count).toBe(38);
     expect(bulk.skipped_ids).toEqual(["cat-extra-free"]);
     const capped = await installCatalogSkill(db, {
       tenantId: "t-free",
@@ -191,12 +191,12 @@ describe("HUB-5: catalog uninstall (S5)", () => {
       ok: false,
       error: "skills_install_cap",
       plan_tier: "free",
-      installed: 36,
-      cap: 36,
+      installed: 38,
+      cap: 38,
     });
     const undone = await uninstallCatalogSkill(db, { tenantId: "t-free", skillId: "cat-email-management" });
     expect(undone).toEqual({ ok: true, removed: true, deduped: false });
-    expect(await countInstalledCatalogSkills(db, "t-free")).toBe(35);
+    expect(await countInstalledCatalogSkills(db, "t-free")).toBe(37);
     const retry = await installCatalogSkill(db, {
       tenantId: "t-free",
       planTier: "free",
@@ -204,7 +204,7 @@ describe("HUB-5: catalog uninstall (S5)", () => {
       nowMs: FIXED_NOW,
     });
     expect(retry.ok).toBe(true);
-    expect(await countInstalledCatalogSkills(db, "t-free")).toBe(36);
+    expect(await countInstalledCatalogSkills(db, "t-free")).toBe(38);
   });
 
   it("uninstall is idempotent when not installed; unknown skill -> skill_not_found", async () => {
