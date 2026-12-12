@@ -121,6 +121,11 @@ describe("model/voice sach + page", () => {
       "speechSynthesis", "SpeechRecognition", "Swara nahi", "phone-only", "HUD", "Lite mode",
       "First-run", "MCP", "auto-start kabhi nahi"]) expect(html).toContain(w);
   });
+  it("page JS syntax sahi hai (browser me chalega)", () => {
+    const html = jarvisPage("owner@example.com");
+    const script = html.split("<script>")[1].split("</script>")[0];
+    expect(() => new Function(script)).not.toThrow();
+  });
   it("skills catalogue asal D1 rows + search", async () => {
     const db = new FakeD1();
     await db.prepare("INSERT INTO skill_catalog (id, name, description, manifest, category, tier, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")

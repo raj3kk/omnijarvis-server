@@ -492,7 +492,7 @@ async function pollLive(){if(!cur)return;var d=await api('/api/test/live?section
  if(d.ok)$('liveOut').textContent=JSON.stringify({current:d.current,agents:d.agents,pending:d.pending},null,2)}
 $('teamBtn').onclick=async function(){if(!cur){alert('Pehle Command me section chuno');show('command');return}
  var d=await api('/api/test/team','POST',{section_id:cur,task:$('teamTask').value});
- $('teamOut').textContent=(d.summary||d.error)+'\n\n'+JSON.stringify(d.results,null,2);speak(d.summary||'')};
+ $('teamOut').textContent=(d.summary||d.error)+'\\n\\n'+JSON.stringify(d.results,null,2);speak(d.summary||'')};
 $('siteBtn').onclick=async function(){if(!cur){alert('Pehle Command me section chuno');show('command');return}
  var d=await api('/api/test/chat','POST',{section_id:cur,text:'website banao '+$('siteBrief').value});
  if(d.siteId){$('preview').src='/api/test/site/'+d.siteId;
@@ -507,15 +507,15 @@ async function loadCatalogues(){var c=await api('/api/jarvis/cafe');
  $('commonType').innerHTML=(t.types||[]).map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+'</option>'}).join('')}
 $('cafeBtn').onclick=async function(){var d=await api('/api/jarvis/cafe/case','POST',
  {service:$('cafeSvc').value,details:$('cafeDetails').value});
- $('cafeOut').textContent=d.ok?(d.checklist||[]).join('\n'):d.error;loadKind('cafe_case')};
+ $('cafeOut').textContent=d.ok?(d.checklist||[]).join('\\n'):d.error;loadKind('cafe_case')};
 $('commonBtn').onclick=async function(){var d=await api('/api/jarvis/common/case','POST',
  {type:$('commonType').value,details:$('commonDetails').value});
- $('commonOut').textContent=d.ok?(d.steps||[]).join('\n'):d.error;loadKind('common_case')};
+ $('commonOut').textContent=d.ok?(d.steps||[]).join('\\n'):d.error;loadKind('common_case')};
 $('triageBtn').onclick=async function(){var d=await api('/api/jarvis/triage','POST',{text:$('triageText').value});
  $('triageOut').textContent=d.ok?JSON.stringify(d.triage,null,2):d.error;loadKind('triage')};
 $('creatorBtn').onclick=async function(){var d=await api('/api/jarvis/creator','POST',
  {topic:$('creatorTopic').value,platform:$('creatorPlatform').value});
- $('creatorOut').textContent=d.ok?(d.caption+'\n'+d.hashtags.join(' ')+'\n'+d.note):d.error;loadKind('creator')};
+ $('creatorOut').textContent=d.ok?(d.caption+'\\n'+d.hashtags.join(' ')+'\\n'+d.note):d.error;loadKind('creator')};
 // ---- skills/logs/backup/update/mcp ----
 async function loadSkills(q){var d=await api('/api/jarvis/skills?q='+encodeURIComponent(q));
  $('skillCount').textContent='Catalogue: '+d.total+' skills · dikh rahe: '+d.count+' (zero-install, Free/Pro tier APK plan se)';
@@ -526,7 +526,7 @@ $('logBtn').onclick=async function(){var d=await api('/api/test/logs?from=0&to='
  var q=$('logQ').value.toLowerCase();
  $('logs').textContent=(d.logs||[]).map(function(l){
   return new Date(l.created_at).toLocaleTimeString()+' ['+l.actor+'] '+l.event+': '+l.detail})
-  .filter(function(x){return !q||x.toLowerCase().indexOf(q)>=0}).join('\n')||'(khali)'};
+  .filter(function(x){return !q||x.toLowerCase().indexOf(q)>=0}).join('\\n')||'(khali)'};
 $('logExp').onclick=function(){window.location='/api/test/logs?format=text&from=0&to='+Date.now()};
 $('backupBtn').onclick=async function(){var d=await api('/api/jarvis/backup');
  $('backupText').value=JSON.stringify(d,null,2);$('backupNote').textContent=d.count+' items export hue.'};
@@ -539,9 +539,9 @@ $('obBtn').onclick=function(){localStorage.setItem('jarvis-ob',JSON.stringify(
  {name:$('obName').value,goal:$('obGoal').value,voice:$('obVoice').value}));
  $('obNote').textContent='Save ho gaya. Licence/permissions phone APK par hote hain.'};
 function loadMcp(){$('mcpOut').textContent=
- 'Hub tools (asal): chat sections, team, scraping, website builder, news, cafe/common intake, skills catalogue, logs, backup.\n'
- +'MCP server phone/APK side hai — web me uska mock nahi, yahan hub tools asal chalte hain.\n'
- +'Connectors: Gmail/Drive asal OAuth phone se juda hai; web par status sach dikhta hai, data ka jhootha dawa nahi.\n'
+ 'Hub tools (asal): chat sections, team, scraping, website builder, news, cafe/common intake, skills catalogue, logs, backup.\\n'
+ +'MCP server phone/APK side hai — web me uska mock nahi, yahan hub tools asal chalte hain.\\n'
+ +'Connectors: Gmail/Drive asal OAuth phone se juda hai; web par status sach dikhta hai, data ka jhootha dawa nahi.\\n'
  +'Spaces neeche banao — har space apna kaam/context rakhta hai.';loadKind('space')}
 // ---- HUD web panel (overlay phone-only) ----
 var hud=$('hud');
