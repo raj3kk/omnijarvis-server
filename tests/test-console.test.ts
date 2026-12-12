@@ -191,3 +191,31 @@ describe("browser-test console", () => {
     expect(authed.status).toBe(200);
   });
 });
+
+describe("browser-test expansion (news/booking/cafe/fixture)", () => {
+  it("fixture login in-process: fields milte hain, bahar expose nahi", async () => {
+    const db = new FakeD1();
+    const s = await newSection(db);
+    const out = await runChatTurn(db as never, s, "Flow99 login karo https://hub/test/flow99-fixture", deps());
+    expect(out.reply).toContain("email");
+    expect(out.scrape?.formFields).toEqual(["email", "password"]);
+  });
+  it("news intent: live source fetch + saar", async () => {
+    const db = new FakeD1();
+    const s = await newSection(db);
+    const d = deps({ fetchFn: fakeFetch({ "bbci.co.uk": { body: "<html><title>BBC News</title><body>Taaza khabar headline ek</body></html>" } }) });
+    const out = await runChatTurn(db as never, s, "aaj ki badi news batao", d);
+    expect(out.intent).toBe("news");
+    expect(out.reply).toContain("Live news");
+  });
+  it("booking payment gate par rukta hai, cafe OTP/in-person pehle batata hai", async () => {
+    const db = new FakeD1();
+    const s = await newSection(db);
+    const b = await runChatTurn(db as never, s, "train ticket book karo Delhi ke liye", deps());
+    expect(b.intent).toBe("booking");
+    expect(b.reply).toContain("Payment wala aakhri step aapke haath");
+    const c = await runChatTurn(db as never, s, "cafe se caste certificate banana hai", deps());
+    expect(c.intent).toBe("cafe");
+    expect(c.reply).toContain("OTP ya in-person");
+  });
+});
