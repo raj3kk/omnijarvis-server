@@ -165,6 +165,8 @@ describe("GAP slices", () => {
     const page = jarvisPage("owner@example.com");
     for (const needle of ["sec-browser", "tabBar", "sec-research", "logPdf", "mcpCall", "data-skillrun", "auto-solve kabhi nahi"])
       expect(page).toContain(needle);
+    // User rule 2026-12-12 18:51: jo APK me nahi, wo web Jarvis me nahi.
+    expect(page).not.toContain('href="/test"');
     const script = page.match(/<script>([\s\S]*)<\/script>/)?.[1] ?? "";
     expect(() => new Function(script)).not.toThrow();
   });

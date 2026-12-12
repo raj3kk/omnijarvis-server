@@ -512,7 +512,7 @@ a{color:#ff8fab}
 <section id="sec-home"><h2>Jarvis Home</h2><div class="grid" id="stats"></div>
 <div class="card"><h3>Model / Awaaz — sach</h3><pre id="statusOut">load ho raha…</pre></div>
 <div class="card litehide"><h3>Quick links</h3>
-<a href="/test">Test console</a> · <a href="/admin">Admin</a> · <a href="/licence/dashboard">Licence/Billing</a> ·
+<a href="/admin">Admin</a> · <a href="/licence/dashboard">Licence/Billing</a> ·
 <a href="/pricing">Pricing</a> · <a href="/download">APK Download</a> · <a href="/support">Support</a></div>
 <div class="card"><h3>Phone-only (web me mock nahi)</h3><p class="note" id="phoneOnly"></p></div></section>
 
