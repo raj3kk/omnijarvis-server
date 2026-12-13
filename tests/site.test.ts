@@ -50,11 +50,11 @@ describe("public site pages (site.ts)", () => {
 
   it("download: APK version + size + install-over rule", () => {
     const html = downloadPage();
-    expect(html).toContain("2.0.3");
-    expect(html).toContain("93.75 MiB");
-    expect(html).toContain("1ulIOr7B4I3j1vww0nmnL5GI3lWvRzlQ4");
-    expect(html).toContain("Train, mausam, video");
-    expect(html).toContain("51a4d5072fa04a22e4f757aad92d97d12aec757272ae10368fd04ddcb4f51403");
+    expect(html).toContain("2.0.4");
+    expect(html).toContain("93.76 MiB");
+    expect(html).toContain("1btaYn_SqH5hS39nhLVa7B2tudpZu9Ueh");
+    expect(html).toContain("samajh kar khud pura karega");
+    expect(html).toContain("7a52641ac9fbc3150c628f63ffcc809258f7f6f5bc75be66132e2c94b91812a3");
     expect(html).toContain("Never uninstall");
     expect(html).toContain("drive.google.com");
   });
@@ -163,11 +163,11 @@ describe("download + landing read the releases registry (Slice 3)", () => {
     expect(landingPage(release)).toContain("App v1.31.0 · 16.30 MiB");
   });
 
-  it("downloadPage() with no release still falls back to the 2.0.3 constants", () => {
+  it("downloadPage() with no release still falls back to the 2.0.4 constants", () => {
     const html = downloadPage();
-    expect(html).toContain("2.0.3");
-    expect(html).toContain("93.75 MiB");
-    expect(html).toContain("The current hub version is v91.");
-    expect(landingPage()).toContain("App v2.0.3 · 93.75 MiB");
+    expect(html).toContain("2.0.4");
+    expect(html).toContain("93.76 MiB");
+    expect(html).toContain("The current hub version is v92.");
+    expect(landingPage()).toContain("App v2.0.4 · 93.76 MiB");
   });
 });
