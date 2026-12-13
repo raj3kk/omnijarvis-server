@@ -113,7 +113,7 @@ describe("hub v90 stale copy gayab, sach copy aaya", () => {
     expect(res.status).toBe(200);
     expect(res.text).toContain("Install guide");
     const health = await get(db, "/health");
-    expect(JSON.parse(health.text).version).toBe("91");
+    expect(JSON.parse(health.text).version).toBe("92");
   });
 });
 
