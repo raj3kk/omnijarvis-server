@@ -90,7 +90,7 @@ describe("v43 owner-only gate: /admin page", () => {
     const db = new FakeD1();
     const res = await callHub(db, "GET", "/admin");
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/licence/login");
+    expect(res.headers.get("location")).toBe("/licence/login?next=/admin");
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 

@@ -121,7 +121,7 @@ button:disabled{opacity:.55;cursor:wait}
 export type SiteNav = "home" | "pricing" | "download" | "docs" | "licence" | "admin" | "";
 
 /** Shared shell for every hub-served page. `narrow` = form-style pages (licence/admin login). `showAdmin` = render the Admin nav link — default FALSE (hub v43: the Admin console is owner-only, so no visitor or non-owner ever sees the link; only the owner dashboard passes showAdmin: true). */
-export function siteShell(title: string, body: string, opts: { active?: SiteNav; description?: string; narrow?: boolean; showAdmin?: boolean } = {}): string {
+export function siteShell(title: string, body: string, opts: { active?: SiteNav; description?: string; narrow?: boolean; showAdmin?: boolean; profileEmail?: string } = {}): string {
   const active = opts.active ?? "";
   const link = (href: string, label: string, key: SiteNav) =>
     `<a href="${href}"${active === key ? ' class="active"' : ""}>${label}</a>`;
@@ -131,17 +131,31 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <style>${SITE_CSS}</style>
 </head><body>
 <header class="site"><div class="navwrap">
+<button id="hamBtn" aria-label="Menu" style="font-size:22px;background:none;border:0;cursor:pointer;padding:6px 8px">&#9776;</button>
 <a class="brand" href="/">Omni<span>Jarvis</span></a>
 <nav class="main">${link("/", "Home", "home")}${link("/pricing", "Pricing", "pricing")}${link("/download", "Download", "download")}${link("/docs", "Docs", "docs")}${link("/licence", "Licence", "licence")}${opts.showAdmin ? link("/admin", "Admin", "admin") : ""}</nav>
-<a class="btn small navcta" href="/licence">Get free licence</a>
-</div></header>
+${opts.profileEmail ? `<a href="/licence/dashboard" title="Profile" style="display:inline-flex;width:38px;height:38px;border-radius:50%;background:var(--ink);color:var(--bg);align-items:center;justify-content:center;font-weight:800;text-decoration:none">${esc(opts.profileEmail.trim().charAt(0).toUpperCase() || "P")}</a>` : `<a class="btn small navcta" href="/licence">Get free licence</a>`}
+</div>
+<nav id="drawer" style="display:none;max-width:1060px;margin:0 auto;padding:8px 16px 16px">
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px">
+<div><h4>Product</h4><a style="display:block;padding:4px 0" href="/">Home</a><a style="display:block;padding:4px 0" href="/pricing">Pricing</a><a style="display:block;padding:4px 0" href="/download">Download</a><a style="display:block;padding:4px 0" href="/docs">Docs</a></div>
+<div><h4>Account</h4><a style="display:block;padding:4px 0" href="/licence/dashboard">Dashboard</a><a style="display:block;padding:4px 0" href="/licence/dashboard">Profile</a><a style="display:block;padding:4px 0" href="/jarvis">Web Jarvis</a><a style="display:block;padding:4px 0" href="/support">Support</a></div>
+${opts.showAdmin ? `<div><h4>Admin</h4><a style="display:block;padding:4px 0" href="/admin#tab-overview">Dashboard</a><a style="display:block;padding:4px 0" href="/admin#tab-users">Users</a><a style="display:block;padding:4px 0" href="/admin#tab-billing">Billing</a><a style="display:block;padding:4px 0" href="/admin#tab-support">Support</a><a style="display:block;padding:4px 0" href="/admin#tab-keys">Keys</a><a style="display:block;padding:4px 0" href="/admin#tab-system">System</a></div>` : ""}
+<div><h4>Legal</h4><a style="display:block;padding:4px 0" href="/privacy">Privacy</a><a style="display:block;padding:4px 0" href="/terms">Terms</a><a style="display:block;padding:4px 0" href="/refund">Refund</a></div>
+</div>
+${opts.profileEmail ? `<p style="margin-top:12px"><strong>${esc(opts.profileEmail)}</strong> <button id="drawerLogout" class="secondary">Log out</button></p>` : `<p style="margin-top:12px"><a href="/licence/login">Log in</a></p>`}
+</nav></header>
+<script>
+document.getElementById("hamBtn").onclick=function(){var d=document.getElementById("drawer");d.style.display=d.style.display==="none"?"block":"none";};
+var lo=document.getElementById("drawerLogout");if(lo)lo.onclick=async function(){await fetch("/api/licence-web/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});location.href="/licence/login";};
+</script>
 <main class="${opts.narrow ? "narrow" : "wrap"}">${body}</main>
 <footer class="site"><div class="footwrap">
 <div><h4>Product</h4><a href="/pricing">Pricing</a><a href="/support">Support</a><a href="/download">Download the app</a><a href="/docs">Docs &amp; help</a></div>
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v86</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v87</div></footer>
 </body></html>`;
 }
 

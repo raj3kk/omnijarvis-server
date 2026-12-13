@@ -148,7 +148,7 @@ function adminShell(title: string, body: string, narrow = false): string {
   // JS, same API calls. Only the look changes.
   // Hub v43: the Admin nav link renders ONLY here (owner dashboard);
   // siteShell hides it by default, so no visitor or non-owner ever sees it.
-  return siteShell(title, body, { active: "admin", narrow, showAdmin: true });
+  return siteShell(title, body, { active: "admin", narrow, showAdmin: true, profileEmail: "flipify.com@gmail.com" });
 }
 
 // Hub v43: adminLoginPage() is DELETED. /admin no longer shows any admin
@@ -160,7 +160,7 @@ function adminShell(title: string, body: string, narrow = false): string {
 export function adminDashboardPage(email: string): string {
   return adminShell(
     "Admin console",
-    `<h1>OmniJarvis Admin</h1>
+    `<h1>Admin Dashboard</h1>
 <p>Signed in as <strong>${esc(email)}</strong> (owner) — <a href="/licence/dashboard">licence dashboard</a></p>
 <div id="msg" class="msg"></div>
 <style>
@@ -171,7 +171,7 @@ export function adminDashboardPage(email: string): string {
 .tabpane.active{display:block}
 </style>
 <div class="tabbar" role="tablist">
-<button class="tabbtn active" data-tab="overview" role="tab" style="width:auto">Overview</button>
+<button class="tabbtn active" data-tab="overview" role="tab" style="width:auto">Dashboard</button>
 <button class="tabbtn" data-tab="profile" role="tab" style="width:auto">Profile</button>
 <button class="tabbtn" data-tab="training" role="tab" style="width:auto">Training</button>
 <button class="tabbtn" data-tab="skills" role="tab" style="width:auto">Skills</button>
@@ -649,7 +649,7 @@ $("relSaveBtn").onclick=async()=>{
 const version=$("relVersion").value.trim();const versionName=$("relVersionName").value.trim();
 const versionCode=Number($("relVersionCode").value);const sizeBytes=Number($("relSizeBytes").value);
 const sizeLabel=$("relSizeLabel").value.trim();const sha=$("relSha").value.trim();const driveId=$("relDriveId").value.trim();
-const changelog=$("relChangelog").value.split("\n").map(s=>s.trim()).filter(Boolean);
+const changelog=$("relChangelog").value.split("\\n").map(s=>s.trim()).filter(Boolean);
 if(!version||!versionName||!versionCode||!sizeBytes||!sizeLabel||!sha||!driveId||!changelog.length)return show("Version, version name, code, size, SHA-256, Drive file ID aur changelog — sab likho.",false);
 if(!(await askConfirm("Add release?","Add release "+version+"? Ye current NAHI banega — add ke baad 'Set current' dabana hoga.")))return;
 const r=await post("/api/admin/releases",{version,version_name:versionName,version_code:versionCode,size_bytes:sizeBytes,size_label:sizeLabel,sha256:sha,drive_file_id:driveId,changelog});
