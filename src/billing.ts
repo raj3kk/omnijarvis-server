@@ -390,6 +390,71 @@ export async function approvePayment(
   };
 }
 
+/** Hub v90: receipt = approved payment ka read-only saboot. Koi naya
+ * table/ledger nahi — payments+subscriptions se banta hai, isliye purane
+ * approved payments ki receipt bhi turant milti hai. Sirf status
+ * "approved" wali payment receipt banti hai; submitted/rejected/refunded
+ * kabhi nahi. Tenant scope caller (hub session) pakka karta hai. */
+export interface Receipt {
+  receipt_no: string;
+  payment_id: string;
+  subscription_id: string;
+  plan_tier: string;
+  billing_period: string;
+  amount_paise: number;
+  amount_rupees: string;
+  method: string;
+  utr: string;
+  approved_at: string | null;
+  starts_at: string | null;
+  expires_at: string | null;
+}
+
+function toReceipt(payment: PaymentRow, sub: SubscriptionRow): Receipt {
+  return {
+    receipt_no: payment.id,
+    payment_id: payment.id,
+    subscription_id: sub.id,
+    plan_tier: sub.plan_tier,
+    billing_period: sub.billing_period,
+    amount_paise: payment.amount_paise,
+    amount_rupees: (payment.amount_paise / 100).toFixed(2),
+    method: payment.method,
+    utr: payment.utr,
+    approved_at: payment.decided_at,
+    starts_at: sub.starts_at,
+    expires_at: sub.expires_at,
+  };
+}
+
+export async function listReceipts(db: D1Like, tenantId: string): Promise<Receipt[]> {
+  const rows = await db
+    .prepare(
+      "SELECT id, subscription_id, tenant_id, utr, amount_paise, method, status, admin_note, decided_by, decided_at, created_at FROM payments WHERE tenant_id = ?",
+    )
+    .bind(tenantId)
+    .all<PaymentRow>();
+  const approved = (rows.results ?? [])
+    .filter((p) => p.status === "approved")
+    .sort((a, b) => String(b.decided_at ?? "").localeCompare(String(a.decided_at ?? "")))
+    .slice(0, 50);
+  const receipts: Receipt[] = [];
+  for (const payment of approved) {
+    const sub = await getSubscription(db, payment.subscription_id);
+    if (sub && sub.tenant_id === tenantId) receipts.push(toReceipt(payment, sub));
+  }
+  return receipts;
+}
+
+/** Ek receipt — dusre tenant ki ya non-approved payment par null (404). */
+export async function getReceipt(db: D1Like, tenantId: string, paymentId: string): Promise<Receipt | null> {
+  const payment = await getPayment(db, paymentId);
+  if (!payment || payment.tenant_id !== tenantId || payment.status !== "approved") return null;
+  const sub = await getSubscription(db, payment.subscription_id);
+  if (!sub || sub.tenant_id !== tenantId) return null;
+  return toReceipt(payment, sub);
+}
+
 export type RejectResult = { ok: true } | { ok: false; error: "payment_decided" | "subscription_not_submitted" };
 
 /** Admin reject (reason required — route checks). 1 batch: payment + subscription + ledger. */

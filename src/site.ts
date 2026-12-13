@@ -139,7 +139,7 @@ ${opts.profileEmail ? `<a href="/licence/dashboard" title="Profile" style="displ
 </div>
 <nav id="drawer" style="display:none;max-width:1060px;margin:0 auto;padding:8px 16px 16px">
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px">
-<div><h4>Product</h4><a style="display:block;padding:4px 0" href="/">Home</a><a style="display:block;padding:4px 0" href="/pricing">Pricing</a><a style="display:block;padding:4px 0" href="/download">Download</a><a style="display:block;padding:4px 0" href="/docs">Docs</a></div>
+<div><h4>Product</h4><a style="display:block;padding:4px 0" href="/">Home</a><a style="display:block;padding:4px 0" href="/pricing">Pricing</a><a style="display:block;padding:4px 0" href="/download">Download</a><a style="display:block;padding:4px 0" href="/docs">Docs</a><a style="display:block;padding:4px 0" href="/install">Install guide</a></div>
 <div><h4>Account</h4><a style="display:block;padding:4px 0" href="/licence/dashboard">Dashboard</a><a style="display:block;padding:4px 0" href="/licence/dashboard">Profile</a><a style="display:block;padding:4px 0" href="/support">Support</a></div>
 ${opts.showAdmin ? `<div><h4>Admin</h4><a style="display:block;padding:4px 0" href="/admin#tab-overview">Dashboard</a><a style="display:block;padding:4px 0" href="/admin#tab-users">Users</a><a style="display:block;padding:4px 0" href="/admin#tab-billing">Billing</a><a style="display:block;padding:4px 0" href="/admin#tab-support">Support</a><a style="display:block;padding:4px 0" href="/admin#tab-keys">Keys</a><a style="display:block;padding:4px 0" href="/admin#tab-system">System</a></div>` : ""}
 <div><h4>Legal</h4><a style="display:block;padding:4px 0" href="/privacy">Privacy</a><a style="display:block;padding:4px 0" href="/terms">Terms</a><a style="display:block;padding:4px 0" href="/refund">Refund</a></div>
@@ -152,11 +152,11 @@ var lo=document.getElementById("drawerLogout");if(lo)lo.onclick=async function()
 </script>
 <main class="${opts.narrow ? "narrow" : "wrap"}">${body}</main>
 <footer class="site"><div class="footwrap">
-<div><h4>Product</h4><a href="/pricing">Pricing</a><a href="/support">Support</a><a href="/download">Download the app</a><a href="/docs">Docs &amp; help</a></div>
+<div><h4>Product</h4><a href="/pricing">Pricing</a><a href="/support">Support</a><a href="/download">Download the app</a><a href="/docs">Docs &amp; help</a><a href="/install">Install guide</a></div>
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v89</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v90</div></footer>
 </body></html>`;
 }
 
@@ -193,6 +193,18 @@ export function landingPage(release: ReleaseItem | null = null): string {
 <div class="step"><div class="n">2</div><h3>Get your free licence</h3><p>Sign up with your email, verify the 6-digit code, and your licence key is issued. One licence per user, bound to one device.</p></div>
 <div class="step"><div class="n">3</div><h3>Pair &amp; talk</h3><p>Paste the licence in the app, pair your device, add your Gemini key — then just talk. Jarvis does the rest.</p></div>
 </div></section>
+
+<section class="section"><h2>Hindi me dekho — Jarvis kya karta hai</h2>
+<p class="muted">Jarvis se Hinglish me bolo, wo kaam karke saboot ke saath batata hai. Neeche asli example hain — yehi kaam app me hote hain:</p>
+<div class="grid">
+<div class="card"><h3>“Kal subah 7 baje yaad dilana”</h3><p>Reminder set ho jayega, time par Jarvis khud bolega. Schedule wale kaam bhi aise hi bante hain.</p></div>
+<div class="card"><h3>“Purnea se Patna train kab hai?”</h3><p>Jarvis live jaankari dhoondh kar source ke saath batayega — andaza kabhi nahi, jo milega wahi bolega.</p></div>
+<div class="card"><h3>“Ye form bharne me madad karo”</h3><p>Scholarship, certificate, sarkari form — Jarvis pattern samajh kar kadam-kadam saath chalta hai. Submit aur OTP hamesha tum khud karoge.</p></div>
+<div class="card"><h3>“Meri dukaan ki website banao”</h3><p>Pehle Jarvis poochhega kya-kya rakhna hai, plan dikhayega, phir poori website banakar preview dega.</p></div>
+<div class="card"><h3>“YouTube par bhajan chalao”</h3><p>Video dhoondh kar chala dega aur screen par saboot dikhayega ki sahi video chala.</p></div>
+<div class="card"><h3>“Mausam kaisa rahega aaj?”</h3><p>Aaj ka mausam bolkar aur chat me dikhakar batayega, source ke saath.</p></div>
+</div>
+<div class="callout"><strong>Imaandaar seema:</strong> OTP, UPI PIN, password aur captcha Jarvis kabhi khud nahi bharta — ye hamesha tum karoge, Jarvis wahi ruk kar tumhe bulayega. Paisa bhi hamesha tum hi doge. Shuru karna hai? <a href="/install">Install guide</a> dekho — 5 minute me chalu.</div></section>
 
 <section class="section"><h2>Pricing</h2>
 <p class="muted">Start free. Upgrade only when you need more. Payment is UPI-only — pay, submit the UTR, the admin approves, your plan activates. No card, no auto-charge.</p>
@@ -276,7 +288,7 @@ async function buyPlan(tier) {
     return;
   }
   if (res.status === 503 && (data.error === 'payment_not_ready' || data.error === 'upi_vpa_not_configured')) {
-    showBuyBox('Buy ' + label, '<p>' + (data.detail || 'UPI payment jald chalu hoga — abhi paisa kahin mat bhejo.') + '</p>');
+    showBuyBox('Buy ' + label, '<p>' + (data.detail || 'Payment abhi shuru nahi hua — dobara try karo, paisa kahin mat bhejo.') + '</p>');
     return;
   }
   showBuyBox('Buy ' + label, '<p>Could not start the purchase (' + (data.error || ('HTTP ' + res.status)) + '). Try again.</p>');
@@ -333,7 +345,7 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "89"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "90"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
@@ -361,6 +373,7 @@ export function downloadPage(release: ReleaseItem | null = null, hubVersion = "8
 <div class="step"><div class="n">2</div><h3>Allow install from this source</h3><p>Android may ask you to allow installs from your browser or file manager. Allow it once for this install.</p></div>
 <div class="step"><div class="n">3</div><h3>Get your free licence</h3><p>Open the app, sign up at <a href="/licence">/licence</a> with your email, verify the code, paste the key in the app and pair your device.</p></div>
 </div>
+<p class="note">Pehli baar laga rahe ho? Poori <a href="/install">install guide (Hindi + English)</a> padho — licence, Gemini key aur permission, sab kadam-kadam.</p>
 <div class="callout warn"><strong>What you need:</strong> an Android phone, internet (chat is cloud-only — with no internet the app shows a clear message instead of answering), and your own Gemini API key, added once in the app (AI Brain → Gemini). No key, no chat — the app will tell you exactly that.</div></section>
 
 <section class="section"><h2>What changed in v${appVersion}</h2>
@@ -417,6 +430,51 @@ export function docsPage(): string {
 }
 
 
+// ---------------------------------------------------------------- Install guide
+
+export function installPage(): string {
+  return siteShell(
+    "Install guide",
+    `<h1>Install guide — Jarvis 5 minute me chalu</h1>
+<p class="lead">Phone par Jarvis lagana hai? Ye guide kadam-kadam hai, Hindi + English. Koi computer nahi chahiye — sab phone se hoga.</p>
+
+<section class="section"><h2>Kadam 1 — App download karo</h2>
+<p><a href="/download">Download page</a> se APK lo. Browser “file harmful ho sakti hai” bole to <strong>“Download anyway”</strong> dabao — ye Android ki aam chetaavni hai, APK official OmniJarvis key se signed hai.</p></section>
+
+<section class="section"><h2>Kadam 2 — Install karo (purane ke UPAR)</h2>
+<ol>
+<li>Download hui APK file kholo, <strong>Install</strong> dabao.</li>
+<li>Android “is source se install allow karo” poochhe to ek baar <strong>Allow</strong> kar do (Settings → Install unknown apps → apna browser/file manager).</li>
+<li><strong>Purana Jarvis pehle se hai to usi ke upar install karo — uninstall KABHI mat karo.</strong> Uninstall se chat, memory aur documents mit jate hain; upar install karne se sab bacha rehta hai.</li>
+</ol></section>
+
+<section class="section"><h2>Kadam 3 — Free licence lo</h2>
+<ol>
+<li><a href="/licence">/licence</a> par apna email likho, 6-digit code aayega.</li>
+<li>Code daalo — licence key turant milegi. <strong>Key ek hi baar dikhti hai, copy karke rakh lo.</strong></li>
+<li>Free plan saath chalu: 100 AI replies/mahina, 45 skills apne aap. Card nahi, paisa nahi.</li>
+</ol></section>
+
+<section class="section"><h2>Kadam 4 — App me licence + Gemini key</h2>
+<ol>
+<li>App kholo, licence key paste karo — device pair ho jayega (ek licence, ek phone).</li>
+<li>Chat ke liye <strong>apni Gemini API key</strong> chahiye (BYOK — kharcha tumhare key par, isliye Free plan sach me muft hai). App me <strong>AI Brain → Gemini</strong> me key daalo. Key nahi hai to app wahi batayega kahan se milegi.</li>
+<li>Mic, notification jaisi permission maange to Allow karo — Jarvis bina permission ke woh kaam nahi karega.</li>
+</ol></section>
+
+<section class="section"><h2>Kadam 5 — Bolo, kaam shuru</h2>
+<p>Mic dabao ya type karo: <em>“Jarvis, kal subah 7 baje yaad dilana”</em> ya <em>“aaj mausam kaisa hai?”</em> Jarvis jawab bolega bhi aur chat me dikhayega bhi. 7-din Pro trial chahiye to <a href="/pricing">Pricing</a> se shuru karo — card nahi lagega.</p></section>
+
+<section class="section"><h2>Atke to?</h2>
+<details><summary>Install button dab nahi raha / “App not installed”</summary><p>Phone me jagah (storage) check karo, phir APK dobara download karke upar install karo. Purana app uninstall mat karo.</p></details>
+<details><summary>Licence “already bound” bol raha hai</summary><p>Licence dusre phone se bandha hai. <a href="/licence/dashboard">Dashboard</a> se purana device release karo, phir is phone par activate karo.</p></details>
+<details><summary>Chat jawab nahi de raha</summary><p>Internet chalu hai? Gemini key AI Brain me saved hai? Dono ke bina Jarvis saaf message deta hai — jhootha jawab kabhi nahi banata.</p></details>
+<details><summary>Phir bhi atka hai</summary><p><a href="/support">Support ticket</a> banao — kya hua, kab hua, app version likh do. Jawab ka lakshya 1 working day hai.</p></details>
+</section>`,
+    { active: "download", description: "OmniJarvis install guide Hindi + English — APK install, free licence, Gemini key, pehla kaam. 5 minute me chalu." },
+  );
+}
+
 // ---------------------------------------------------------------- Support
 
 export function supportPage(): string {
@@ -433,9 +491,16 @@ export function supportPage(): string {
 <button id="sup-send" onclick="sendTicket()">Ticket bhejo</button>
 <div id="sup-msg" class="msg"></div></section>
 <section class="section"><h2>Mere ticket</h2><div id="sup-list"><p class="muted">Login ho to tumhare ticket yahan dikhenge.</p></div></section>
+<section class="section"><h2>Jawab kab milega (support SLA)</h2>
+<div class="card"><ul class="check">
+<li><strong>Aam ticket:</strong> 1 working day ke andar jawab ka lakshya (Somvaar–Shanivaar, Bharat samay).</li>
+<li><strong>Payment / plan / licence atka ho:</strong> usi working day pehle jawab — ticket me UTR aur plan likh do, kaam jaldi hoga.</li>
+<li><strong>Refund approve ho jaye to:</strong> 7 working day ke andar UPI refund (<a href="/refund">Refund Policy</a>).</li>
+<li>Chhoti team hai, isliye jawab insaan deta hai, bot nahi — kabhi der ho to ticket yahi dikhta rahega, ghum nahi hoga.</li>
+</ul></div></section>
 <section class="section"><h2>Jaldi jawab</h2>
 <details><summary>Trial kaise shuru karu?</summary><p><a href="/pricing">Pricing</a> par "Start 7-day free Pro trial" dabao, ya <a href="/licence/dashboard">dashboard</a> se. Card nahi chahiye, ek email par ek baar.</p></details>
-<details><summary>Payment kab chalu hoga?</summary><p>UPI payment jald chalu hoga. Tab tak paisa kahin mat bhejo — Free plan aur Pro trial poora chalu hai. Payment chalu hote hi Pricing page par UPI button kaam karega.</p></details>
+<details><summary>Payment kaise karu? UPI chalu hai?</summary><p>Haan, UPI payment chalu hai. <a href="/pricing">Pricing</a> par plan chuno (Pro ₹999/mahina), UPI se paisa bhejo, 12-digit UTR wahi submit karo — admin jaanch karke approve karega, plan chalu ho jayega aur receipt tumhare <a href="/licence/dashboard">dashboard</a> me milegi. Paisa aur PIN hamesha tum khud doge; Jarvis ya team kabhi PIN/OTP nahi maangti.</p></details>
 <details><summary>Licence dusre phone par?</summary><p><a href="/licence/dashboard">Dashboard</a> se purana device release karo, phir naye phone par wahi key activate karo.</p></details>
 <details><summary>Refund kaise milega?</summary><p>Payment ke 7 din ke andar ticket banao (plan + UTR likho). Admin approve karke UPI refund bhejta hai. <a href="/refund">Refund Policy</a> dekho.</p></details>
 </section>
