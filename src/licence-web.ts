@@ -152,7 +152,7 @@ export function licenceLandingPage(): string {
     "Get your free licence",
     `<h1>Get your free licence</h1>
 <p>One licence per user, bound to one device. No payment anywhere. Sign up with your email — we send a 6-digit code, you verify, and your licence key is issued.</p>
-<p class="note">Free plan included: 100 AI replies a month, 1 device, 34 skills installed automatically (Pro: all 71). Need more? See <a href="/pricing">Pricing</a>.</p>
+<p class="note">Free plan included: 100 AI replies a month, 1 device, 45 skills installed automatically (Pro: all 82). Need more? See <a href="/pricing">Pricing</a>.</p>
 <label>Email<input id="email" type="email" placeholder="you@example.com" autocomplete="email"></label>
 <button id="send">Send verification code</button>
 <div id="codeBox" style="display:none"><label>6-digit code<input id="code" inputmode="numeric" maxlength="6" placeholder="123456"></label>
@@ -213,7 +213,9 @@ ${licBlock}
 <h2>Plan aur trial</h2>
 <div id="planBox"><p class="muted">Plan ki jaankari aa rahi hai…</p></div>
 <button id="trial" style="display:none">7-din Pro trial shuru karo — card nahi chahiye</button>
-<p><a href="/pricing">Plans dekho</a> · <a href="/support">Support ticket</a> · <a href="/download">App download</a></p>
+<p><a href="/pricing">Plans dekho</a> · <a href="/support">Support ticket</a> · <a href="/download">App download</a> · <a href="/install">Install guide</a></p>
+<h2>Meri receipts</h2>
+<div id="receiptBox"><p class="muted">Receipts aa rahi hain…</p></div>
 ${confirmModalHtml()}
 <h2>How to use it</h2>
 <p>Paste the key in the OmniJarvis app when it asks for a licence, then pair your device. The key binds to the first device that verifies it — releasing frees it for another device.</p>
@@ -243,8 +245,50 @@ if(r.status===200&&r.body.ok){show("Trial chalu ho gaya — 7 din Pro muft, card
 else if(r.body.error==="trial_already_used")show("Is email par trial pehle ho chuka hai — ek email, ek trial.",false);
 else show("Trial shuru nahi hua: "+(r.body.error||r.status),false);};
 loadPlan();
+async function loadReceipts(){const r=await fetch("/api/billing/web/receipts");const d=await r.json().catch(()=>({}));
+if(r.status!==200||!d.ok||!d.receipts||!d.receipts.length){$("receiptBox").innerHTML="<p class='muted'>Abhi koi approved payment nahi hai — plan approve hote hi receipt yahan milegi.</p>";return;}
+var escHtml=function(v){return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;");};
+$("receiptBox").innerHTML=d.receipts.map(function(x){return "<p><a href='/licence/receipt?id="+encodeURIComponent(x.payment_id)+"'>Receipt "+escHtml(x.receipt_no)+"</a> — "+escHtml(x.plan_tier)+" "+escHtml(x.billing_period)+", ₹"+escHtml(x.amount_rupees)+", UTR "+escHtml(x.utr)+"</p>";}).join("");}
+loadReceipts();
 ${licence ? "" : `$("gen").click();`}
 </script>`,
+    email,
+  );
+}
+
+export interface ReceiptView {
+  receipt_no: string;
+  plan_tier: string;
+  billing_period: string;
+  amount_rupees: string;
+  method: string;
+  utr: string;
+  approved_at: string | null;
+  starts_at: string | null;
+  expires_at: string | null;
+}
+
+/** Hub v90: printable receipt — sirf apne approved payment ki (hub route
+ * session + tenant scope pakka karke hi ye page deta hai). */
+export function licenceReceiptPage(email: string, r: ReceiptView): string {
+  const plan = r.plan_tier === "business" ? "Business" : "Pro";
+  const period = r.billing_period === "annual" ? "Annual (12 mahine)" : "Monthly (1 mahina)";
+  return pageShell(
+    "Receipt",
+    `<h1>Payment receipt</h1>
+<p class="muted">OmniJarvis · P.R. Digital Enterprises, India</p>
+<div class="card">
+<p><strong>Receipt no:</strong> <code>${esc(r.receipt_no)}</code></p>
+<p><strong>Email:</strong> ${esc(email)}</p>
+<p><strong>Plan:</strong> ${plan} — ${period}</p>
+<p><strong>Amount paid:</strong> ₹${esc(r.amount_rupees)} (${esc(r.method.toUpperCase())})</p>
+<p><strong>UTR:</strong> <code>${esc(r.utr)}</code></p>
+<p><strong>Approved:</strong> ${esc(r.approved_at ?? "-")}</p>
+<p><strong>Plan chalu:</strong> ${esc(r.starts_at ?? "-")} se ${esc(r.expires_at ?? "-")} tak</p>
+</div>
+<p class="note">Ye receipt approved UPI payment ka saboot hai. Refund chahiye to payment ke 7 din ke andar <a href="/support">support ticket</a> banao aur ye receipt no + UTR likho. <a href="/refund">Refund Policy</a></p>
+<button onclick="window.print()">Print / PDF save karo</button>
+<p><a href="/licence/dashboard">Dashboard par wapas</a></p>`,
     email,
   );
 }

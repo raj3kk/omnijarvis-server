@@ -4,9 +4,9 @@
  * A brand-new email gets a licence (the licence worker's generate step
  * inserts exactly this `licences` row), pairs with pairing/auto, and
  * reaches the catalog with zero manual steps: the tenant is
- * auto-provisioned free, the catalog lists 34, install-all installs
- * all 34 in one request, and a re-run is idempotent. Upgrade to Pro
- * exposes + installs all 71 the same way. Also: device-signed
+ * auto-provisioned free, the catalog lists 45, install-all installs
+ * all 45 in one request, and a re-run is idempotent. Upgrade to Pro
+ * exposes + installs all 82 the same way. Also: device-signed
  * install-all, exclude_ids, auth failures, non-email licence owners
  * fail closed, and the backfill helper is idempotent.
  */
@@ -74,7 +74,7 @@ async function generateLicence(db: FakeD1, key: string, email: string): Promise<
 }
 
 describe("zero-install: new email -> licence -> pairing/auto -> catalog -> install-all", () => {
-  it("free user is auto-provisioned and gets all 36 skills with zero manual steps", async () => {
+  it("free user is auto-provisioned and gets all 45 skills with zero manual steps", async () => {
     const db = new FakeD1();
     await seedCatalogSkills(db);
     await generateLicence(db, "L-NEW", "newuser@example.com");
@@ -94,14 +94,14 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
       .first<{ owner_email: string; plan_tier: string }>();
     expect(tenant).toEqual({ owner_email: "newuser@example.com", plan_tier: "free" });
 
-    // Device-signed catalog list: 36 free skills, none installed yet.
+    // Device-signed catalog list: 45 free skills, none installed yet.
     const listHeaders = await signedHeaders(key, "dev-new", `catalog:${tenantId}`);
     const list = await callHub(db, "GET", `/api/skills/catalog?tenant_id=${tenantId}`, {}, listHeaders);
     expect(list.status).toBe(200);
     expect(list.body.plan_tier).toBe("free");
     expect(list.body.count).toBe(45);
 
-    // Device-signed install-all: all 36 in one request.
+    // Device-signed install-all: all 45 in one request.
     const bulkHeaders = await signedHeaders(key, "dev-new", `catalog-install-all:${tenantId}`);
     const bulk = await callHub(
       db,
@@ -128,7 +128,7 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
     expect(again.body.newly_installed_ids).toEqual([]);
     expect(again.body.installed_ids).toEqual(bulk.body.installed_ids);
 
-    // Upgrade to Pro: next install-all exposes + installs all 78.
+    // Upgrade to Pro: next install-all exposes + installs all 82.
     await db.prepare("UPDATE tenants SET plan_tier = ? WHERE id = ?").bind("pro", tenantId).run();
     const pro = await callHub(
       db,
