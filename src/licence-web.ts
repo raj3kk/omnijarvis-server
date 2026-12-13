@@ -200,7 +200,7 @@ export function licenceDashboardPage(email: string, licence: DashboardLicence | 
     "Dashboard",
     `<h1>Dashboard</h1>
 <div style="display:flex;gap:14px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:18px;background:var(--card)">
-<div style="width:56px;height:56px;border-radius:50%;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800">${esc(email.trim().charAt(0).toUpperCase() || "P")}</div>
+<div style="flex:0 0 auto;width:56px;height:56px;border-radius:50%;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800">${esc(email.trim().charAt(0).toUpperCase() || "P")}</div>
 <div><h2 style="margin:0">Profile</h2><p style="margin:2px 0"><strong>${esc(email)}</strong></p><p class="muted" style="margin:0">${isAdmin ? "Owner / Admin" : "Jarvis user"} · <a href="/jarvis">Web Jarvis</a>${isAdmin ? ' · <a href="/admin">Admin Dashboard</a>' : ""}</p></div>
 <button id="outTop" class="secondary" style="margin-left:auto">Log out</button></div>
 ${isAdmin ? `<p><a href="/admin">Admin console</a></p>` : ""}
