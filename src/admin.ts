@@ -322,20 +322,20 @@ resolve(true);
 }
 $("confirmOk").onclick=()=>{if(__confirmResolve)__confirmResolve(true);};
 $("confirmCancel").onclick=()=>{if(__confirmResolve)__confirmResolve(false);};
-async function get(path){const r=await fetch(path);return {status:r.status,body:await r.json().catch(()=>({}))};}
-async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});return {status:r.status,body:await r.json().catch(()=>({}))};}
+async function get(path){try{const r=await fetch(path);return {status:r.status,body:await r.json().catch(()=>({}))};}catch(e){return {status:0,body:{error:"network — dobara try karo"}};}}
+async function post(path,body){try{const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});return {status:r.status,body:await r.json().catch(()=>({}))};}catch(e){return {status:0,body:{error:"network — dobara try karo"}};}}
 function esc(s){return String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
 // Hub v43: overview is cached — Train / Run-job / Backup-now wait on
 // ensureOverview() instead of failing with "Tenant id load nahi hua"
 // when the Overview tab has not loaded yet.
 let __overviewPromise=null;
 function ensureOverview(){
-if(!__overviewPromise){__overviewPromise=loadOverview();}
+if(!__overviewPromise){__overviewPromise=loadOverview().then(d=>{if(!d)__overviewPromise=null;return d;}).catch(()=>{__overviewPromise=null;return null;});}
 return __overviewPromise;
 }
 async function loadOverview(){
 const o=await get("/api/admin/overview");
-if(o.status!==200){$("overview").textContent="Overview load nahi hua: "+(o.body.error||o.status);return null;}
+if(o.status!==200||!o.body.usage){$("overview").textContent="Overview load nahi hua: "+(o.body.error||o.status)+" — tab dobara dabao, retry hoga.";$("licences").textContent="Licences load nahi hue — retry karo.";return null;}
 const d=o.body;
 window.__tenantId=d.usage.tenant_id;
 $("overview").innerHTML="<table><tr><th>Hub version</th><td>"+esc(d.version)+"</td></tr><tr><th>Devices paired</th><td>"+d.devices.count+"</td></tr><tr><th>Main jobs</th><td>"+d.jobs.count+"</td></tr><tr><th>AI replies ("+esc(d.usage.period)+")</th><td>"+d.usage.replies+" / "+d.usage.replies_cap+(d.usage.warnings.length?" — WARNING: "+esc(d.usage.warnings.join(", ")):"")+"</td></tr><tr><th>Licences</th><td>"+d.licences.count+"</td></tr><tr><th>FCM tokens</th><td>"+d.fcm.tokens+"</td></tr><tr><th>Last cron tick</th><td>"+(d.health.last_cron_tick_at?new Date(d.health.last_cron_tick_at).toISOString():"never")+"</td></tr></table>";
@@ -750,7 +750,7 @@ const pane=$("tab-"+t);
 if(btn)btn.classList.toggle("active",t===name);
 if(pane)pane.classList.toggle("active",t===name);
 }
-if(!loadedTabs.has(name)){loadedTabs.add(name);const fn=TAB_LOADERS[name];if(fn)fn();}
+if(!loadedTabs.has(name)){loadedTabs.add(name);const fn=TAB_LOADERS[name];if(fn){try{const r=fn();if(r&&r.catch)r.catch(()=>loadedTabs.delete(name));}catch(e){loadedTabs.delete(name);}}}
 try{history.replaceState(null,"","#tab-"+name);}catch(e){}
 }
 document.querySelectorAll(".tabbtn").forEach(b=>{b.onclick=()=>{showTab(b.getAttribute("data-tab"));};});
