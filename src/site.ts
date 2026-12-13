@@ -58,6 +58,7 @@ nav.main a{color:var(--ink);font-size:15px;padding:8px 10px;border-radius:8px;wh
 nav.main a:hover{background:var(--accent-soft);text-decoration:none}
 nav.main a.active{background:var(--ink);color:var(--bg)}
 .navcta{white-space:nowrap}
+@media(max-width:720px){nav.main{display:none}.navwrap{gap:8px}}
 .wrap{max-width:1060px;margin:0 auto;padding:28px 16px 64px}
 .narrow{max-width:720px;margin:0 auto;padding:28px 16px 64px}
 footer.site{border-top:1px solid var(--line);background:var(--surface)}
@@ -134,7 +135,7 @@ export function siteShell(title: string, body: string, opts: { active?: SiteNav;
 <button id="hamBtn" aria-label="Menu" style="font-size:22px;background:none;border:0;cursor:pointer;padding:6px 8px">&#9776;</button>
 <a class="brand" href="/">Omni<span>Jarvis</span></a>
 <nav class="main">${link("/", "Home", "home")}${link("/pricing", "Pricing", "pricing")}${link("/download", "Download", "download")}${link("/docs", "Docs", "docs")}${link("/licence", "Licence", "licence")}${opts.showAdmin ? link("/admin", "Admin", "admin") : ""}</nav>
-${opts.profileEmail ? `<a href="/licence/dashboard" title="Profile" style="display:inline-flex;width:38px;height:38px;border-radius:50%;background:var(--ink);color:var(--bg);align-items:center;justify-content:center;font-weight:800;text-decoration:none">${esc(opts.profileEmail.trim().charAt(0).toUpperCase() || "P")}</a>` : `<a class="btn small navcta" href="/licence">Get free licence</a>`}
+${opts.profileEmail ? `<a href="/licence/dashboard" title="Profile" style="display:inline-flex;flex:0 0 auto;width:38px;height:38px;border-radius:50%;background:var(--ink);color:var(--bg);align-items:center;justify-content:center;font-weight:800;text-decoration:none">${esc(opts.profileEmail.trim().charAt(0).toUpperCase() || "P")}</a>` : `<a class="btn small navcta" href="/licence">Get free licence</a>`}
 </div>
 <nav id="drawer" style="display:none;max-width:1060px;margin:0 auto;padding:8px 16px 16px">
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px">
