@@ -107,7 +107,7 @@ describe("R1 — session-gated pages are never cached", () => {
     const db = new FakeD1();
     const r = await call(db, "GET", "/admin");
     expect(r.status).toBe(302);
-    expect(r.headers.get("location")).toBe("/licence/login");
+    expect(r.headers.get("location")).toBe("/licence/login?next=/admin");
     expect(r.headers.get("cache-control")).toBe("no-store");
   });
 
@@ -116,7 +116,7 @@ describe("R1 — session-gated pages are never cached", () => {
     const cookie = await seedSession(db, OWNER);
     const r = await call(db, "GET", "/admin", undefined, { cookie });
     expect(r.status).toBe(200);
-    expect(r.text).toContain("OmniJarvis Admin");
+    expect(r.text).toContain("Admin Dashboard");
     expect(r.text).toContain(OWNER);
     expect(r.text).not.toContain("Admin login");
     expect(r.headers.get("cache-control")).toBe("no-store");

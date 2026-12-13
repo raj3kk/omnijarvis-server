@@ -102,10 +102,10 @@ export function clearSessionCookie(): string {
 // Small server-rendered pages, one inline <script> each (same-origin
 // fetch to the JSON API). No framework, no external assets.
 
-function pageShell(title: string, body: string): string {
+function pageShell(title: string, body: string, profileEmail?: string): string {
   // Shared professional shell (site.ts) — same element IDs, same inline
   // JS, same API calls. Only the look changes.
-  return siteShell(title, body, { active: "licence", narrow: true });
+  return siteShell(title, body, { active: "licence", narrow: true, profileEmail, showAdmin: profileEmail === "flipify.com@gmail.com" });
 }
 
 // Hub v44 (H2-5): in-page confirm modal — the Jarvis WebView silently
@@ -142,7 +142,7 @@ if(r.status===200){show("Code bhej diya — apna inbox check karo (10 minute me 
 else show("Error: "+(r.body.error||r.status),false);};
 $("verify").onclick=async()=>{const email=$("email").value.trim();const code=$("code").value.trim();
 const r=await post("/api/licence-web/verify",{email,code,purpose:"${purpose}"});
-if(r.status===200){show("Verified! Dashboard khul raha hai…",true);location.href="/licence/dashboard";}
+if(r.status===200){show("Verified! Dashboard khul raha hai…",true);location.href=(["/admin","/jarvis","/test","/licence/dashboard"].includes(new URLSearchParams(location.search).get("next")||"")?new URLSearchParams(location.search).get("next"):"/licence/dashboard");}
 else show("Error: "+(r.body.error||r.status)+" — "+(r.body.detail||"dobara try karo"),false);};
 </script>`;
 }
@@ -198,8 +198,11 @@ export function licenceDashboardPage(email: string, licence: DashboardLicence | 
       : `<p>No licence yet — generate one below (one per verified email).</p>`;
   return pageShell(
     "Dashboard",
-    `<h1>Your licence</h1>
-<p>Signed in as <strong>${esc(email)}</strong></p>
+    `<h1>Dashboard</h1>
+<div style="display:flex;gap:14px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:18px;background:var(--card)">
+<div style="width:56px;height:56px;border-radius:50%;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800">${esc(email.trim().charAt(0).toUpperCase() || "P")}</div>
+<div><h2 style="margin:0">Profile</h2><p style="margin:2px 0"><strong>${esc(email)}</strong></p><p class="muted" style="margin:0">${isAdmin ? "Owner / Admin" : "Jarvis user"} · <a href="/jarvis">Web Jarvis</a>${isAdmin ? ' · <a href="/admin">Admin Dashboard</a>' : ""}</p></div>
+<button id="outTop" class="secondary" style="margin-left:auto">Log out</button></div>
 ${isAdmin ? `<p><a href="/admin">Admin console</a></p>` : ""}
 ${licBlock}
 <button id="gen">Generate my licence</button>
@@ -225,6 +228,7 @@ else show("You already have a licence — it is shown above (masked).",true);}
 else show("Error: "+(r.body.error||r.status),false);};
 $("rel").onclick=async()=>{if(!(await askConfirm("Release device?","Release the bound device? The licence stays yours and can bind again.")))return;const r=await post("/api/licence-web/release");show(r.status===200?"Device released.":("Error: "+(r.body.error||r.status)),r.status===200);if(r.status===200)setTimeout(()=>location.reload(),800);};
 $("out").onclick=async()=>{await post("/api/licence-web/logout");location.href="/licence/login";};
+$("outTop").onclick=$("out").onclick;
 async function loadPlan(){const r=await fetch("/api/billing/web/state");const d=await r.json().catch(()=>({}));
 if(r.status!==200||!d.ok){$("planBox").innerHTML="<p>Plan ki jaankari abhi nahi mili — page dobara kholo.</p>";return;}
 const st=d.plan;let line="";
@@ -241,6 +245,7 @@ else show("Trial shuru nahi hua: "+(r.body.error||r.status),false);};
 loadPlan();
 ${licence ? "" : `$("gen").click();`}
 </script>`,
+    email,
   );
 }
 
