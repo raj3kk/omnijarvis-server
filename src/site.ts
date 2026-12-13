@@ -18,12 +18,12 @@ import type { ReleaseItem } from "./releases";
 /** Fallback release (pre-migration window only): the hardcoded
  * constants below. Once migration 0023 lands, /download + the home
  * chip read the current row from the releases registry instead. */
-export const APK_VERSION = "2.0.2";
-export const APK_SIZE = "93.79 MiB";
+export const APK_VERSION = "2.0.3";
+export const APK_SIZE = "93.75 MiB";
 export const APK_SHA256 =
-  "94afa4ee0664021bc96c77ba5a1c34ecb90243ce13011c356affd10b51d8d494";
+  "51a4d5072fa04a22e4f757aad92d97d12aec757272ae10368fd04ddcb4f51403";
 export const APK_DOWNLOAD_URL =
-  "https://drive.google.com/uc?export=download&id=1tSDdXVy3J4Z6GoB5ahDKnzZgxx-ZWCFj";
+  "https://drive.google.com/uc?export=download&id=1ulIOr7B4I3j1vww0nmnL5GI3lWvRzlQ4";
 
 /** HTML-escape for server-rendered user data (emails, masked keys). */
 export function esc(s: string): string {
@@ -156,7 +156,7 @@ var lo=document.getElementById("drawerLogout");if(lo)lo.onclick=async function()
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v90</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v91</div></footer>
 </body></html>`;
 }
 
@@ -345,16 +345,16 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "90"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "91"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
   const appSha = release?.sha256 ?? APK_SHA256;
   const fallbackBullets = [
-    "Jawab atke nahi: der lage to Jarvis saaf batayega aur doosra raasta lega, aadha jawab nahi chhodega",
-    "YouTube aur tap ka kaam sahi jagah par hoga, galat jagah baar baar tap nahi hoga",
-    "Jo chat me dikhega wahi bolega, bolna fail ho to chat me jawab phir bhi milega",
-    "Mic khud nahi khulega, naya kaam purane atke kaam se upar chalega, live jaankari source ke saath milegi",
+    "Train, mausam, video aur form jaise kaam ab seedha chalenge, der ya timeout par Jarvis chup nahi rahega aur saaf jawab dega",
+    "Bade multi-step kaam me subagent team khud kaam karegi, bina naam bole",
+    "Creator tab me video par caption lagaya ja sakega, CC on karne par caption dikhega",
+    "Purane version ke upar hi install karein, uninstall mat karein, data aur login bacha rahega",
   ];
   const bullets = release && release.changelog.length > 0 ? release.changelog : fallbackBullets;
   return siteShell(
