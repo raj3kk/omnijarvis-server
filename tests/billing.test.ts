@@ -977,6 +977,19 @@ describe("legal + grievance + launch gates + god-mode (T-G1–T-G4, T-I6)", () =
     const get = await callAdmin(db, "GET", "/api/billing/admin/settings");
     expect((get.body.settings as Record<string, string>).upi_vpa).toBe("admin@okhdfc");
   });
+
+  it("admin settings: handle me digit wala VPA accept, galat format reject", async () => {
+    const db = new FakeD1();
+    // Owner ka test VPA — handle (flow99) me digit hai, pehle invalid_vpa aata tha.
+    expect((await callAdmin(db, "POST", "/api/billing/admin/settings", { upi_vpa: "ta67@flow99" })).status).toBe(200);
+    const get = await callAdmin(db, "GET", "/api/billing/admin/settings");
+    expect((get.body.settings as Record<string, string>).upi_vpa).toBe("ta67@flow99");
+    for (const bad of ["ta67@", "@flow99", "ta 67@flow99", "ta67@flow 99", "ta67@@flow99", "ta..67@flow99", "ta67.@flow99", ".ta67@flow99", "ta67@99flow", "a@b"]) {
+      const res = await callAdmin(db, "POST", "/api/billing/admin/settings", { upi_vpa: bad });
+      expect(res.status, bad).toBe(400);
+      expect(res.body.error, bad).toBe("invalid_vpa");
+    }
+  });
 });
 
 describe("T-U12: 10 test subscriptions end-to-end (mixed monthly/annual, Pro/Business)", () => {

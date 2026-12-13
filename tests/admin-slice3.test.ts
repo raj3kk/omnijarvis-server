@@ -364,8 +364,8 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).toContain("1csNzPDCHrdd1WlIE-KrEAG-k3NalyLvy");
     expect(page.text).toContain("Browser camera");
     expect(page.text).toContain("What changed in v1.31.0");
-    expect(page.text).toContain("Hub v87");
-    expect(page.text).toContain("The current hub version is v87.");
+    expect(page.text).toContain("Hub v88");
+    expect(page.text).toContain("The current hub version is v88.");
     expect(page.text).not.toContain("16.22 MiB");
   });
 
@@ -378,7 +378,7 @@ describe("Slice 3 /download + home chip read the registry (fallback = constants)
     expect(page.text).toContain("93.79 MiB");
     expect(page.text).toContain("1tSDdXVy3J4Z6GoB5ahDKnzZgxx-ZWCFj");
     expect(page.text).toContain("Jawab atke nahi");
-    expect(page.text).toContain("The current hub version is v87.");
+    expect(page.text).toContain("The current hub version is v88.");
   });
 
   it("set-current flips /download: after publishing 1.32.0 the page shows it", async () => {
