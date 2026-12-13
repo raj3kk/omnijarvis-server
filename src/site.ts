@@ -156,7 +156,7 @@ var lo=document.getElementById("drawerLogout");if(lo)lo.onclick=async function()
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v87</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v88</div></footer>
 </body></html>`;
 }
 
@@ -333,7 +333,7 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "87"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "88"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;

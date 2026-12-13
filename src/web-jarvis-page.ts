@@ -90,7 +90,7 @@ a{color:#a4133c}body.lite .litehide{display:none}
 <span class="note">${email.replace(/</g, "&lt;")}</span><br>
 <span class="note" id="licenceState">Licence — kholne ke liye tap karo</span></div>
 <div id="dlist">${drawer}</div>
-<div id="dfoot">Jarvis Web (APK 2.0.2 structure) · Hub v87</div></nav>
+<div id="dfoot">Jarvis Web (APK 2.0.2 structure) · Hub v88</div></nav>
 <main>
 <section id="tab-0" class="on"><div class="card">
 <input id="newTitle" placeholder="Naye chat section ka naam (auto-create nahi hota)">

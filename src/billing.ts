@@ -75,6 +75,18 @@ export function upiLink(vpa: string, amountPaise: number, tier: PlanTier, period
   return `upi://pay?pa=${encodeURIComponent(vpa)}&am=${rupees}&cu=INR&tn=${tn}`;
 }
 
+/**
+ * UPI VPA format: local@handle. Handle PSP ka hota hai aur usme
+ * digit bhi ho sakta hai (e.g. flow99) — handle list par mat atko,
+ * sirf format jaancho. Local: alnum se shuru, beech me . _ - chalega,
+ * lagatar dot ya aakhir me dot nahi. Handle: letter se shuru, alnum.
+ */
+export function isValidVpa(vpa: string): boolean {
+  const v = vpa.trim();
+  if (v.length < 5 || v.length > 100) return false;
+  return /^[A-Za-z0-9](?:[A-Za-z0-9_-]|\.(?=[A-Za-z0-9])){1,63}@[A-Za-z][A-Za-z0-9]{1,63}$/.test(v);
+}
+
 /** UTR format (spec §3): 12-digit, UPI apps dete hain. */
 export function isValidUtr(utr: string): boolean {
   return /^\d{12}$/.test(utr);
