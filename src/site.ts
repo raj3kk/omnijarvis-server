@@ -140,7 +140,7 @@ ${opts.profileEmail ? `<a href="/licence/dashboard" title="Profile" style="displ
 <nav id="drawer" style="display:none;max-width:1060px;margin:0 auto;padding:8px 16px 16px">
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px">
 <div><h4>Product</h4><a style="display:block;padding:4px 0" href="/">Home</a><a style="display:block;padding:4px 0" href="/pricing">Pricing</a><a style="display:block;padding:4px 0" href="/download">Download</a><a style="display:block;padding:4px 0" href="/docs">Docs</a></div>
-<div><h4>Account</h4><a style="display:block;padding:4px 0" href="/licence/dashboard">Dashboard</a><a style="display:block;padding:4px 0" href="/licence/dashboard">Profile</a><a style="display:block;padding:4px 0" href="/jarvis">Web Jarvis</a><a style="display:block;padding:4px 0" href="/support">Support</a></div>
+<div><h4>Account</h4><a style="display:block;padding:4px 0" href="/licence/dashboard">Dashboard</a><a style="display:block;padding:4px 0" href="/licence/dashboard">Profile</a><a style="display:block;padding:4px 0" href="/support">Support</a></div>
 ${opts.showAdmin ? `<div><h4>Admin</h4><a style="display:block;padding:4px 0" href="/admin#tab-overview">Dashboard</a><a style="display:block;padding:4px 0" href="/admin#tab-users">Users</a><a style="display:block;padding:4px 0" href="/admin#tab-billing">Billing</a><a style="display:block;padding:4px 0" href="/admin#tab-support">Support</a><a style="display:block;padding:4px 0" href="/admin#tab-keys">Keys</a><a style="display:block;padding:4px 0" href="/admin#tab-system">System</a></div>` : ""}
 <div><h4>Legal</h4><a style="display:block;padding:4px 0" href="/privacy">Privacy</a><a style="display:block;padding:4px 0" href="/terms">Terms</a><a style="display:block;padding:4px 0" href="/refund">Refund</a></div>
 </div>
@@ -156,7 +156,7 @@ var lo=document.getElementById("drawerLogout");if(lo)lo.onclick=async function()
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v88</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v89</div></footer>
 </body></html>`;
 }
 
@@ -333,7 +333,7 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "88"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "89"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
