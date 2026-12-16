@@ -1,6 +1,6 @@
 /**
  * Hub v90 — dukaan + stale-copy fix (user order 2026-12-13).
- * Support UPI sach, /licence 45/82, /install guide, receipt (approved
+ * Support UPI sach, /licence 45/84, /install guide, receipt (approved
  * payment read-only, tenant-scoped), support SLA, landing Hindi demo.
  * Payment logic achhoota — receipt sirf padhta hai.
  */
@@ -83,9 +83,9 @@ describe("hub v90 stale copy gayab, sach copy aaya", () => {
     expect(page).toContain("1 working day");
   });
 
-  it("licence page: 45/82 skills, 34/71 nahi", () => {
+  it("licence page: 45/84 skills, 34/71 nahi", () => {
     const page = licenceLandingPage();
-    expect(page).toContain("45 skills installed automatically (Pro: all 82)");
+    expect(page).toContain("45 skills installed automatically (Pro: all 84)");
     expect(page).not.toContain("34 skills");
     expect(page).not.toContain("all 71");
   });
@@ -113,7 +113,7 @@ describe("hub v90 stale copy gayab, sach copy aaya", () => {
     expect(res.status).toBe(200);
     expect(res.text).toContain("Install guide");
     const health = await get(db, "/health");
-    expect(JSON.parse(health.text).version).toBe("92");
+    expect(JSON.parse(health.text).version).toBe("93");
   });
 });
 

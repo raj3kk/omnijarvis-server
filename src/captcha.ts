@@ -382,6 +382,17 @@ async function traceSolve(
 
 export interface CaptchaDeps {
   db: D1Like;
+  /**
+   * Hub v93 boundary (pura-audit B16, standing rule 2026-12-09/12):
+   * silent captcha auto-solve BAND hai — captcha HUD me user khud
+   * solve karta hai, server kabhi jawab nahi deta. Production hub
+   * route ye flag kabhi set nahi karta (default false), isliye live
+   * par har solve human_assist hai. Chain code sirf unit tests ke
+   * liye bacha hai (test explicit true deta hai); dobara chalu
+   * karna code change + user ka saaf faisla maangega, env flag se
+   * chupke nahi hoga.
+   */
+  autoSolveEnabled?: boolean;
   fetchFn?: typeof fetch;
   sleepFn?: (ms: number) => Promise<void>;
   nowMs?: () => number;
@@ -482,6 +493,14 @@ export async function solveCaptcha(deps: CaptchaDeps, input: SolveCaptchaInput):
     await insertSolveRow(deps.db, row);
     await traceSolve(deps.db, tenant_id, device_id, row);
   };
+
+  // Hub v93: auto-solve band (upar CaptchaDeps.autoSolveEnabled).
+  // Audit row banta hai (outcome not_allowed, attempts 0) taaki
+  // koshish dikhe, par vision chain kabhi nahi chalti.
+  if (deps.autoSolveEnabled !== true) {
+    await record({ model: null, confidence: null, outcome: "not_allowed", attempts: 0, latency_ms: elapsed() });
+    return failure(solveId, "not_allowed", 0, elapsed());
+  }
 
   // Scope: only grids + simple text are solvable (DESIGN §5). Anything
   // else (audio, Turnstile, slider, geetest, v3, unknown) is human-only

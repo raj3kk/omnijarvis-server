@@ -62,16 +62,16 @@ describe("public site pages (site.ts)", () => {
   it("landing: skills library + chat sections on the home page", () => {
     const html = landingPage();
     expect(html).toContain("Skills library");
-    expect(html).toContain("82 skills");
+    expect(html).toContain("84 skills");
     expect(html).toContain("Chat sections");
     expect(html).toContain("5 live tabs");
-    expect(html).toContain("full skill library (82 skills, automatic)");
+    expect(html).toContain("full skill library (84 skills, automatic)");
   });
 
   it("docs: skills + chat sections + browser tabs/cookies + troubleshooting", () => {
     const html = docsPage();
     expect(html).toContain("Skills");
-    expect(html).toContain("82 skills");
+    expect(html).toContain("84 skills");
     expect(html).toContain("Chat sections");
     expect(html).toContain("5 live tabs");
     expect(html).toContain("Cookies button");
@@ -84,7 +84,7 @@ describe("public site pages (site.ts)", () => {
     const html = pricingPage();
     expect(html).toContain("Buy Pro");
     expect(html).toContain("Buy Business");
-    expect(html).toContain("full skill library (82 skills, automatic)");
+    expect(html).toContain("full skill library (84 skills, automatic)");
   });
 
   it("legal: privacy (DPDP wipe + grievance placeholder) / terms / refund (UPI)", () => {
@@ -167,7 +167,7 @@ describe("download + landing read the releases registry (Slice 3)", () => {
     const html = downloadPage();
     expect(html).toContain("2.0.4");
     expect(html).toContain("93.76 MiB");
-    expect(html).toContain("The current hub version is v92.");
+    expect(html).toContain("The current hub version is v93.");
     expect(landingPage()).toContain("App v2.0.4 · 93.76 MiB");
   });
 });

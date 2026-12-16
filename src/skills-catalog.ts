@@ -17,7 +17,7 @@
  * Design rules (locked pricing, MUSE_SELF_INTERROGATION §2.4 + D2;
  * zero-install decision 2026-12-11):
  *  - Free = all 45 free-tier skills, auto-installed. Pro/Business =
- *    all 82 (planLimits().skills: free 45, pro/business
+ *    all 84 (planLimits().skills: free 45, pro/business
  *    MAX_SAFE_INTEGER). No skill ever needs a manual install/update.
  *  - Each catalog row carries a minimum `tier` (free/pro/business).
  *    The list is tier-filtered: a tenant sees only rows its plan
@@ -91,7 +91,7 @@ export function seedCreatedAt(index: number): number {
 }
 
 /**
- * The 82 starter skills (Muse's most-used skills, mapped to Jarvis,
+ * The 84 starter skills (Muse's most-used skills, mapped to Jarvis,
  * plus 4 Wave 1 skills (migration 0019), 26 full-inventory skills
  * (migration 0020: research ranks 4-9, 11-15 + 15 capability gaps) and
  * 6 browser skills (migration 0027: clipboard, find, downloads, tabs,
@@ -139,7 +139,7 @@ export function seedCreatedAt(index: number): number {
  * certificates-edistrict, scholarship-apply, train-enquiry,
  * vehicle-details, bills-recharge, roz-marra-lookup) and all 34
  * auto-install (free cap = 35, guarded by a CI test asserting cap >= free-seed
- * count); the other 37 are Pro, i.e. the full library is the Pro
+ * count); the other 39 are Pro, i.e. the full library is the Pro
  * selling point per the locked pricing.
  *
  * Hub v52 (superpowers writing-skills, migration 0041): the first 12
@@ -3196,6 +3196,87 @@ export const STARTER_SKILLS: StarterSkill[] = [
    "required": []
 },
 			gate: "none",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-flow-video",
+		name: "flow-video",
+		description:
+			"Use when user bole \"video banao\", \"Flow se clip banao\", reel/short ke liye AI video chahiye: Google Flow/Veo se 4/6/8 second clip generate. NOT for video publish/post karna (woh social-post hai), ya bina login/credit ke vaada.",
+		category: "creator",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "flow-video",
+			description:
+				"Use when user bole \"video banao\", \"Flow se clip banao\", reel/short ke liye AI video chahiye: Google Flow/Veo se 4/6/8 second clip generate. NOT for video publish/post karna (woh social-post hai), ya bina login/credit ke vaada.",
+			version: "1.0.0",
+			trigger: "flow-video",
+			steps: [{ action: "FLOW_VIDEO" }],
+			allowed_tools: ["FLOW_VIDEO"],
+			instructions:
+				"# Flow video (Google Flow / Veo clip)\n\n1. User ke words se saaf prompt banao: subject, jagah, camera, mood. Duration 4, 6 ya 8 second me se user ki baat se chuno, pakka na ho to 8. FLOW_VIDEO executor chalao (videoPrompt + videoDurationSec).\n2. Ye sirf generate karta hai, publish kabhi nahi. Bana clip user ko dikhao, gallery me save karo, download ka rasta do.\n3. Login/credit/quota par atke to sach bolo aur HUD sign-in ka rasta do — guest par video ka vaada kabhi nahi, nakli clip kabhi nahi.\n4. Ek samay ek bhaari kaam queue me; fail ho to wajah ke saath report, chup kabhi nahi.",
+			args: {
+      "type": "object",
+      "properties": {
+         "query": {
+            "type": "string",
+            "description": "User ke exact words (video kaisa chahiye)"
+         },
+         "duration_sec": {
+            "type": "integer",
+            "enum": [
+               4,
+               6,
+               8
+            ],
+            "description": "Clip lambai second me"
+         }
+      },
+      "required": []
+   },
+			gate: "confirm",
+			origin: "catalog",
+		} as SkillManifest,
+	},
+	{
+		id: "cat-social-post",
+		name: "social-post",
+		description:
+			"Use when user bole \"Instagram par post karo\", \"YouTube par daalo\", \"Facebook par reel lagao\": taiyaar video file caption ke saath post. NOT for video banana (woh flow-video hai), ya bina user approval ke publish.",
+		category: "creator",
+		tier: "pro",
+		manifest: {
+			format: "anthropic",
+			name: "social-post",
+			description:
+				"Use when user bole \"Instagram par post karo\", \"YouTube par daalo\", \"Facebook par reel lagao\": taiyaar video file caption ke saath post. NOT for video banana (woh flow-video hai), ya bina user approval ke publish.",
+			version: "1.0.0",
+			trigger: "social-post",
+			steps: [{ action: "POST_SOCIAL" }],
+			allowed_tools: ["POST_SOCIAL"],
+			instructions:
+				"# Social post (Instagram / YouTube / Facebook)\n\n1. Video file, platform (instagram/youtube/facebook) aur caption pakka karo — kuch missing ho to ek sawaal, guess kabhi nahi. POST_SOCIAL executor chalao (postPlatforms + postCaption + filePath).\n2. Publish bahar ka kaam hai: har baar user approval pehle, jab tak us platform ke liye 'Allow all time' grant na ho. Caption exact wahi jo user ne approve kiya.\n3. Login/captcha/OTP par atke to HUD me user ko do — captcha khud solve kabhi nahi, password chat me kabhi nahi.\n4. Post ke baad live link ke saath report; fail ho to wajah saaf, 'ho gaya' jhooth kabhi nahi.",
+			args: {
+      "type": "object",
+      "properties": {
+         "query": {
+            "type": "string",
+            "description": "User ke exact words"
+         },
+         "platforms": {
+            "type": "string",
+            "description": "Comma list: instagram,youtube,facebook"
+         },
+         "caption": {
+            "type": "string",
+            "description": "Approve kiya caption"
+         }
+      },
+      "required": []
+   },
+			gate: "approval",
 			origin: "catalog",
 		} as SkillManifest,
 	},

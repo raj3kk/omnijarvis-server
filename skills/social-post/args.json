@@ -1,0 +1,1 @@
+{"properties":{"caption":{"description":"Approve kiya caption","type":"string"},"platforms":{"description":"Comma list: instagram,youtube,facebook","type":"string"},"query":{"description":"User ke exact words","type":"string"}},"required":[],"type":"object"}

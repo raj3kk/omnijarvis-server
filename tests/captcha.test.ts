@@ -156,7 +156,8 @@ function makeDualMockFetch(
 }
 
 function captchaDeps(db: FakeD1, masterB64: string, fetchFn: typeof fetch): CaptchaDeps {
-  return { db, fetchFn, sleepFn: async () => {}, nowMs: () => FIXED_NOW, masterKeyB64: masterB64 };
+  // Hub v93: chain unit tests explicit enable karte hain; production route kabhi nahi.
+  return { db, fetchFn, sleepFn: async () => {}, nowMs: () => FIXED_NOW, masterKeyB64: masterB64, autoSolveEnabled: true };
 }
 
 function solveInput(overrides: Partial<{ task_id: string; challenge_type: string }> = {}) {
@@ -678,22 +679,22 @@ describe("POST /api/captcha/solve route matrix (DESIGN §8.1/§8.4)", () => {
     expect(body.fallback).toBe("human_assist");
   });
 
-  it("tenant with no key -> 402 byok_required with ok:false + human_assist", async () => {
+  it("hub v93 band: tenant with no key -> 200 not_allowed + human_assist (byok tak pahunchta hi nahi)", async () => {
     const db = new FakeD1();
     const master = await makeMasterKeyB64();
     await seedTenantWithKeys(db, "t-1", master, { geminiKey: null, groqKey: null });
     const key = await genDeviceKey();
     await seedDevice(db, "dev-1", "t-1", key.publicKeyB64);
     const res = await signedSolve(db, key, solveBody(), { masterB64: master });
-    expect(res.status).toBe(402);
+    expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.ok).toBe(false);
-    expect(body.error).toBe("byok_required");
+    expect(body.error).toBe("not_allowed");
     expect(body.fallback).toBe("human_assist");
     expect(String(body.solve_id)).toMatch(/^cs-[0-9a-f]{16}$/);
   });
 
-  it("happy path (mocked upstream) -> 200 ok:true with solve_id + model + confidence; audit row present", async () => {
+  it("hub v93 band: solvable type bhi -> 200 ok:false not_allowed, upstream call nahi, audit row not_allowed", async () => {
     const db = new FakeD1();
     const master = await makeMasterKeyB64();
     await seedTenantWithKeys(db, "t-1", master);
@@ -711,20 +712,18 @@ describe("POST /api/captcha/solve route matrix (DESIGN §8.1/§8.4)", () => {
     const res = await signedSolve(db, key, solveBody(), { masterB64: master });
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.ok).toBe(true);
+    expect(body.ok).toBe(false);
+    expect(body.error).toBe("not_allowed");
+    expect(body.fallback).toBe("human_assist");
     expect(String(body.solve_id)).toMatch(/^cs-[0-9a-f]{16}$/);
-    expect(body.model).toBe(MODEL_35);
-    expect(body.confidence).toBe(0.87);
-    expect(body.answer).toEqual({ kind: "tiles", grid_rows: 3, grid_cols: 3, tiles: [0, 4, 7] });
-    expect(body.attempts).toBe(1);
+    expect(body.attempts).toBe(0);
     const rows = await solveRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0].outcome).toBe("submitted");
-    expect(rows[0].model).toBe(MODEL_35);
-    expect(JSON.stringify(rows[0])).not.toContain("0,4,7");
+    expect(rows[0].outcome).toBe("not_allowed");
+    expect(rows[0].model).toBeNull();
   });
 
-  it("cap hit via the route -> 200 ok:false cap_reached + human_assist (not an HTTP error)", async () => {
+  it("hub v93 band cap se pehle: route -> 200 ok:false not_allowed + human_assist", async () => {
     const db = new FakeD1();
     const master = await makeMasterKeyB64();
     await seedTenantWithKeys(db, "t-1", master);
@@ -736,15 +735,15 @@ describe("POST /api/captcha/solve route matrix (DESIGN §8.1/§8.4)", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.ok).toBe(false);
-    expect(body.error).toBe("cap_reached");
+    expect(body.error).toBe("not_allowed");
     expect(body.fallback).toBe("human_assist");
   });
 
   it("11th solve in a minute -> 429 rate_limited WITH Retry-After: 60 (M-I-4 follow-up)", async () => {
     const db = new FakeD1();
     const master = await makeMasterKeyB64();
-    // Key-less tenant: the first 10 pass the limiter and 402 at
-    // byok_required (exactly the M-I-4 live shape), the 11th 429s.
+    // Hub v93: pehle 10 limiter pass karke 200 not_allowed (band),
+    // 11th 429.
     await seedTenantWithKeys(db, "t-429", master, { geminiKey: null, groqKey: null });
     const key = await genDeviceKey();
     await seedDevice(db, "dev-429", "t-429", key.publicKeyB64);
@@ -753,7 +752,7 @@ describe("POST /api/captcha/solve route matrix (DESIGN §8.1/§8.4)", () => {
         deviceId: "dev-429",
         masterB64: master,
       });
-      expect(res.status).toBe(402);
+      expect(res.status).toBe(200);
     }
     const limited = await signedSolve(db, key, solveBody({ task_id: "bt-429-10" }), {
       deviceId: "dev-429",
