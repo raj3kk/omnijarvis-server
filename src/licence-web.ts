@@ -134,6 +134,7 @@ $("confirmCancel").onclick=()=>{if(__confirmResolve)__confirmResolve(false);};`;
 function codeFormScript(purpose: "signup" | "login"): string {
   return `<script>
 const $=id=>document.getElementById(id);
+const escHtml=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});return {status:r.status,body:await r.json().catch(()=>({}))};}
 function show(msg,ok){const m=$("msg");m.style.display="block";m.className="msg "+(ok?"ok":"err");m.textContent=msg;}
 $("send").onclick=async()=>{const email=$("email").value.trim();if(!email)return show("Email likho.",false);
@@ -152,7 +153,7 @@ export function licenceLandingPage(): string {
     "Get your free licence",
     `<h1>Get your free licence</h1>
 <p>One licence per user, bound to one device. No payment anywhere. Sign up with your email — we send a 6-digit code, you verify, and your licence key is issued.</p>
-<p class="note">Free plan included: 100 AI replies a month, 1 device, 45 skills installed automatically (Pro: all 82). Need more? See <a href="/pricing">Pricing</a>.</p>
+<p class="note">Free plan included: 100 AI replies a month, 1 device, 45 skills installed automatically (Pro: all 84). Need more? See <a href="/pricing">Pricing</a>.</p>
 <label>Email<input id="email" type="email" placeholder="you@example.com" autocomplete="email"></label>
 <button id="send">Send verification code</button>
 <div id="codeBox" style="display:none"><label>6-digit code<input id="code" inputmode="numeric" maxlength="6" placeholder="123456"></label>
@@ -225,7 +226,7 @@ async function post(path,body){const r=await fetch(path,{method:"POST",headers:{
 function show(msg,ok){const m=$("msg");m.style.display="block";m.className="msg "+(ok?"ok":"err");m.textContent=msg;}
 ${askConfirmScript()}
 $("gen").onclick=async()=>{const r=await post("/api/licence-web/generate");
-if(r.status===200){if(r.body.licence&&r.body.licence.key){$("keyBox").innerHTML="<p>Your licence key (shown ONCE — copy it now):</p><p class='key'><code>"+r.body.licence.key+"</code></p>";show("Licence issued — copy the key above now. It will be masked on your next visit.",true);}
+if(r.status===200){if(r.body.licence&&r.body.licence.key){$("keyBox").innerHTML="<p>Your licence key (shown ONCE — copy it now):</p><p class='key'><code>"+escHtml(r.body.licence.key)+"</code></p>";show("Licence issued — copy the key above now. It will be masked on your next visit.",true);}
 else show("You already have a licence — it is shown above (masked).",true);}
 else show("Error: "+(r.body.error||r.status),false);};
 $("rel").onclick=async()=>{if(!(await askConfirm("Release device?","Release the bound device? The licence stays yours and can bind again.")))return;const r=await post("/api/licence-web/release");show(r.status===200?"Device released.":("Error: "+(r.body.error||r.status)),r.status===200);if(r.status===200)setTimeout(()=>location.reload(),800);};
@@ -238,7 +239,7 @@ if(st.state==="trial")line="7-din Pro trial chalu hai — "+(st.expires_at||"")+
 else if(st.state==="active")line="Paid "+st.plan_tier+" plan chalu hai — "+(st.expires_at||"")+" tak.";
 else if(st.state==="grace")line="Plan khatam ho gaya hai, grace me ho — "+(st.grace_until||"")+" tak renew kar lo warna Free plan lagega.";
 else line="Abhi Free plan par ho (100 AI replies/mahina, 45 skills).";
-$("planBox").innerHTML="<p>"+line+"</p><p class='muted'>"+st.payment_detail+"</p>";
+$("planBox").innerHTML="<p>"+escHtml(line)+"</p><p class='muted'>"+escHtml(st.payment_detail)+"</p>";
 if(st.trial_eligible)$("trial").style.display="inline-block";}
 $("trial").onclick=async()=>{const r=await post("/api/billing/web/trial");
 if(r.status===200&&r.body.ok){show("Trial chalu ho gaya — 7 din Pro muft, card nahi laga.",true);$("trial").style.display="none";loadPlan();}
@@ -247,7 +248,6 @@ else show("Trial shuru nahi hua: "+(r.body.error||r.status),false);};
 loadPlan();
 async function loadReceipts(){const r=await fetch("/api/billing/web/receipts");const d=await r.json().catch(()=>({}));
 if(r.status!==200||!d.ok||!d.receipts||!d.receipts.length){$("receiptBox").innerHTML="<p class='muted'>Abhi koi approved payment nahi hai — plan approve hote hi receipt yahan milegi.</p>";return;}
-var escHtml=function(v){return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;");};
 $("receiptBox").innerHTML=d.receipts.map(function(x){return "<p><a href='/licence/receipt?id="+encodeURIComponent(x.payment_id)+"'>Receipt "+escHtml(x.receipt_no)+"</a> — "+escHtml(x.plan_tier)+" "+escHtml(x.billing_period)+", ₹"+escHtml(x.amount_rupees)+", UTR "+escHtml(x.utr)+"</p>";}).join("");}
 loadReceipts();
 ${licence ? "" : `$("gen").click();`}
@@ -305,12 +305,13 @@ export function licenceAdminPage(): string {
 ${confirmModalHtml()}
 <script>
 const $=id=>document.getElementById(id);
+const escHtml=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 function show(msg,ok){const m=$("msg");m.style.display="block";m.className="msg "+(ok?"ok":"err");m.textContent=msg;}
 ${askConfirmScript()}
 $("load").onclick=async()=>{const t=$("token").value.trim();if(!t)return show("Token chahiye.",false);
 const r=await fetch("/api/licence-web/admin/licences",{headers:{"x-admin-token":t}});
 const b=await r.json().catch(()=>({}));if(r.status!==200)return show("Error: "+(b.error||r.status),false);
-$("list").innerHTML=b.licences.map(l=>"<p><code>"+l.key+"</code> — "+l.user_id+" — "+l.status+" — device "+(l.device_id||"—")+" <button data-k='"+l.key+"' class='rev'>Revoke</button></p>").join("")||"<p>No licences.</p>";
+$("list").innerHTML=b.licences.map(l=>"<p><code>"+escHtml(l.key)+"</code> — "+escHtml(l.user_id)+" — "+escHtml(l.status)+" — device "+escHtml(l.device_id||"—")+" <button data-k='"+escHtml(l.key)+"' class='rev'>Revoke</button></p>").join("")||"<p>No licences.</p>";
 document.querySelectorAll(".rev").forEach(btn=>btn.onclick=async()=>{if(!(await askConfirm("Revoke licence?","Revoke "+btn.dataset.k+"? The user can never generate again.")))return;
 const rr=await fetch("/api/licence-web/admin/revoke",{method:"POST",headers:{"Content-Type":"application/json","x-admin-token":t},body:JSON.stringify({key:btn.dataset.k})});
 show(rr.status===200?"Revoked.":"Error: "+rr.status,rr.status===200);if(rr.status===200)$("load").click();});};

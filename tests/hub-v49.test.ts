@@ -470,7 +470,7 @@ describe("POST /api/captcha/solve with frame_id (hub v49)", () => {
     expect(res.body.error).toBe("frame_not_found");
   });
 
-  it("stored frame + key-less tenant -> 402 byok_required (resolution reached the solver)", async () => {
+  it("stored frame + key-less tenant -> 200 not_allowed (hub v93 solver band, frame resolve hua)", async () => {
     const db = new FakeD1();
     const master = await makeMasterKeyB64();
     await seedTenantWithKeys(db, "t-1", master, { geminiKey: null, groqKey: null });
@@ -479,12 +479,12 @@ describe("POST /api/captcha/solve with frame_id (hub v49)", () => {
       headers: INTERNAL,
       env: fakeEnv(db, { KEY_ENC_SECRET: master }),
     });
-    expect(res.status).toBe(402);
-    expect(res.body.error).toBe("byok_required");
+    expect(res.status).toBe(200);
+    expect(res.body.error).toBe("not_allowed");
     expect(res.body.fallback).toBe("human_assist");
   });
 
-  it("stored frame feeds the vision chain (mocked Gemini sees the frame bytes, 200 ok:true)", async () => {
+  it("hub v93 band: stored frame vision chain tak nahi jata (200 ok:false, upstream call nahi)", async () => {
     const db = new FakeD1();
     const master = await makeMasterKeyB64();
     await seedTenantWithKeys(db, "t-1", master);
@@ -504,10 +504,9 @@ describe("POST /api/captcha/solve with frame_id (hub v49)", () => {
       env: fakeEnv(db, { KEY_ENC_SECRET: master }),
     });
     expect(res.status).toBe(200);
-    expect(res.body.ok).toBe(true);
-    expect(res.body.model).toBe(MODEL_35);
-    expect(res.body.answer).toEqual({ kind: "tiles", grid_rows: 3, grid_cols: 3, tiles: [0, 4, 7] });
-    expect(calls.some((c) => c.body.includes(FRAME_B64))).toBe(true);
+    expect(res.body.ok).toBe(false);
+    expect(res.body.error).toBe("not_allowed");
+    expect(calls).toHaveLength(0);
   });
 
   it("explicit image_b64 wins over frame_id (no frame lookup needed)", async () => {
@@ -521,8 +520,8 @@ describe("POST /api/captcha/solve with frame_id (hub v49)", () => {
       solveBody({ frame_id: "fr-0000000000000000", image_b64: FRAME_B64 }),
       { headers: INTERNAL, env: fakeEnv(db, { KEY_ENC_SECRET: master }) },
     );
-    expect(res.status).toBe(402);
-    expect(res.body.error).toBe("byok_required");
+    expect(res.status).toBe(200);
+    expect(res.body.error).toBe("not_allowed");
   });
 });
 
@@ -550,14 +549,14 @@ describe("migration 0038 (hub_frames) + VERSION 49", () => {
     expect(code.toLowerCase()).not.toContain("secret");
   });
 
-  it("/health reports version 55; /download footer is Hub v92", async () => {
+  it("/health reports version 55; /download footer is Hub v93", async () => {
     const db = new FakeD1();
     const health = await callHub(db, "GET", "/health");
     expect(health.status).toBe(200);
-    expect(health.body.version).toBe("92");
+    expect(health.body.version).toBe("93");
     const dl = await callHub(db, "GET", "/download");
     expect(dl.status).toBe(200);
-    expect(dl.text).toContain("Hub v92");
-    expect(dl.text).toContain("The current hub version is v92.");
+    expect(dl.text).toContain("Hub v93");
+    expect(dl.text).toContain("The current hub version is v93.");
   });
 });

@@ -156,7 +156,7 @@ var lo=document.getElementById("drawerLogout");if(lo)lo.onclick=async function()
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v92</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v93</div></footer>
 </body></html>`;
 }
 
@@ -183,7 +183,7 @@ export function landingPage(release: ReleaseItem | null = null): string {
 <div class="card"><h3>Trained Jarvis</h3><p>Show it once, it remembers. Your documents, patterns and routines live in one shared memory for the Talker and the Executor.</p></div>
 <div class="card"><h3>Main Executor (server)</h3><p>When the phone needs help, the server-side Main Executor researches, writes the fix and opens a pull request — you still merge it yourself.</p></div>
 <div class="card"><h3>Schedule &amp; self-check</h3><p>Cron jobs, reminders and a self-check loop that re-verifies its own work. Nothing is called done without evidence.</p></div>
-<div class="card"><h3>Skills library</h3><p>82 skills — shopping, research, email, scheduling, browser tools and more. Free includes 45 skills, installed automatically; Pro and Business include all 82, also automatic — no skill ever needs a manual install. Browse them in the Skills tab in the app.</p></div>
+<div class="card"><h3>Skills library</h3><p>84 skills — shopping, research, email, scheduling, browser tools and more. Free includes 45 skills, installed automatically; Pro and Business include all 84, also automatic — no skill ever needs a manual install. Browse them in the Skills tab in the app.</p></div>
 <div class="card"><h3>Chat sections &amp; export</h3><p>Your chats are organised into sections by topic, with rename, move, merge and split. Export any chat as PDF, Text, Markdown or JSON — on your phone, nothing leaves it.</p></div>
 </div></section>
 
@@ -210,7 +210,7 @@ export function landingPage(release: ReleaseItem | null = null): string {
 <p class="muted">Start free. Upgrade only when you need more. Payment is UPI-only — pay, submit the UTR, the admin approves, your plan activates. No card, no auto-charge.</p>
 <div class="grid">
 <div class="card"><h3>Free</h3><p class="price">₹0</p><p class="per">forever</p><ul class="check"><li>100 AI replies / month</li><li>1 device · 45 skills, automatic</li><li>Device-only, no server runs</li><li class="no">No cron jobs</li><li class="no">No document extraction</li></ul><a class="btn ghost" href="/licence">Start free</a></div>
-<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (82 skills, automatic)</li><li>5 cron jobs · 30 server runs / mo</li><li>Document extraction + certificates</li><li>7-day free trial, no card</li></ul><a class="btn amber" href="/pricing">See Pro</a></div>
+<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (84 skills, automatic)</li><li>5 cron jobs · 30 server runs / mo</li><li>Document extraction + certificates</li><li>7-day free trial, no card</li></ul><a class="btn amber" href="/pricing">See Pro</a></div>
 <div class="card"><h3>Business</h3><p class="price">₹2,999</p><p class="per">per month · ₹32,989 / year</p><ul class="check"><li>7,500 AI replies / month</li><li>10 devices · 3 team seats</li><li>20 cron jobs · 100 server runs / mo</li><li>Priority support</li></ul><a class="btn ghost" href="/pricing">See Business</a></div>
 </div></section>
 
@@ -234,7 +234,7 @@ export function pricingPage(): string {
 <p class="lead">Start free. Upgrade only when you need more. Annual = 11× monthly — you pay for 11 months, the 12th is on us.</p>
 <div class="grid">
 <div class="card"><h3>Free</h3><p class="price">₹0</p><p class="per">forever</p><ul class="check"><li>100 AI replies / month</li><li>1 device · 45 skills, automatic</li><li>Device-only — no server runs</li><li>On-device memory</li><li class="no">No cron jobs</li><li class="no">No document extraction</li></ul><a class="btn ghost" href="/licence">Start free</a></div>
-<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (82 skills, automatic)</li><li>5 cron jobs</li><li>30 server runs / month (E2B)</li><li>Document extraction + certificates</li></ul><label for="pro-period">Billing period</label><select id="pro-period"><option value="monthly">Monthly — ₹999</option><option value="annual">Annual — ₹10,989 (12th month free)</option></select><button class="btn amber" onclick="buyPlan('pro')">Buy Pro</button><button class="btn ghost" onclick="startTrial()">Start 7-day free Pro trial</button><p class="note">Trial: no card, no payment. One trial per email. When it ends you return to Free — nothing is charged automatically.</p></div>
+<div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (84 skills, automatic)</li><li>5 cron jobs</li><li>30 server runs / month (E2B)</li><li>Document extraction + certificates</li></ul><label for="pro-period">Billing period</label><select id="pro-period"><option value="monthly">Monthly — ₹999</option><option value="annual">Annual — ₹10,989 (12th month free)</option></select><button class="btn amber" onclick="buyPlan('pro')">Buy Pro</button><button class="btn ghost" onclick="startTrial()">Start 7-day free Pro trial</button><p class="note">Trial: no card, no payment. One trial per email. When it ends you return to Free — nothing is charged automatically.</p></div>
 <div class="card"><h3>Business</h3><p class="price">₹2,999</p><p class="per">per month · ₹32,989 / year</p><ul class="check"><li>7,500 AI replies / month</li><li>10 devices · 3 team seats</li><li>20 cron jobs</li><li>100 server runs / month (E2B)</li><li>Priority support</li></ul><label for="business-period">Billing period</label><select id="business-period"><option value="monthly">Monthly — ₹2,999</option><option value="annual">Annual — ₹32,989 (12th month free)</option></select><button class="btn ghost" onclick="buyPlan('business')">Buy Business</button></div>
 </div>
 
@@ -250,6 +250,7 @@ export function pricingPage(): string {
 <p class="note">Caps are hard-enforced: when your monthly replies run out, Jarvis tells you plainly and stops — it never silently charges or overspends. Unused replies do not carry over.</p></section>
 <script>
 var buySubId = null;
+function escHtml(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function buyMsg(txt, kind) {
   var m = document.getElementById('buy-msg');
   m.textContent = txt;
@@ -277,7 +278,7 @@ async function buyPlan(tier) {
   var data = await res.json().catch(function () { return {}; });
   if (res.status === 200 && data.ok) {
     buySubId = data.subscription_id;
-    showBuyBox('Buy ' + label, '<p><strong>' + label + ' · ' + period + '</strong> — ₹' + (data.amount_paise / 100) + '</p><p><a class="btn amber" href="' + String(data.upi_link).replace(/&/g, '&amp;') + '">Pay ₹' + (data.amount_paise / 100) + ' by UPI</a></p><p class="muted">Tap the button to open your UPI app and pay the exact amount. Keep the 12-digit UTR — submit it below within 24 hours.</p>');
+    showBuyBox('Buy ' + label, '<p><strong>' + label + ' · ' + period + '</strong> — ₹' + (data.amount_paise / 100) + '</p><p><a class="btn amber" href="' + escHtml(data.upi_link) + '">Pay ₹' + (data.amount_paise / 100) + ' by UPI</a></p><p class="muted">Tap the button to open your UPI app and pay the exact amount. Keep the 12-digit UTR — submit it below within 24 hours.</p>');
     document.getElementById('buy-utr').style.display = 'block';
     return;
   }
@@ -288,10 +289,10 @@ async function buyPlan(tier) {
     return;
   }
   if (res.status === 503 && (data.error === 'payment_not_ready' || data.error === 'upi_vpa_not_configured')) {
-    showBuyBox('Buy ' + label, '<p>' + (data.detail || 'Payment abhi shuru nahi hua — dobara try karo, paisa kahin mat bhejo.') + '</p>');
+    showBuyBox('Buy ' + label, '<p>' + escHtml(data.detail || 'Payment abhi shuru nahi hua — dobara try karo, paisa kahin mat bhejo.') + '</p>');
     return;
   }
-  showBuyBox('Buy ' + label, '<p>Could not start the purchase (' + (data.error || ('HTTP ' + res.status)) + '). Try again.</p>');
+  showBuyBox('Buy ' + label, '<p>Could not start the purchase (' + escHtml(data.error || ('HTTP ' + res.status)) + '). Try again.</p>');
 }
 async function startTrial() {
   showBuyBox('7-day Pro trial', '<p class="muted">Checking sign-in…</p>');
@@ -310,7 +311,7 @@ async function startTrial() {
   }
   if (data.error === 'trial_already_used') { showBuyBox('7-day Pro trial', '<p>Is email par trial pehle ho chuka hai — ek email par trial sirf ek baar milta hai. Free plan chalu hai.</p>'); return; }
   if (data.error === 'already_active') { showBuyBox('7-day Pro trial', '<p>Tumhara paid plan pehle se chalu hai — trial ki zaroorat nahi.</p>'); return; }
-  showBuyBox('7-day Pro trial', '<p>Trial shuru nahi ho paya (' + (data.error || ('HTTP ' + res.status)) + '). Dobara try karo ya <a href="/support">support</a> par batao.</p>');
+  showBuyBox('7-day Pro trial', '<p>Trial shuru nahi ho paya (' + escHtml(data.error || ('HTTP ' + res.status)) + '). Dobara try karo ya <a href="/support">support</a> par batao.</p>');
 }
 async function submitBuyUtr() {
   var utr = document.getElementById('buy-utr-input').value.trim();
@@ -345,7 +346,7 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "92"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "93"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;
@@ -402,7 +403,7 @@ export function docsPage(): string {
 <p>Jarvis has a real browser built in, with up to 5 live tabs. Log in to a site once and it stays logged in — cookies are permanent, so the login survives app kill, Force Stop, reboot and update. Sign-in works with third-party cookies, popups and saved-password autofill, and the Cookies button shows how many cookies a site has saved. When Jarvis works in the browser it takes screenshots, so you can see exactly what it did. Human-assist only for captchas — Jarvis detects them and asks you; it never auto-solves a captcha.</p></section>
 
 <section class="section"><h2>Skills</h2>
-<p>Jarvis has 82 skills — shopping, research, email, scheduling, browser tools and more. Free includes 45 skills and Pro/Business include all 82; every skill in your plan is installed and updated automatically, with no manual install or update tap. Open the Skills tab in the app to see them all, with what each skill does.</p></section>
+<p>Jarvis has 84 skills — shopping, research, email, scheduling, browser tools and more. Free includes 45 skills and Pro/Business include all 84; every skill in your plan is installed and updated automatically, with no manual install or update tap. Open the Skills tab in the app to see them all, with what each skill does.</p></section>
 
 <section class="section"><h2>Chat sections &amp; export</h2>
 <p>Your chats are organised into sections by topic. Rename, move, merge or split a section from the chat view. To keep a chat, export it as PDF, Text, Markdown or JSON — export happens on your phone, nothing is uploaded.</p></section>
@@ -505,6 +506,7 @@ export function supportPage(): string {
 <details><summary>Refund kaise milega?</summary><p>Payment ke 7 din ke andar ticket banao (plan + UTR likho). Admin approve karke UPI refund bhejta hai. <a href="/refund">Refund Policy</a> dekho.</p></details>
 </section>
 <script>
+function escHtml(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function supMsg(t,ok){var m=document.getElementById('sup-msg');m.textContent=t;m.className='msg '+(ok?'ok':'err');m.style.display='block';}
 async function loadMine(){
   var r=await fetch('/api/support/mine');
@@ -512,7 +514,7 @@ async function loadMine(){
   if(r.status===401){box.innerHTML='<p>Pehle <a href="/licence/login">login</a> karo, phir ticket banao aur yahan dekho.</p>';return;}
   var d=await r.json().catch(function(){return {};});
   if(!d.tickets||!d.tickets.length){box.innerHTML='<p class="muted">Abhi koi ticket nahi hai.</p>';return;}
-  box.innerHTML=d.tickets.map(function(t){return '<div class="card"><p><strong>'+t.category+'</strong> · '+t.status+'</p><p>'+String(t.message).replace(/</g,'&lt;')+'</p>'+(t.admin_note?'<p class="muted">Jawab: '+String(t.admin_note).replace(/</g,'&lt;')+'</p>':'')+'</div>';}).join('');
+  box.innerHTML=d.tickets.map(function(t){return '<div class="card"><p><strong>'+escHtml(t.category)+'</strong> · '+escHtml(t.status)+'</p><p>'+escHtml(t.message)+'</p>'+(t.admin_note?'<p class="muted">Jawab: '+escHtml(t.admin_note)+'</p>':'')+'</div>';}).join('');
 }
 async function sendTicket(){
   var category=document.getElementById('sup-category').value;

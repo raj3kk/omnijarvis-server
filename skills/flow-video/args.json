@@ -1,0 +1,1 @@
+{"properties":{"duration_sec":{"description":"Clip lambai second me","enum":[4,6,8],"type":"integer"},"query":{"description":"User ke exact words (video kaisa chahiye)","type":"string"}},"required":[],"type":"object"}

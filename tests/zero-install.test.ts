@@ -6,7 +6,7 @@
  * reaches the catalog with zero manual steps: the tenant is
  * auto-provisioned free, the catalog lists 45, install-all installs
  * all 45 in one request, and a re-run is idempotent. Upgrade to Pro
- * exposes + installs all 82 the same way. Also: device-signed
+ * exposes + installs all 84 the same way. Also: device-signed
  * install-all, exclude_ids, auth failures, non-email licence owners
  * fail closed, and the backfill helper is idempotent.
  */
@@ -128,7 +128,7 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
     expect(again.body.newly_installed_ids).toEqual([]);
     expect(again.body.installed_ids).toEqual(bulk.body.installed_ids);
 
-    // Upgrade to Pro: next install-all exposes + installs all 82.
+    // Upgrade to Pro: next install-all exposes + installs all 84.
     await db.prepare("UPDATE tenants SET plan_tier = ? WHERE id = ?").bind("pro", tenantId).run();
     const pro = await callHub(
       db,
@@ -139,8 +139,8 @@ describe("zero-install: new email -> licence -> pairing/auto -> catalog -> insta
     );
     expect(pro.status).toBe(200);
     expect(pro.body.plan_tier).toBe("pro");
-    expect(pro.body.count).toBe(82);
-    expect(pro.body.newly_installed_ids).toHaveLength(37);
+    expect(pro.body.count).toBe(84);
+    expect(pro.body.newly_installed_ids).toHaveLength(39);
   });
 
   it("install-all honours exclude_ids and rejects bad auth / tenant mismatch", async () => {
