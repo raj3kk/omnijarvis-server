@@ -40,7 +40,7 @@ describe("hub v93 security headers + HEAD", () => {
     const env = fakeEnv(new FakeD1());
     const health = await handleRequest(new Request("https://hub.test/health"), env);
     expect(health.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(((await health.json()) as Record<string, unknown>).version).toBe("93");
+    expect(((await health.json()) as Record<string, unknown>).version).toBe("94");
     const nf = await handleRequest(new Request("https://hub.test/nope"), env);
     expect(nf.status).toBe(404);
     expect(nf.headers.get("x-frame-options")).toBe("DENY");

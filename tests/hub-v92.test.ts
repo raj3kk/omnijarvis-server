@@ -53,7 +53,7 @@ describe("hub v92 release 2.0.4 point", () => {
     const html = downloadPage(null);
     expect(html).toContain("2.0.4");
     expect(html).toContain("1btaYn_SqH5hS39nhLVa7B2tudpZu9Ueh");
-    expect(html).toContain("The current hub version is v93.");
+    expect(html).toContain("The current hub version is v94.");
   });
 
   it("migration 0066 rel-2.0.4 vc169 current karta hai", () => {
@@ -72,7 +72,7 @@ describe("hub v92 release 2.0.4 point", () => {
       env,
     );
     const b168 = (await r168.json()) as Record<string, unknown>;
-    expect(b168.hub_version).toBe("93");
+    expect(b168.hub_version).toBe("94");
     expect(b168.update_available).toBe(true);
     expect((b168.latest as Record<string, unknown>).version).toBe("2.0.4");
     expect((b168.latest as Record<string, unknown>).version_code).toBe(169);
@@ -96,6 +96,6 @@ describe("hub v92 release 2.0.4 point", () => {
     expect(text).toContain("93.76 MiB");
     const health = await handleRequest(new Request("https://hub.test/health"), env);
     expect(health.status).toBe(200);
-    expect(((await health.json()) as Record<string, unknown>).version).toBe("93");
+    expect(((await health.json()) as Record<string, unknown>).version).toBe("94");
   });
 });

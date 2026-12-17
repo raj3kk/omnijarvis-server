@@ -553,10 +553,10 @@ describe("migration 0038 (hub_frames) + VERSION 49", () => {
     const db = new FakeD1();
     const health = await callHub(db, "GET", "/health");
     expect(health.status).toBe(200);
-    expect(health.body.version).toBe("93");
+    expect(health.body.version).toBe("94");
     const dl = await callHub(db, "GET", "/download");
     expect(dl.status).toBe(200);
-    expect(dl.text).toContain("Hub v93");
-    expect(dl.text).toContain("The current hub version is v93.");
+    expect(dl.text).toContain("Hub v94");
+    expect(dl.text).toContain("The current hub version is v94.");
   });
 });
