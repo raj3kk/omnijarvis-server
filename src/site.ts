@@ -156,7 +156,7 @@ var lo=document.getElementById("drawerLogout");if(lo)lo.onclick=async function()
 <div><h4>Account</h4><a href="/licence">Get a free licence</a><a href="/licence/login">Log in</a><a href="/licence/dashboard">Licence dashboard</a></div>
 <div><h4>Legal</h4><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/refund">Refund Policy</a></div>
 <div><h4>OmniJarvis</h4><p class="note">Your phone, your AI assistant. Free to start, no card. Talker talks, Executor works.</p></div>
-</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v93</div></footer>
+</div><div class="footbottom">© 2026 OmniJarvis · P.R. Digital Enterprises, India · Hub v94</div></footer>
 </body></html>`;
 }
 
@@ -211,7 +211,7 @@ export function landingPage(release: ReleaseItem | null = null): string {
 <div class="grid">
 <div class="card"><h3>Free</h3><p class="price">₹0</p><p class="per">forever</p><ul class="check"><li>100 AI replies / month</li><li>1 device · 45 skills, automatic</li><li>Device-only, no server runs</li><li class="no">No cron jobs</li><li class="no">No document extraction</li></ul><a class="btn ghost" href="/licence">Start free</a></div>
 <div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (84 skills, automatic)</li><li>5 cron jobs · 30 server runs / mo</li><li>Document extraction + certificates</li><li>7-day free trial, no card</li></ul><a class="btn amber" href="/pricing">See Pro</a></div>
-<div class="card"><h3>Business</h3><p class="price">₹2,999</p><p class="per">per month · ₹32,989 / year</p><ul class="check"><li>7,500 AI replies / month</li><li>10 devices · 3 team seats</li><li>20 cron jobs · 100 server runs / mo</li><li>Priority support</li></ul><a class="btn ghost" href="/pricing">See Business</a></div>
+<div class="card"><h3>Business</h3><p class="price">₹2,999</p><p class="per">per month · ₹32,989 / year</p><ul class="check"><li>7,500 AI replies / month</li><li>10 devices · full skill library (84 skills, automatic)</li><li>20 cron jobs · 100 server runs / mo</li><li>Document extraction + certificates</li></ul><a class="btn ghost" href="/pricing">See Business</a></div>
 </div></section>
 
 <section class="section"><h2>Questions, answered</h2>
@@ -235,8 +235,23 @@ export function pricingPage(): string {
 <div class="grid">
 <div class="card"><h3>Free</h3><p class="price">₹0</p><p class="per">forever</p><ul class="check"><li>100 AI replies / month</li><li>1 device · 45 skills, automatic</li><li>Device-only — no server runs</li><li>On-device memory</li><li class="no">No cron jobs</li><li class="no">No document extraction</li></ul><a class="btn ghost" href="/licence">Start free</a></div>
 <div class="card popular"><span class="tag">Most popular</span><h3>Pro</h3><p class="price">₹999</p><p class="per">per month · ₹10,989 / year</p><ul class="check"><li>2,500 AI replies / month</li><li>3 devices · full skill library (84 skills, automatic)</li><li>5 cron jobs</li><li>30 server runs / month (E2B)</li><li>Document extraction + certificates</li></ul><label for="pro-period">Billing period</label><select id="pro-period"><option value="monthly">Monthly — ₹999</option><option value="annual">Annual — ₹10,989 (12th month free)</option></select><button class="btn amber" onclick="buyPlan('pro')">Buy Pro</button><button class="btn ghost" onclick="startTrial()">Start 7-day free Pro trial</button><p class="note">Trial: no card, no payment. One trial per email. When it ends you return to Free — nothing is charged automatically.</p></div>
-<div class="card"><h3>Business</h3><p class="price">₹2,999</p><p class="per">per month · ₹32,989 / year</p><ul class="check"><li>7,500 AI replies / month</li><li>10 devices · 3 team seats</li><li>20 cron jobs</li><li>100 server runs / month (E2B)</li><li>Priority support</li></ul><label for="business-period">Billing period</label><select id="business-period"><option value="monthly">Monthly — ₹2,999</option><option value="annual">Annual — ₹32,989 (12th month free)</option></select><button class="btn ghost" onclick="buyPlan('business')">Buy Business</button></div>
+<div class="card"><h3>Business</h3><p class="price">₹2,999</p><p class="per">per month · ₹32,989 / year</p><ul class="check"><li>7,500 AI replies / month</li><li>10 devices · full skill library (84 skills, automatic)</li><li>20 cron jobs</li><li>100 server runs / month (E2B)</li><li>Document extraction + certificates</li></ul><label for="business-period">Billing period</label><select id="business-period"><option value="monthly">Monthly — ₹2,999</option><option value="annual">Annual — ₹32,989 (12th month free)</option></select><button class="btn ghost" onclick="buyPlan('business')">Buy Business</button></div>
 </div>
+
+<section class="section"><h2>Free me kya, Pro me kya — saaf farak</h2>
+<p class="muted">Pehle din se saaf: Free par kya milega aur Pro lene se kya badlega. Yehi seema app aur server dono par lagu hoti hai — cap khatm ho to Jarvis saaf bol kar rukta hai, paisa apne aap kabhi nahi katata.</p>
+<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:520px">
+<thead><tr><th style="text-align:left;padding:10px;border-bottom:2px solid var(--line)">Cheez</th><th style="text-align:left;padding:10px;border-bottom:2px solid var(--line)">Free ₹0</th><th style="text-align:left;padding:10px;border-bottom:2px solid var(--line)">Pro ₹999/mahina</th><th style="text-align:left;padding:10px;border-bottom:2px solid var(--line)">Business ₹2,999/mahina</th></tr></thead>
+<tbody>
+<tr><td style="padding:10px;border-bottom:1px solid var(--line)">AI replies / mahina</td><td style="padding:10px;border-bottom:1px solid var(--line)">100</td><td style="padding:10px;border-bottom:1px solid var(--line)">2,500</td><td style="padding:10px;border-bottom:1px solid var(--line)">7,500</td></tr>
+<tr><td style="padding:10px;border-bottom:1px solid var(--line)">Skills (apne aap install, haath se kabhi nahi)</td><td style="padding:10px;border-bottom:1px solid var(--line)">45 skills</td><td style="padding:10px;border-bottom:1px solid var(--line)">Saari 84 skills</td><td style="padding:10px;border-bottom:1px solid var(--line)">Saari 84 skills</td></tr>
+<tr><td style="padding:10px;border-bottom:1px solid var(--line)">Device</td><td style="padding:10px;border-bottom:1px solid var(--line)">1</td><td style="padding:10px;border-bottom:1px solid var(--line)">3</td><td style="padding:10px;border-bottom:1px solid var(--line)">10</td></tr>
+<tr><td style="padding:10px;border-bottom:1px solid var(--line)">Cron jobs (samay par apne aap kaam)</td><td style="padding:10px;border-bottom:1px solid var(--line)">Nahi</td><td style="padding:10px;border-bottom:1px solid var(--line)">5</td><td style="padding:10px;border-bottom:1px solid var(--line)">20</td></tr>
+<tr><td style="padding:10px;border-bottom:1px solid var(--line)">Server runs / mahina</td><td style="padding:10px;border-bottom:1px solid var(--line)">Nahi — sirf phone par</td><td style="padding:10px;border-bottom:1px solid var(--line)">30</td><td style="padding:10px;border-bottom:1px solid var(--line)">100</td></tr>
+<tr><td style="padding:10px;border-bottom:1px solid var(--line)">Document extraction + certificates</td><td style="padding:10px;border-bottom:1px solid var(--line)">Nahi</td><td style="padding:10px;border-bottom:1px solid var(--line)">Haan</td><td style="padding:10px;border-bottom:1px solid var(--line)">Haan</td></tr>
+<tr><td style="padding:10px">Trial / paisa</td><td style="padding:10px">Hamesha muft, card nahi</td><td style="padding:10px">7 din muft trial (ek email par ek baar), phir UPI + UTR, admin approve kare tab chalu</td><td style="padding:10px">UPI + UTR, admin approve kare tab chalu</td></tr>
+</tbody></table></div>
+<p class="note">Trial ya plan khatm ho to plan Free par aa jata hai — data nahi udta, paisa apne aap nahi katata, auto-renewal nahi hai. Paid plan khatm hone par 3 din grace milta hai. Refund: payment ke 7 din ke andar ticket banao, admin approve karke UPI refund bhejta hai — <a href="/refund">Refund Policy</a> dekho. Chat ke liye apni Gemini API key lagti hai (BYOK), isliye Free sach me muft hai.</p></section>
 
 <section class="section" id="buy-box" style="display:none"><h2 id="buy-title">Buy</h2><div id="buy-body"></div><div id="buy-utr" style="display:none"><label for="buy-utr-input">12-digit UTR from your UPI app</label><input id="buy-utr-input" inputmode="numeric" maxlength="12" placeholder="e.g. 123456789012" autocomplete="off"><button id="buy-utr-btn" onclick="submitBuyUtr()">Submit UTR</button></div><div id="buy-msg" class="msg"></div></section>
 
@@ -346,7 +361,7 @@ async function submitBuyUtr() {
  * breaks. `hubVersion` is passed by the hub route (the VERSION const);
  * the default matches the footer of this release.
  */
-export function downloadPage(release: ReleaseItem | null = null, hubVersion = "93"): string {
+export function downloadPage(release: ReleaseItem | null = null, hubVersion = "94"): string {
   const appVersion = release?.version ?? APK_VERSION;
   const appSize = release?.size_label ?? APK_SIZE;
   const appUrl = release?.download_url ?? APK_DOWNLOAD_URL;

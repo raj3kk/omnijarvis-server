@@ -85,6 +85,13 @@ describe("public site pages (site.ts)", () => {
     expect(html).toContain("Buy Pro");
     expect(html).toContain("Buy Business");
     expect(html).toContain("full skill library (84 skills, automatic)");
+    // Hub v94 (D166): saaf Free/Pro farak-table + bina-code daava nahi.
+    expect(html).toContain("Free me kya, Pro me kya — saaf farak");
+    expect(html).toContain("45 skills");
+    expect(html).toContain("Saari 84 skills");
+    expect(html).toContain("data nahi udta");
+    expect(html).not.toContain("team seats");
+    expect(html).not.toContain("Priority support");
   });
 
   it("legal: privacy (DPDP wipe + grievance placeholder) / terms / refund (UPI)", () => {
@@ -167,7 +174,7 @@ describe("download + landing read the releases registry (Slice 3)", () => {
     const html = downloadPage();
     expect(html).toContain("2.0.4");
     expect(html).toContain("93.76 MiB");
-    expect(html).toContain("The current hub version is v93.");
+    expect(html).toContain("The current hub version is v94.");
     expect(landingPage()).toContain("App v2.0.4 · 93.76 MiB");
   });
 });
